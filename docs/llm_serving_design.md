@@ -142,7 +142,7 @@ Status: Implemented
   - `vllm_remote`: requires `VLLM_BASE_URL`; optional `VLLM_API_KEY`, `MODEL_NAME`.
   - `external_debug`: prefers `EXTERNAL_LLM_BASE_URL` / `EXTERNAL_LLM_API_KEY`, falls back to `VLLM_*` if unset. Never used to claim self-hosted serving.
 - **Testing**: 11 unit tests in `test_vllm_backend.py` use `httpx.MockTransport` to assert payload shape, headers, retry behavior, 4xx short-circuit, and response parsing — zero network dependency. 5 new factory tests in `test_llm_client.py` cover env resolution and error paths.
-- **Deferred optimization**: connection-pool reuse (currently one `AsyncClient` per call — small overhead, correctness-first).
+- **Connection pooling** (Implemented, Task C8): see below; the original version opened one `AsyncClient` per call.
 
 ### Task C4 — Launch vLLM on ICRN H200 + smoke test
 
@@ -267,6 +267,24 @@ Status: Partial
   error denominator.
 
 `--gpu-memory-utilization 0.85` must never be reported as “85% GPU utilization.” Resume claims such as “65–70% GPU utilization” require timestamped compute-utilization samples from the same named load run.
+
+### Task C8 — Gateway hardening for concurrent serving
+
+Status: Implemented (unit/regression tested; not yet load-tested end to end through the gateway on ICRN)
+
+Three problems that only appear under concurrency, each found by reading the request path rather than by a failing test:
+
+| Problem | Symptom under load | Fix | Evidence |
+|---|---|---|---|
+| Tool plan (Postgres queries + CPU query embedding) ran synchronously inside `async def` service code | Every in-flight request, including token streams of *other* users, froze while one request's tools ran; N requests' tool time serialized | `await run_in_threadpool(execute_plan, ...)` in `advising_service` | `tests/test_event_loop_concurrency.py`: 8 requests × 0.3 s blocking tool finish in ~0.3 s, and an event-loop heartbeat keeps ticking. Both tests fail when the fix is reverted. |
+| One `httpx.AsyncClient` (new TCP connection) per LLM call | Extra connect latency on every TTFT; connection churn at high QPS | Process-wide keep-alive pool per event loop (`_shared_client`, 256 max / 64 keep-alive), closed in the FastAPI lifespan; connect timeout split from read timeout | `test_production_clients_share_one_pooled_http_client` |
+| Streaming path counted SSE chunks as tokens | Benchmark tok/s and traces were wrong whenever a chunk ≠ one token (always true with speculative decoding) | `stream_options.include_usage` → exact `prompt_tokens` / `completion_tokens` from the final usage chunk, recorded in the `llm_generate_stream` trace | `test_stream_generate_requests_and_reports_usage`, `test_stream_answer_records_exact_token_usage_from_backend` |
+
+**Admission control** (`app/services/admission.py`, disabled unless `CHAT_MAX_INFLIGHT` is set). vLLM never rejects work; once saturated, every new request waits in its queue and everyone's TTFT grows. The gateway bounds in-flight chat requests; a request that cannot get a slot within `CHAT_QUEUE_TIMEOUT_S` receives `503` + `Retry-After`. Streaming requests acquire the slot before the response starts (so overload is still a clean 503) and release it when the stream ends or the client disconnects. Metrics: `illiniguideserve_chat_inflight`, `illiniguideserve_chat_admission_rejections_total`. The limit should be chosen from the engine benchmark's goodput knee (see `docs/inference_optimization_report.md`), not guessed.
+
+Interview phrasing:
+
+> "Async Python only helps if nothing on the event loop blocks. Our tools did blocking DB and embedding work inside async handlers, which silently serialized concurrent requests and stalled other users' token streams. I moved them to the threadpool and added a regression test that fails if anyone reintroduces the blocking call."
 
 ### Future Target — Qwen3-32B BF16
 
