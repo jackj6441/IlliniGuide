@@ -1,9 +1,9 @@
 import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from app.services.llm.schemas import LLMMessage, LLMResponse
 
@@ -45,6 +45,7 @@ class LLMClient(Protocol):
         *,
         temperature: float = DEFAULT_TEMPERATURE,
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        on_usage: Callable[[dict[str, Any]], None] | None = None,
     ) -> AsyncIterator[str]:  # pragma: no cover - protocol
         ...
 
@@ -101,6 +102,7 @@ class MockLLMClient:
         *,
         temperature: float = DEFAULT_TEMPERATURE,
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        on_usage: Callable[[dict[str, Any]], None] | None = None,
     ) -> AsyncIterator[str]:
         _validate_generate_kwargs(temperature, max_tokens)
 
@@ -113,6 +115,15 @@ class MockLLMClient:
         for start in range(0, len(content), MOCK_STREAM_CHUNK_SIZE):
             await asyncio.sleep(MOCK_STREAM_DELAY_SECONDS)
             yield content[start : start + MOCK_STREAM_CHUNK_SIZE]
+        if on_usage is not None:
+            on_usage(
+                {
+                    "prompt_tokens": _estimate_tokens(
+                        " ".join(msg.content for msg in messages)
+                    ),
+                    "completion_tokens": _estimate_tokens(content),
+                }
+            )
 
 
 def create_llm_client(

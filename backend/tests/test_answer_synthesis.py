@@ -207,6 +207,7 @@ class _StreamingClient:
         *,
         temperature: float = 0.2,
         max_tokens: int = 512,
+        **_kwargs,
     ) -> AsyncIterator[str]:
         for chunk in self.chunks:
             await asyncio.sleep(0)  # yield to event loop between chunks
@@ -233,6 +234,7 @@ class _FailBeforeFirstChunkClient:
         *,
         temperature: float = 0.2,
         max_tokens: int = 512,
+        **_kwargs,
     ) -> AsyncIterator[str]:
         raise RuntimeError("simulated outage before first token")
         yield  # pragma: no cover - keeps this an async generator
@@ -258,6 +260,7 @@ class _FailMidStreamClient:
         *,
         temperature: float = 0.2,
         max_tokens: int = 512,
+        **_kwargs,
     ) -> AsyncIterator[str]:
         yield "Partial answer"
         raise RuntimeError("connection dropped mid-stream")
@@ -285,7 +288,11 @@ async def test_stream_answer_yields_chunks_in_order_and_records_success() -> Non
         c for c in trace.tool_calls if c["tool_name"] == "llm_generate_stream"
     )
     assert stream_call["status"] == "success"
-    assert stream_call["result_summary"] == {"chunks_yielded": 3}
+    assert stream_call["result_summary"] == {
+        "chunks_yielded": 3,
+        "prompt_tokens": None,
+        "completion_tokens": None,
+    }
     assert stream_call["arguments"]["backend"] == "streaming"
 
 
@@ -357,3 +364,39 @@ async def test_build_answer_unknown_intent_returns_default_template() -> None:
     )
 
     assert "Unable to synthesize" in answer
+
+
+@pytest.mark.anyio
+async def test_stream_answer_records_exact_token_usage_from_backend() -> None:
+    """Token counts come from the server's usage chunk, not the chunk count."""
+
+    class UsageReportingClient:
+        backend_name = "usage"
+        model_name = "usage-model"
+
+        async def generate(self, messages, **_kwargs):  # pragma: no cover
+            raise AssertionError("not used")
+
+        async def stream_generate(self, messages, *, on_usage=None, **_kwargs):
+            yield "two chunks "
+            yield "but many tokens"
+            if on_usage is not None:
+                on_usage({"prompt_tokens": 120, "completion_tokens": 9})
+
+    collector = ToolTraceCollector()
+    chunks = [
+        c
+        async for c in stream_answer(
+            "course_qa", "What is ECE 391?", DispatchedResults(),
+            UsageReportingClient(), collector,
+        )
+    ]
+
+    assert chunks == ["two chunks ", "but many tokens"]
+    stream_call = next(
+        c for c in collector.to_debug_trace().tool_calls
+        if c["tool_name"] == "llm_generate_stream"
+    )
+    assert stream_call["result_summary"]["chunks_yielded"] == 2
+    assert stream_call["result_summary"]["completion_tokens"] == 9
+    assert stream_call["result_summary"]["prompt_tokens"] == 120

@@ -13,7 +13,8 @@ one retry loop. Everything is testable without a running vLLM by injecting
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any
@@ -33,6 +34,18 @@ CHAT_COMPLETIONS_PATH = "/v1/chat/completions"
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_RETRIES = 2
 DEFAULT_INITIAL_BACKOFF_SECONDS = 0.5
+DEFAULT_CONNECT_TIMEOUT_SECONDS = 5.0
+# Keep-alive pool sized above the expected gateway concurrency so a burst of
+# requests does not wait on connection setup to the co-located vLLM server.
+DEFAULT_POOL_MAX_CONNECTIONS = 256
+DEFAULT_POOL_MAX_KEEPALIVE = 64
+
+UsageCallback = Callable[[dict[str, Any]], None]
+
+# Process-wide pooled clients keyed by (event loop id, base_url, timeout).
+# httpx.AsyncClient is bound to the loop it first runs on, so the loop id is
+# part of the key; tests that spin up a fresh loop get a fresh client.
+_SHARED_CLIENTS: dict[tuple[int, str, float], httpx.AsyncClient] = {}
 
 _RETRIABLE_HTTPX_ERRORS: tuple[type[Exception], ...] = (
     httpx.ConnectError,
@@ -87,20 +100,22 @@ class VLLMRemoteClient:
         *,
         temperature: float = DEFAULT_TEMPERATURE,
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        on_usage: UsageCallback | None = None,
     ) -> AsyncIterator[str]:
+        """Yield content deltas; report final token usage through ``on_usage``.
+
+        ``stream_options.include_usage`` asks the OpenAI-compatible server to
+        append one last chunk with ``usage`` (and empty ``choices``). That is
+        the only exact completion-token count available on the streaming
+        path; counting SSE chunks is not the same thing.
+        """
         _validate_generate_kwargs(temperature, max_tokens)
 
         payload = self._build_payload(messages, temperature, max_tokens)
         payload["stream"] = True
+        payload["stream_options"] = {"include_usage": True}
 
-        client_kwargs: dict[str, Any] = {
-            "base_url": self.base_url,
-            "timeout": self.timeout_seconds,
-        }
-        if self.transport is not None:
-            client_kwargs["transport"] = self.transport
-
-        async with httpx.AsyncClient(**client_kwargs) as client:
+        async with self._client_scope() as client:
             async with client.stream(
                 "POST",
                 CHAT_COMPLETIONS_PATH,
@@ -119,6 +134,11 @@ class VLLMRemoteClient:
                     )
 
                 async for line in response.aiter_lines():
+                    if on_usage is not None:
+                        usage = _parse_sse_usage_line(line)
+                        if usage is not None:
+                            on_usage(usage)
+                            continue
                     delta = _parse_sse_data_line(line)
                     if delta is not None:
                         yield delta
@@ -171,16 +191,27 @@ class VLLMRemoteClient:
         raise last_exc
 
     async def _post(self, payload: dict[str, Any]) -> httpx.Response:
-        client_kwargs: dict[str, Any] = {
-            "base_url": self.base_url,
-            "timeout": self.timeout_seconds,
-        }
-        if self.transport is not None:
-            client_kwargs["transport"] = self.transport
-        async with httpx.AsyncClient(**client_kwargs) as client:
+        async with self._client_scope() as client:
             return await client.post(
                 CHAT_COMPLETIONS_PATH, json=payload, headers=self._headers()
             )
+
+    @asynccontextmanager
+    async def _client_scope(self) -> AsyncIterator[httpx.AsyncClient]:
+        """Yield an HTTP client: the shared keep-alive pool in production.
+
+        An injected ``transport`` (tests) gets a throwaway client so test
+        handlers never leak into the process-wide pool.
+        """
+        if self.transport is not None:
+            async with httpx.AsyncClient(
+                base_url=self.base_url,
+                timeout=self.timeout_seconds,
+                transport=self.transport,
+            ) as client:
+                yield client
+            return
+        yield _shared_client(self.base_url, self.timeout_seconds)
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -233,3 +264,48 @@ def _parse_sse_data_line(line: str) -> str | None:
     if not isinstance(content, str) or not content:
         return None
     return content
+
+
+def _parse_sse_usage_line(line: str) -> dict[str, Any] | None:
+    """Return the ``usage`` object from the final include_usage chunk, if any."""
+    if not line.startswith("data:"):
+        return None
+    payload = line[len("data:") :].strip()
+    if not payload or payload == "[DONE]":
+        return None
+    try:
+        event = json.loads(payload)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(event, dict):
+        return None
+    usage = event.get("usage")
+    if isinstance(usage, dict) and not event.get("choices"):
+        return usage
+    return None
+
+
+def _shared_client(base_url: str, timeout_seconds: float) -> httpx.AsyncClient:
+    loop_id = id(asyncio.get_running_loop())
+    key = (loop_id, base_url, timeout_seconds)
+    client = _SHARED_CLIENTS.get(key)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            base_url=base_url,
+            timeout=httpx.Timeout(
+                timeout_seconds, connect=DEFAULT_CONNECT_TIMEOUT_SECONDS
+            ),
+            limits=httpx.Limits(
+                max_connections=DEFAULT_POOL_MAX_CONNECTIONS,
+                max_keepalive_connections=DEFAULT_POOL_MAX_KEEPALIVE,
+            ),
+        )
+        _SHARED_CLIENTS[key] = client
+    return client
+
+
+async def close_shared_clients() -> None:
+    """Close pooled clients owned by the current event loop (app shutdown)."""
+    loop_id = id(asyncio.get_running_loop())
+    for key in [k for k in _SHARED_CLIENTS if k[0] == loop_id]:
+        await _SHARED_CLIENTS.pop(key).aclose()

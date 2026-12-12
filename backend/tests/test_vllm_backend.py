@@ -1,3 +1,4 @@
+import json
 import httpx
 import pytest
 
@@ -345,3 +346,45 @@ async def test_generate_raises_when_response_missing_content() -> None:
 
     with pytest.raises(VLLMServerError, match="missing choices"):
         await client.generate(_messages())
+
+
+@pytest.mark.anyio
+async def test_stream_generate_requests_and_reports_usage() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        lines = [
+            'data: {"choices":[{"index":0,"delta":{"content":"Hi"}}]}',
+            'data: {"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":3,"total_tokens":10}}',
+            "data: [DONE]",
+        ]
+        return httpx.Response(
+            200,
+            content=("\n\n".join(lines) + "\n\n").encode(),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    usage: dict = {}
+    client = _client(handler)
+    chunks = [
+        c async for c in client.stream_generate(_messages(), on_usage=usage.update)
+    ]
+
+    assert captured["body"]["stream_options"] == {"include_usage": True}
+    assert chunks == ["Hi"]
+    assert usage == {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10}
+
+
+@pytest.mark.anyio
+async def test_production_clients_share_one_pooled_http_client() -> None:
+    from app.services.llm import vllm_backend
+
+    a = VLLMRemoteClient(base_url="http://pool.test", model_name="m")
+    b = VLLMRemoteClient(base_url="http://pool.test", model_name="m")
+    async with a._client_scope() as first, b._client_scope() as second:
+        assert first is second
+        assert not first.is_closed
+
+    await vllm_backend.close_shared_clients()
+    assert first.is_closed

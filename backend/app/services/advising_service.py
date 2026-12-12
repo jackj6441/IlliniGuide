@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Sequence
 from time import perf_counter
 
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.schemas import (
     ChatRequest,
@@ -45,7 +46,10 @@ async def build_chat_response(
     client = llm_client or create_llm_client()
 
     plan = plan_tools(request.message)
-    results = execute_plan(db_session, plan, collector)
+    # Tools do blocking DB I/O and CPU embedding work. Running them on the
+    # event loop would stall every other in-flight request (including
+    # token streaming), so they go to the threadpool.
+    results = await run_in_threadpool(execute_plan, db_session, plan, collector)
 
     citations = _citations_from_results(results)
     answer = await build_answer(
@@ -91,7 +95,10 @@ async def build_chat_response_stream(
     client = llm_client or create_llm_client()
 
     plan = plan_tools(request.message)
-    results = execute_plan(db_session, plan, collector)
+    # Tools do blocking DB I/O and CPU embedding work. Running them on the
+    # event loop would stall every other in-flight request (including
+    # token streaming), so they go to the threadpool.
+    results = await run_in_threadpool(execute_plan, db_session, plan, collector)
     citations = _citations_from_results(results)
 
     async for chunk in stream_answer(

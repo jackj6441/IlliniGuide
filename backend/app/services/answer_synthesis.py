@@ -86,9 +86,10 @@ async def stream_answer(
     chunks_yielded = 0
     first_chunk_at: float | None = None
     stream_error: str | None = None
+    usage: dict = {}
 
     try:
-        async for chunk in llm_client.stream_generate(messages):
+        async for chunk in llm_client.stream_generate(messages, on_usage=usage.update):
             chunks_yielded += 1
             if first_chunk_at is None and chunk:
                 first_chunk_at = perf_counter()
@@ -109,7 +110,11 @@ async def stream_answer(
             arguments,
             status="success",
             latency_ms=latency_ms,
-            result_summary={"chunks_yielded": chunks_yielded},
+            result_summary={
+                "chunks_yielded": chunks_yielded,
+                "prompt_tokens": usage.get("prompt_tokens"),
+                "completion_tokens": usage.get("completion_tokens"),
+            },
         )
         return
 

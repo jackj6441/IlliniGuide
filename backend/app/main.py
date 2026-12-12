@@ -1,16 +1,26 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from time import perf_counter
 
 from fastapi import FastAPI, Request
 
 from app.api import chat, compare, health, metrics, recommend
 from app.observability.metrics import observe_http_request
+from app.services.llm.vllm_backend import close_shared_clients
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    yield
+    await close_shared_clients()
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
         title="IlliniGuide Serve API",
         version="0.1.0",
-        description="Mocked FastAPI skeleton for the IlliniGuide Serve advising platform.",
+        description="Self-hosted LLM/RAG serving gateway for UIUC ECE/CS advising.",
+        lifespan=lifespan,
     )
     app.include_router(health.router)
     app.include_router(chat.router)
