@@ -54,9 +54,22 @@ collect q7b-fp8w Qwen/Qwen2.5-7B-Instruct --dtype bfloat16 --quantization fp8 "$
 collect q7b-awq Qwen/Qwen2.5-7B-Instruct-AWQ "${GMU[@]}"
 collect qwen3-8b-fp8 Qwen/Qwen3-8B-FP8 "${GMU[@]}"
 
+# Offline block-FP8 checkpoints from backend/scripts/fp8_block_quantize.py
+# (see scripts/fp8_block_matrix.sh). Skipped when not converted yet.
+FP8_DIR="${FP8_DIR:-/tmp/ig/fp8}"
+if [ -d "$FP8_DIR/q3b" ]; then
+    collect q3b-fp8block "$FP8_DIR/q3b" "${GMU[@]}"
+    collect q3b-fp8block-fp8kv "$FP8_DIR/q3b" --kv-cache-dtype fp8 "${GMU[@]}"
+fi
+[ -d "$FP8_DIR/q7b" ] && collect q7b-fp8block "$FP8_DIR/q7b" "${GMU[@]}"
+
 score q3b-bf16 q3b-fp8w
 score q3b-bf16 q3b-fp8w-fp8kv
 score q7b-bf16-offload q7b-fp8w
 score q7b-bf16-offload q7b-awq
 score q7b-bf16-offload qwen3-8b-fp8
+for pair in "q3b-bf16 q3b-fp8block" "q3b-bf16 q3b-fp8block-fp8kv" "q7b-bf16-offload q7b-fp8block"; do
+    set -- $pair
+    [ -s "$ROOT/$2.jsonl" ] && score "$1" "$2"
+done
 echo "[quality] finished"
