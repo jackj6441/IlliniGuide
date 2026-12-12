@@ -17,7 +17,8 @@ N="${N:-50}"
 mkdir -p "$ROOT"
 
 if [ ! -s "$WORKLOAD" ]; then
-    (cd "$REPO/backend" && "$PY" -m scripts.build_rag_workload --output "$WORKLOAD" --count 200)
+    (cd "$REPO/backend" && "$PY" -m scripts.build_rag_workload --output "$WORKLOAD" --count 200) \
+        || { echo "workload build failed; aborting" >&2; exit 1; }
 fi
 
 collect() {  # label model [flags...]

@@ -20,7 +20,8 @@ WORKLOAD="${WORKLOAD:-$REPO/artifacts/inference_bench/rag_workload.jsonl}"
 MODEL="${MODEL:-Qwen/Qwen2.5-3B-Instruct}"
 
 if [ ! -s "$WORKLOAD" ]; then
-    (cd "$REPO/backend" && "$PY" -m scripts.build_rag_workload --output "$WORKLOAD" --count 200)
+    (cd "$REPO/backend" && "$PY" -m scripts.build_rag_workload --output "$WORKLOAD" --count 200) \
+        || { echo "workload build failed; aborting" >&2; exit 1; }
 fi
 
 COMMON=(--dtype bfloat16 --max-model-len 4096 --gpu-memory-utilization 0.90)
