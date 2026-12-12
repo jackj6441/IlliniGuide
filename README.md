@@ -15,6 +15,7 @@ The project is framed as an AI infrastructure and LLM serving system, not a simp
 - [docs/llm_serving_design.md](docs/llm_serving_design.md): LLM client abstraction, self-hosted vLLM design, and serving tradeoffs.
 - [docs/vllm_setup.md](docs/vllm_setup.md): step-by-step manual for launching vLLM on the ICRN H200 and wiring the backend to it.
 - [docs/postgres_icrn_setup.md](docs/postgres_icrn_setup.md): step-by-step manual for installing PostgreSQL + pgvector on ICRN via conda (no docker, no sudo), initializing tables, and ingesting real UIUC data.
+- [docs/inference_optimization_report.md](docs/inference_optimization_report.md): measured vLLM A/Bs on a 16 GB H200 MIG slice — FP8 weights/KV, AWQ, prefix caching, scheduler caps, speculative decoding, quality guardrail, and a roofline/capacity model checked against the measurements.
 - [docs/interview_notes_vllm.md](docs/interview_notes_vllm.md): resume bullet, 60-second pitch, and three-level Q&A for the LLM serving portion. Numbers filled from `scripts/benchmark.py`.
 - [docs/demo_script.md](docs/demo_script.md): demo flow, with implementation status tracked honestly.
 - [docs/todo_roadmap.md](docs/todo_roadmap.md): evidence-gated roadmap for RAG evaluation, observability, reproducible benchmarking, Docker, and Kubernetes.
@@ -39,7 +40,7 @@ The project started as a local MVP and has progressed into a demonstrable AI-ser
 4. Add PostgreSQL and pgvector setup. Status: Implemented.
 5. Implement database models. Status: Implemented.
 6. Add structured tools and route chat through router, dispatcher, and answer synthesis. Status: Implemented.
-7. Add semantic pgvector retrieval and embedding ingestion. Status: Partial; code exists, but live quality evaluation is still missing.
+7. Add semantic pgvector retrieval and embedding ingestion. Status: Partial; code and a local labeled retrieval report exist, while ICRN validation and answer-quality evaluation remain pending.
 8. Serve Qwen2.5-7B-Instruct through vLLM on ICRN H200 and add SSE streaming. Status: Implemented.
 9. Build the React chat, comparison, and recommendation UI. Status: Implemented; the production build has passed.
 
@@ -47,20 +48,21 @@ The project started as a local MVP and has progressed into a demonstrable AI-ser
 
 | Feature | Status | Notes |
 |---|---|---|
-| FastAPI and service layering | Implemented | Thin routes call advising services, which coordinate the manual router, error-isolated dispatcher, structured tools, and LLM answer synthesis. Backend tests previously passed: `223 passed`. |
+| FastAPI and service layering | Implemented | Thin routes call advising services, which coordinate the manual router, error-isolated dispatcher, structured tools, and LLM answer synthesis. Tool work runs off the event loop, the vLLM client uses a pooled keep-alive connection, and admission control can shed load with 503. Backend suite passes `324 tests`. |
 | Structured academic tools | Implemented | Course profile, GPA, prerequisites, comparison, recommendation, and document search have explicit implementations and tests. |
 | PostgreSQL + pgvector schema | Implemented | Structured course/GPA tables, vector chunks, and evaluation tables are initialized by the database layer. |
-| Data ingestion | Partial | The evidenced local dataset contains 80 ECE courses and 20 GPA rows; CS/catalog coverage and career tags are not yet complete. |
-| Semantic RAG | Partial | Section chunking, MiniLM embeddings, pgvector cosine search, course filtering, keyword fallback, and low-confidence notes exist. A live, labeled retrieval-quality report is still missing. |
-| Self-hosted vLLM | Implemented | The verified baseline is Qwen2.5-7B-Instruct, FP16, 8K context, served through vLLM on an ICRN H200 with prefix caching. Qwen3-32B BF16 is a target, not a current result. |
+| Data ingestion | Partial | The local catalog snapshot contains 367 ECE/CS courses and 20 GPA rows; career taxonomy is seeded for 12 selected core courses, while GPA breadth remains bounded. |
+| Semantic RAG | Partial | Section chunking, MiniLM embeddings, pgvector cosine search, course filtering, scope guard, keyword fallback, and low-confidence notes are implemented. The current local report is retrieval evidence only, not answer quality or an ICRN/H200 benchmark. |
+| Self-hosted vLLM | Implemented | vLLM 0.19.1 on ICRN. ICRN now provides an H200 **MIG 1g.18gb slice** (16 GiB, 16 SMs), on which Qwen2.5-3B (BF16/FP8), Qwen2.5-7B (FP8/AWQ) and Qwen3-8B-FP8 are served and measured. The July notes describe Qwen2.5-7B FP16 on a larger allocation. Qwen3-32B does not fit the slice and is not claimed. |
 | Streaming | Implemented | `POST /api/chat/stream` emits SSE content and metadata; the React client parses the stream, renders incrementally, and supports cancellation. The frontend production build previously passed. |
-| Benchmark | Partial | Historical notes record streaming p50 client-observed TTFT 55 ms and blocking p50 full-response latency 472 ms at concurrency 10, with 47 counted requests per run. See the exact command shape and evidence limits in `docs/llm_serving_design.md`; saved evidence does not yet establish tokens/sec, error rate, or GPU compute utilization. |
-| Observability | Partial | Per-tool trace and a vLLM `/metrics` snapshot script exist; Prometheus scraping, Grafana dashboards, and application-level metrics are not yet verified. |
-| Evaluation | Partial | Retrieval evaluation code exists, but there is no frozen 30–50-query advisor set or saved quality report. No 92% relevance claim is currently supported. |
+| Inference optimization | Implemented | Engine benchmark (`backend/scripts/vllm_bench.py`) with saved artifacts: FP8 W8A8 1.46× decode speed at batch 1 and 1.28× throughput at 64 streams; prefix caching 5.3× throughput with a 2.6k-token shared prompt; Qwen3-8B-FP8 KV exhaustion (82 preemptions) at 64 streams. See the report. |
+| Gateway benchmark | Partial | The harness now persists per-request JSON, summary percentiles, and a run manifest with `--output-dir`; historical notes record streaming p50 TTFT 55 ms and blocking p50 latency 472 ms at concurrency 10, but no new H200 artifact yet establishes resume-grade tokens/sec, error rate, or GPU utilization. |
+| Observability | Partial | Application metrics (incl. admission in-flight/rejections), Prometheus/Grafana assets, and per-run vLLM `/metrics` sampling (KV usage, queue, preemptions, prefix hits) exist. `nvidia-smi` cannot read utilization inside a MIG slice, so GPU efficiency is reported as model-bandwidth utilization (MBU) from measured TPOT. Live Prometheus/Grafana scrape is unverified. |
+| Evaluation | Partial | A frozen 34-case set is evaluated as 22 RAG evidence cases plus four safety cases; current semantic Recall@3 is 20/22 (90.9%), unfiltered discovery is 8/10 (80.0%), and unsupported safety is 4/4. No 92% answer-relevance claim is supported. |
 | Docker | Partial | Backend/frontend image files are WIP in the working tree; a clean Compose smoke test has not been recorded. |
 | Kubernetes | Planned | `infra/k8s/` has no manifests or rollout/recovery evidence. |
 
-Resume and status claims are evidence-gated. Qwen3-32B BF16, 150+ indexed courses, 92% relevance, and 65–70% GPU utilization remain targets until the artifacts required by [the roadmap](docs/todo_roadmap.md) are captured.
+Resume and status claims are evidence-gated. Qwen3-32B, 92% relevance, and “65–70% GPU utilization” are **not** claimed: none has an artifact, and the available GPU slice cannot produce the first or measure the last. See [the roadmap](docs/todo_roadmap.md).
 
 ## Running the Serving Stack on ICRN (One Command)
 
@@ -82,6 +84,36 @@ bash scripts/dev_down.sh
 ```
 
 Logs live at `/tmp/vllm.log`, `/tmp/backend.log`, and `$PGDATA/server.log`. `tail -f` each to watch a specific service.
+
+## Building Docker Images
+
+The backend and frontend both ship as multi-stage Docker images. The backend image runs uvicorn as a non-root user (`app`, uid 1000); the frontend image serves the Vite build through `nginxinc/nginx-unprivileged` (listens on 8080, uid 101) and proxies `/api/*` to the backend, so both same-origin cookies and the SSE stream at `/api/chat/stream` keep working out of the box.
+
+Build both images locally:
+
+```bash
+docker build -t illiniguide-backend:local  ./backend
+docker build -t illiniguide-frontend:local ./frontend
+```
+
+Smoke-test the backend image against an existing Postgres:
+
+```bash
+docker run --rm -p 8001:8001 \
+  -e DATABASE_URL='postgresql+psycopg://illiniguideserve:illiniguideserve@host.docker.internal:5432/illiniguideserve' \
+  illiniguide-backend:local
+curl -s localhost:8001/health
+```
+
+Smoke-test the frontend image (pointing `/api/*` at a backend on the host):
+
+```bash
+docker run --rm -p 8080:8080 -e BACKEND_HOST='host.docker.internal:8001' \
+  illiniguide-frontend:local
+open http://localhost:8080
+```
+
+`BACKEND_HOST` is substituted into the nginx template at container start, so the same image can be pointed at a compose service (`backend:8001`), a K8s Service (`backend.default.svc:8001`), or an external URL without a rebuild.
 
 ## Local Development
 
@@ -127,7 +159,9 @@ cd backend
 
 The initial 20-row ECE ingestion may not include upper-level tagged courses such as `ECE 408`. Expand the ECE ingestion limit before seeding tags when you are ready to broaden the dataset.
 
-The current local development database has been expanded to 80 ECE rows and career tags were seeded for 11 configured core courses.
+The current local development database has 367 ECE/CS catalog rows and career
+tags were seeded for 12/12 configured core courses. See
+`docs/benchmark_report.md` for the current retrieval artifacts.
 
 The backend and React frontend are implemented. Local development can use the deterministic mock LLM, while the evidenced self-hosted path points the backend at the ICRN vLLM endpoint.
 
