@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Collect greedy RAG answers per serving configuration, then score each
+# quantized configuration against its BF16 reference with quality_probe.
+#
+#   nohup bash scripts/quality_matrix.sh > /tmp/ig/quality.log 2>&1 &
+#
+# The 7B BF16 reference does not fit the 16 GB slice, so it runs with
+# --cpu-offload-gb (slow, correctness-only; never benchmarked for speed).
+
+set -uo pipefail
+REPO="${REPO:-$HOME/IlliniGuide}"
+PY="${PY:-$REPO/backend/.venv/bin/python}"
+VLLM="${VLLM:-$REPO/backend/.venv/bin/vllm}"
+ROOT="${ROOT:-$REPO/artifacts/inference_bench/quality}"
+WORKLOAD="${WORKLOAD:-$REPO/artifacts/inference_bench/rag_workload.jsonl}"
+N="${N:-50}"
+mkdir -p "$ROOT"
+
+if [ ! -s "$WORKLOAD" ]; then
+    (cd "$REPO/backend" && "$PY" -m scripts.build_rag_workload --output "$WORKLOAD" --count 200)
+fi
+
+collect() {  # label model [flags...]
+    local label=$1 model=$2; shift 2
+    if [ -s "$ROOT/$label.jsonl" ]; then echo "[quality] skip $label (exists)"; return; fi
+    echo "[quality] $label: $model $*"
+    "$VLLM" serve "$model" --port 8000 --max-model-len 4096 "$@" > "$ROOT/$label.server.log" 2>&1 &
+    local pid=$! waited=0
+    until curl -sf localhost:8000/v1/models >/dev/null 2>&1; do
+        sleep 5; waited=$((waited + 5))
+        if ! kill -0 "$pid" 2>/dev/null || [ "$waited" -ge 900 ]; then
+            echo "[quality] $label failed to start"; tail -5 "$ROOT/$label.server.log"
+            kill "$pid" 2>/dev/null; return
+        fi
+    done
+    (cd "$REPO/backend" && "$PY" -m scripts.quality_probe collect --workload "$WORKLOAD" \
+        --n "$N" --out "$ROOT/$label.jsonl")
+    kill "$pid"; wait "$pid" 2>/dev/null; sleep 5
+}
+
+score() {  # reference candidate
+    echo "=== $2 vs $1 ==="
+    (cd "$REPO/backend" && "$PY" -m scripts.quality_probe compare \
+        --reference "$ROOT/$1.jsonl" --candidate "$ROOT/$2.jsonl") | tee "$ROOT/$2.vs.$1.json"
+}
+
+GMU=(--gpu-memory-utilization 0.90)
+collect q3b-bf16 Qwen/Qwen2.5-3B-Instruct --dtype bfloat16 "${GMU[@]}"
+collect q3b-fp8w Qwen/Qwen2.5-3B-Instruct --dtype bfloat16 --quantization fp8 "${GMU[@]}"
+collect q3b-fp8w-fp8kv Qwen/Qwen2.5-3B-Instruct --dtype bfloat16 --quantization fp8 --kv-cache-dtype fp8 "${GMU[@]}"
+collect q7b-bf16-offload Qwen/Qwen2.5-7B-Instruct --dtype bfloat16 --cpu-offload-gb 8 --enforce-eager "${GMU[@]}"
+collect q7b-fp8w Qwen/Qwen2.5-7B-Instruct --dtype bfloat16 --quantization fp8 "${GMU[@]}"
+collect q7b-awq Qwen/Qwen2.5-7B-Instruct-AWQ "${GMU[@]}"
+collect qwen3-8b-fp8 Qwen/Qwen3-8B-FP8 "${GMU[@]}"
+
+score q3b-bf16 q3b-fp8w
+score q3b-bf16 q3b-fp8w-fp8kv
+score q7b-bf16-offload q7b-fp8w
+score q7b-bf16-offload q7b-awq
+score q7b-bf16-offload qwen3-8b-fp8
+echo "[quality] finished"
