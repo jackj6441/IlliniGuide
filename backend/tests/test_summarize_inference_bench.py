@@ -20,7 +20,7 @@ def _level(conc, tok_s, ttft, tpot):
         "output_throughput_tok_s": tok_s, "request_throughput_rps": 1.0,
         "ttft_ms": {"p50": ttft, "p99": ttft * 2},
         "tpot_ms": {"p50": tpot, "p99": tpot * 2},
-        "e2e_ms": {"p99": 1000.0},
+        "e2e_ms": {"p99": 1000.0}, "goodput_rps": 0.5,
         "server": {"max_kv_cache_usage": 0.5, "preemptions": 0},
     }
 

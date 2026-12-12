@@ -1,0 +1,26 @@
+# Python build/cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtualenvs
+.venv/
+venv/
+env/
+
+# Tests + tooling (not needed in image)
+tests/
+scripts/__pycache__/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Local env files (never bake secrets into images)
+.env
+.env.*
+!.env.example

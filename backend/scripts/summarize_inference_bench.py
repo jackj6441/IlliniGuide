@@ -75,8 +75,8 @@ def render_report(runs: Sequence[dict[str, Any]], baseline: str | None) -> str:
         "## Throughput and latency",
         "",
         "| config | conc | ok/err | out tok/s | req/s | TTFT p50 / p99 ms "
-        "| TPOT p50 / p99 ms | E2E p99 ms | max KV % | preempt |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| TPOT p50 / p99 ms | E2E p99 ms | goodput req/s | max KV % | max wait | preempt |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for run in runs:
         for lv in run["levels"]:
@@ -90,7 +90,9 @@ def render_report(runs: Sequence[dict[str, Any]], baseline: str | None) -> str:
                 f"| {_f(lv['ttft_ms']['p50'])} / {_f(lv['ttft_ms']['p99'])} "
                 f"| {_f(lv['tpot_ms']['p50'], 1)} / {_f(lv['tpot_ms']['p99'], 1)} "
                 f"| {_f(lv['e2e_ms']['p99'])} "
+                f"| {_f(lv.get('goodput_rps'), 2)} "
                 f"| {_f(None if kv is None else kv * 100, 1)} "
+                f"| {_f(server.get('max_waiting'))} "
                 f"| {_f(server.get('preemptions'))} |"
             )
 

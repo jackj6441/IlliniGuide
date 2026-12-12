@@ -1,0 +1,29 @@
+{
+  "command": "python -m scripts.verify_embedding_ingestion",
+  "completed_at_utc": "2026-07-14T02:39:55.401882+00:00",
+  "embedding": {
+    "backend": "sentence_transformer",
+    "dimension": 384,
+    "model": "sentence-transformers/all-MiniLM-L6-v2"
+  },
+  "git_sha": "d9c45696afafd804e90fbdc023a3370dc0c87967",
+  "ingestion": {
+    "chunks_written": 1057,
+    "courses_seen": 367,
+    "courses_skipped": 1
+  },
+  "integrity": {
+    "chunk_count": 1057,
+    "course_count": 367,
+    "errors": [],
+    "expected_dimension": 384,
+    "hnsw_index_status": "present",
+    "is_valid": true,
+    "non_null_embedding_count": 1057,
+    "null_embedding_count": 0,
+    "wrong_dimension_count": 0
+  },
+  "run_id": "20260714T023923Z-d9c4569",
+  "schema_version": 1,
+  "started_at_utc": "2026-07-14T02:39:23.453725+00:00"
+}

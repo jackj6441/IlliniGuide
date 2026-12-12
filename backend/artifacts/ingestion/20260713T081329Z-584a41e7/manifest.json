@@ -1,0 +1,26 @@
+{
+  "departments": [
+    {
+      "department": "ECE",
+      "duplicate_count": 208,
+      "inserted_count": 199,
+      "parsed_count": 407,
+      "skipped_count": 0,
+      "source_url": "https://ece.illinois.edu/academics/courses",
+      "updated_count": 0
+    },
+    {
+      "department": "CS",
+      "duplicate_count": 0,
+      "inserted_count": 161,
+      "parsed_count": 161,
+      "skipped_count": 0,
+      "source_url": "https://catalog.illinois.edu/courses-of-instruction/cs/",
+      "updated_count": 0
+    }
+  ],
+  "fetched_at": "2026-07-13T08:13:28.983203+00:00",
+  "run_id": "20260713T081329Z-584a41e7",
+  "schema_version": 1,
+  "total_distinct_course_count": 0
+}
