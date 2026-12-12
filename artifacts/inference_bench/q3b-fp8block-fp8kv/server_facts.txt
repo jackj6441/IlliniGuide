@@ -1,0 +1,9 @@
+label: q3b-fp8block-fp8kv
+model: /tmp/ig/fp8/q3b
+flags: --kv-cache-dtype fp8 --max-model-len 4096 --gpu-memory-utilization 0.90
+vllm: 0.19.1
+torch: 2.10.0+cu128
+Model loading took 3.23 GiB memory and 1.346235 seconds
+Available KV cache memory: 10.46 GiB
+GPU KV cache size: 609,216 tokens
+Maximum concurrency for 4,096 tokens per request: 148.73x

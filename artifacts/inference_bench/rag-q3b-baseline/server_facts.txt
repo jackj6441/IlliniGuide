@@ -1,0 +1,9 @@
+label: rag-q3b-baseline
+model: Qwen/Qwen2.5-3B-Instruct
+flags: --dtype bfloat16 --max-model-len 4096 --gpu-memory-utilization 0.90
+vllm: 0.19.1
+torch: 2.10.0+cu128
+Model loading took 5.79 GiB memory and 1.792196 seconds
+Available KV cache memory: 7.89 GiB
+GPU KV cache size: 229,920 tokens
+Maximum concurrency for 4,096 tokens per request: 56.13x

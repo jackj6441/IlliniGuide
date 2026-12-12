@@ -19,7 +19,7 @@ This roadmap is deliberately evidence-first. A feature can be implemented in cod
 
 | Area | Status | Verified baseline / boundary |
 |---|---|---|
-| Backend layering and structured tools | Implemented | FastAPI route -> router -> dispatcher -> tools -> answer synthesis; backend suite passes 324 tests; gateway hardened (threadpool tools, pooled vLLM client, admission control). |
+| Backend layering and structured tools | Implemented | FastAPI route -> router -> dispatcher -> tools -> answer synthesis; backend suite passes 333 tests; gateway hardened (threadpool tools, pooled vLLM client, admission control). |
 | PostgreSQL schema | Implemented | `courses`, `gpa_stats`, `course_chunks`, evaluation tables, and pgvector initialization exist. |
 | Course data | Partial | Official listing plus catalog-detail ingestion produced 367 ECE/CS courses in local Docker/PostgreSQL; GPA coverage is still bounded and career tags cover 12 selected core courses. |
 | Semantic RAG code | Partial | A real MiniLM run embedded 1,057 chunks from 367 courses; current production-router-aligned semantic Recall@3 is 20/22 (90.9%), unfiltered discovery Recall@3 is 8/10 (80.0%), and unsupported safety is 4/4. |

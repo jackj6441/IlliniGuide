@@ -1,0 +1,8 @@
+{
+  "pairs": 50,
+  "exact_match_rate": 0.0,
+  "mean_similarity": 0.43879714715173834,
+  "min_similarity": 0.03806228373702422,
+  "reference_citation_rate": 1.0,
+  "candidate_citation_rate": 1.0
+}

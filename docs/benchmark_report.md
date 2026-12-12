@@ -2,7 +2,7 @@
 
 ## Inference engine benchmark
 
-**Status: Implemented (measured, 2026-12-12).** vLLM serving A/Bs on the ICRN H200 MIG 1g.18gb slice — FP8 weights/KV, AWQ, prefix caching, `max-num-seqs`, n-gram speculative decoding, Qwen3-8B-FP8 KV exhaustion, and a greedy-output quality guardrail — live in [inference_optimization_report.md](inference_optimization_report.md), with summaries under `artifacts/inference_bench/`. They measure the engine directly, not the FastAPI gateway; an end-to-end gateway run under the same load is still pending.
+**Status: Implemented (measured, 2026-12-12).** vLLM serving A/Bs on the ICRN H200 MIG 1g.18gb slice — offline block-FP8 weights/KV (vLLM's online FP8 was rejected by the quality gate for garbage output), AWQ, prefix caching, `max-num-seqs`, n-gram speculative decoding, Qwen3-8B-FP8 KV exhaustion, and a greedy-output quality guardrail — live in [inference_optimization_report.md](inference_optimization_report.md), with summaries under `artifacts/inference_bench/`. They measure the engine directly, not the FastAPI gateway; an end-to-end gateway run under the same load is still pending.
 
 ## Retrieval evaluation results
 

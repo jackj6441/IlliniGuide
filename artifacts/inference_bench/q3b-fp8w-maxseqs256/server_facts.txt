@@ -1,0 +1,9 @@
+label: q3b-fp8w-maxseqs256
+model: Qwen/Qwen2.5-3B-Instruct
+flags: --dtype bfloat16 --quantization fp8 --max-num-seqs 256 --max-model-len 4096 --gpu-memory-utilization 0.90
+vllm: 0.19.1
+torch: 2.10.0+cu128
+Model loading took 3.18 GiB memory and 2.359553 seconds
+Available KV cache memory: 10.5 GiB
+GPU KV cache size: 305,888 tokens
+Maximum concurrency for 4,096 tokens per request: 74.68x

@@ -34,7 +34,7 @@ Earlier drafts of this handbook described a "confidential / user-attested" Qwen3
 | Evidence | Model and hardware | What it supports |
 |---|---|---|
 | Historical gateway benchmark (2026-07 notes) | Qwen2.5-7B-Instruct FP16 via vLLM on an ICRN H200 allocation; end-to-end through FastAPI; concurrency 10 | Client-observed TTFT/latency through the full app (see `docs/llm_serving_design.md`) |
-| **Engine benchmark (2026-12, measured)** | vLLM 0.19.1 on an H200 MIG 1g.18gb slice; Qwen2.5-3B (BF16/FP8/FP8-KV), Qwen2.5-7B (FP8/AWQ), Qwen3-8B-FP8; concurrency 1–64 | Throughput/latency/goodput curves, quantization and prefix-caching A/Bs, KV capacity, preemptions, MBU — `docs/inference_optimization_report.md` |
+| **Engine benchmark (2026-12, measured)** | vLLM 0.19.1 on an H200 MIG 1g.18gb slice; Qwen2.5-3B (BF16/block-FP8/FP8-KV), Qwen2.5-7B (block-FP8/AWQ), Qwen3-8B-FP8; concurrency 1–64 | Throughput/latency/goodput curves, quantization and prefix-caching A/Bs, a quality gate (which rejected vLLM's online FP8 as garbage-producing), KV capacity, preemptions, MBU — `docs/inference_optimization_report.md` |
 | Analytic exercises | Qwen3-32B and other public configs | KV bytes/token, weight memory, capacity math (`backend/scripts/capacity_model.py`) — never results |
 
 ---
@@ -59,7 +59,7 @@ It is not merely a ChatGPT wrapper because the LLM does not own course facts or 
 
 ### 1.3 90-second interview answer
 
-> “I built IlliniGuide as an academic-advising workload, but the engineering focus is online LLM serving. The browser sends a chat request to FastAPI, where a rule-based router selects an intent and a dispatcher invokes explicit tools. Structured course and GPA facts come from PostgreSQL; free-form course questions use a handwritten RAG path with section-based chunks, 384-dimensional MiniLM embeddings, metadata filters, and a pgvector HNSW index. The resulting evidence is passed to an intent-specific prompt, and a unified LLM client calls a self-hosted vLLM OpenAI-compatible endpoint. The streaming path uses SSE so the client sees tokens before generation finishes. I also instrumented HTTP latency, per-tool latency, LLM latency, retrieval latency, and TTFT, and designed deterministic fallbacks for LLM failures. I then benchmarked the inference engine on its own: on a 16 GB H200 MIG slice, FP8 weights gave 1.46× decode speed at batch 1 and 1.28× throughput at 64 concurrent streams, and prefix caching for the shared system prompt gave 5.3× throughput under load. Every number has a saved artifact.”
+> “I built IlliniGuide as an academic-advising workload, but the engineering focus is online LLM serving. The browser sends a chat request to FastAPI, where a rule-based router selects an intent and a dispatcher invokes explicit tools. Structured course and GPA facts come from PostgreSQL; free-form course questions use a handwritten RAG path with section-based chunks, 384-dimensional MiniLM embeddings, metadata filters, and a pgvector HNSW index. The resulting evidence is passed to an intent-specific prompt, and a unified LLM client calls a self-hosted vLLM OpenAI-compatible endpoint. The streaming path uses SSE so the client sees tokens before generation finishes. I also instrumented HTTP latency, per-tool latency, LLM latency, retrieval latency, and TTFT, and designed deterministic fallbacks for LLM failures. I then benchmarked the inference engine on its own: on a 16 GB H200 MIG slice, a quality gate caught vLLM's online FP8 producing garbage, so I quantized offline to block FP8, which gave 1.33× decode speed at batch 1 and 1.16× throughput at 64 concurrent streams with citations intact, and prefix caching for the shared system prompt gave 5.3× throughput under load. Every number has a saved artifact.”
 
 ### 1.4 Three-minute technical answer
 
@@ -457,11 +457,13 @@ tool evidence
 ### 8.2 Measured startup configurations (16 GiB H200 MIG slice)
 
 ```bash
-# FP8 W8A8 Qwen2.5-3B — best measured throughput on this slice
-vllm serve Qwen/Qwen2.5-3B-Instruct --dtype bfloat16 --quantization fp8 \
-  --max-model-len 4096 --gpu-memory-utilization 0.90
+# Block-FP8 Qwen2.5-3B — best quality-gated throughput on this slice.
+# Convert offline first: vLLM 0.19.1's online `--quantization fp8` produced garbage text here.
+python -m scripts.fp8_block_quantize --model Qwen/Qwen2.5-3B-Instruct --out /tmp/ig/fp8/q3b
+vllm serve /tmp/ig/fp8/q3b --max-model-len 4096 --gpu-memory-utilization 0.90
 # 7B only fits quantized
-vllm serve Qwen/Qwen2.5-7B-Instruct --dtype bfloat16 --quantization fp8 --max-model-len 4096 --gpu-memory-utilization 0.90
+python -m scripts.fp8_block_quantize --model Qwen/Qwen2.5-7B-Instruct --out /tmp/ig/fp8/q7b
+vllm serve /tmp/ig/fp8/q7b --max-model-len 4096 --gpu-memory-utilization 0.90
 vllm serve Qwen/Qwen2.5-7B-Instruct-AWQ --max-model-len 4096 --gpu-memory-utilization 0.90
 vllm serve Qwen/Qwen3-8B-FP8 --max-model-len 4096 --gpu-memory-utilization 0.90
 ```
@@ -559,14 +561,14 @@ Response caching stores a completed answer and bypasses inference. A safe semant
 | Model / precision | Weights (vLLM log) | KV left at 0.90 util | KV tokens | KV per token |
 |---|---:|---:|---:|---:|
 | Qwen2.5-3B BF16 | 5.79 GiB | 7.89 GiB | 229,920 | 36 KiB |
-| Qwen2.5-3B FP8 W8A8 | 3.18 GiB | 10.46 GiB | 304,656 | 36 KiB |
-| Qwen2.5-3B FP8 W + FP8 KV | 3.18 GiB | 10.46 GiB | 609,328 | 18 KiB |
-| Qwen2.5-7B FP8 | 8.13 GiB | 5.07 GiB | 94,896 | 56 KiB |
+| Qwen2.5-3B block FP8 W8A8 | 3.23 GiB | 10.46 GiB | 304,608 | 36 KiB |
+| Qwen2.5-3B block FP8 W + FP8 KV | 3.23 GiB | 10.46 GiB | 609,216 | 18 KiB |
+| Qwen2.5-7B block FP8 | 8.14 GiB | 5.54 GiB | 103,760 | 56 KiB |
 | Qwen2.5-7B AWQ-int4 | 5.29 GiB | 7.91 GiB | 148,128 | 56 KiB |
 | Qwen3-8B FP8 | 8.80 GiB | 4.24 GiB | 30,880 | 144 KiB |
 | Qwen2.5-7B BF16 | 14.19 GiB (*analytic*) | ≈0 | does not fit | 56 KiB |
 
-`backend/scripts/capacity_model.py` predicts every weight figure above within 0.04 GiB from `config.json` alone.
+`backend/scripts/capacity_model.py` predicts every weight figure above within 0.07 GiB (block FP8 adds per-tile scales) from `config.json` alone.
 
 **Analytic exercise — Qwen3-32B (not run):** 32.8 B params × 2 bytes ≈ 61 GiB BF16; 64 layers × 8 KV heads × 128 dim × 2 (K,V) × 2 bytes = 256 KiB per token. It would need a full 80–141 GB GPU; it does not fit this slice even as AWQ-int4 (~19 GiB).
 
@@ -584,17 +586,18 @@ Then apply headroom for burst variance, scheduling, failures, and an SLO-driven 
 Closed-loop streaming load directly against vLLM, ≈1.2k-token prompts with a shared system prefix, 256 output tokens, concurrency 1/4/16/64 (`backend/scripts/vllm_bench.py`). Headline results (full tables in `docs/inference_optimization_report.md`):
 
 - Qwen2.5-3B BF16: 72 → 1,914 output tok/s from 1 to 64 streams while TPOT only grows 13.7 → 31.2 ms — continuous batching amortizes weight reads.
-- FP8 W8A8: 1.46× at batch 1, 1.28× at 64; goodput 6.13 → 8.10 req/s at a TTFT ≤ 1 s / TPOT ≤ 50 ms SLO.
+- Offline block FP8 W8A8: 1.33× at batch 1, 1.16× at 64; goodput 6.13 → 7.10 req/s at a TTFT ≤ 1 s / TPOT ≤ 50 ms SLO. Passed the quality gate (100% citations, 0.76 similarity to BF16).
+- vLLM's online FP8 (`--quantization fp8`) measured faster (1.46×) but produced garbage text (0.025 similarity, 0% citations) and was rejected; bisection put the fault in vLLM 0.19.1's online weight quantization, not the GEMM kernel or CUDA graphs.
 - Prefix caching off vs on (2.6k-token shared prompt, 64 streams): 347 vs 1,825 tok/s, TPOT 167 vs 28 ms, goodput 0 vs 28.5 req/s.
-- A repeat of the FP8 64-stream level reproduced throughput within 0.5% (2,445 vs 2,432 tok/s).
+- A repeat of an FP8 64-stream level reproduced throughput within 0.5% (2,445 vs 2,432 tok/s; online-FP8 runs, valid as a timing repeat).
 
 ### 9.4 Why "GPU utilization %" is the wrong headline metric here
 
-On a MIG slice `nvidia-smi` reports `[Insufficient Permissions]` for utilization, so the number is not even available. More importantly, decode is memory-bandwidth bound, and SM-active % says little about it. The project reports **model-bandwidth utilization (MBU)** instead: bytes a decode step must read ÷ measured TPOT ÷ peak bandwidth. A two-point fit (3B BF16 vs FP8) gives ≈645 GB/s effective bandwidth (≈1/8 of a 4.8 TB/s H200 NVL) plus ≈4.1 ms fixed per-step cost, and predicts 7B FP8 and Qwen3-8B FP8 TPOT within 11–17%. MBU at batch 1: 70–76% for dense BF16/FP8 kernels, 46% for AWQ (kernel-limited).
+On a MIG slice `nvidia-smi` reports `[Insufficient Permissions]` for utilization, so the number is not even available. More importantly, decode is memory-bandwidth bound, and SM-active % says little about it. The project reports **model-bandwidth utilization (MBU)** instead: bytes a decode step must read ÷ measured TPOT ÷ peak bandwidth. A two-point fit (3B BF16 vs per-tensor FP8) gives ≈645 GB/s effective bandwidth (≈1/8 of a 4.8 TB/s H200 NVL) plus ≈4.1 ms fixed per-step cost, and predicts block-FP8 3B/7B and Qwen3-8B FP8 TPOT within 10–17%. MBU at batch 1: 69–76% for 7B/8B FP8 and 3B BF16, 55% for 3B block FP8 (short steps, fixed cost dominates), 46% for AWQ (kernel-limited).
 
 Interview line:
 
-> “I didn’t quote GPU utilization because on a MIG slice it isn’t measurable and for decode it’s the wrong question. I measured TPOT and converted it to bandwidth utilization — about 72% for the FP8 7B model — and checked that a simple roofline predicted other models within 17%.”
+> “I didn’t quote GPU utilization because on a MIG slice it isn’t measurable and for decode it’s the wrong question. I measured TPOT and converted it to bandwidth utilization — about 69% for the block-FP8 7B model — and checked that a simple roofline predicted other models within 17%.”
 
 ### 9.5 Diagnostic ladder
 
@@ -1027,7 +1030,7 @@ Use per-tenant quotas, bounded waiting queues, deadlines, and a load-shedding re
 | Sequential dispatch | Simplicity and deterministic trace | Parallel DAG | Easy error/order reasoning | Adds latency for independent tools | Parallelize only independent, bounded calls |
 | Handwritten RAG | Learning, explicit control | LangChain framework | Inspectable pipeline | More code to maintain | Keep deep interface; add adapters selectively |
 | Self-hosted Qwen/vLLM | Infra control, privacy, serving study | Hosted LLM API | GPU/runtime observability and data control | Capacity/on-call/model-quality burden | Hybrid fallback only if policy allows |
-| FP8 W8A8 on a 16 GiB slice | 1.28–1.46× faster and +32% KV tokens vs BF16 (measured) | BF16; AWQ-int4 | Native Hopper FP8 GEMMs, small numeric change | Quality must be checked (greedy-output probe) | Keep quality gate in every config change |
+| Offline block-FP8 W8A8 on a 16 GiB slice | 1.16–1.43× faster and +32% KV tokens vs BF16, quality-gated (measured) | BF16; AWQ-int4; vLLM online FP8 (rejected: garbage output) | Native Hopper FP8 GEMMs, per-tile scales contain outliers | Extra offline conversion step; per-tile scale overhead | Keep the quality gate on every precision/kernel change |
 | TP=1 | Model fits one H200 | Tensor parallel | No collective overhead; fault isolation | One-GPU latency ceiling | Replicate first; TP only for fit/latency |
 | vLLM | Continuous batching/PagedAttention/OpenAI API | HF `generate`, TGI | Higher concurrent serving efficiency | Version/metrics/runtime complexity | Pin images, canary, capacity tests |
 | SSE | Server-to-client token stream | WebSocket/polling | Simple one-way HTTP semantics | Resume/replay and midstream errors are awkward | Keep SSE unless bidirectional need appears |
@@ -1084,7 +1087,7 @@ For every feature, answer in four parts:
 | Enabled prefix caching | On/off A/B: 5.3× throughput, 6.5× faster TTFT at batch 1 | Measured | “Enabled exact-prefix KV reuse”; do not call it answer caching |
 | Stress-tested more than 10 concurrent requests | Engine benchmark at 1/4/16/64 concurrent streams, 0 errors in every saved level | Measured | “Load-tested the vLLM engine up to 64 concurrent streams.” |
 | Observed 65–70% GPU utilization | No artifact; MIG slice cannot report utilization | **Do not claim** | Use measured MBU (70–76% for dense kernels at batch 1) with its definition. |
-| Resume-grade output tokens/sec | Saved per-level summaries (e.g., 2,445 tok/s FP8 3B at 64 streams) | Measured (single run per config; repeat within 0.5%) | Quote with model, slice, and concurrency. |
+| Resume-grade output tokens/sec | Saved per-level summaries (e.g., 2,214 tok/s block-FP8 3B at 64 streams) | Measured (single run per config; repeat within 0.5%) | Quote with model, slice, and concurrency. |
 | Saved serving error rate | Engine runs: 0 errors / every counted request | Measured at engine level | Gateway-level error rate under load not yet measured. |
 | Exact KV allocation/max safe concurrency | Startup KV tokens saved per config; Qwen3-8B saturates (100% KV, 82 preemptions) at 64 | Measured | Show arithmetic and say startup-reported blocks + workload distribution determine the limit |
 | Prefix-cache hit rate/benefit | 88.6–94.0% hit rate; on/off A/B saved | Measured |
@@ -1107,7 +1110,7 @@ Public-only version:
 
 Inference-optimization version (all numbers measured, artifacts in repo):
 
-> Benchmarked and optimized vLLM serving on a 16 GB H200 MIG slice: FP8 W8A8 quantization raised decode speed 1.46× and 64-stream throughput 1.28×, prefix caching for the shared system prompt raised throughput 5.3×; built a load harness (TTFT/TPOT/goodput, KV-cache and preemption telemetry) and a roofline model that predicted decode latency within 17% across models.
+> Benchmarked and optimized vLLM serving on a 16 GB H200 MIG slice: built a load harness (TTFT/TPOT/goodput, KV-cache and preemption telemetry) and a quality gate that caught vLLM's online FP8 path emitting garbage; bisected it to the weight-quantization step and shipped an offline block-FP8 converter (1.33× decode speed, 1.16× 64-stream throughput, 100% citation fidelity). Prefix caching for the shared system prompt raised throughput 5.3×; a roofline model predicted decode latency within 17% across models.
 
 Do not add Qwen3-32B, “65–70% GPU utilization”, or any number without its model, hardware, and concurrency.
 
@@ -1601,7 +1604,7 @@ Priority rationale: reproducibility and known bottlenecks create stronger MLOps 
 
 ### 26.4 Sixty-second MLOps framing
 
-> “I use IlliniGuide as an online inference case study rather than presenting it as only a chatbot. The application separates deterministic tools and retrieval from model serving, so I can measure each stage independently. The serving boundary uses vLLM and SSE, with explicit handling for pre-token versus midstream failures. On a 16 GB H200 MIG slice I benchmarked the engine directly: FP8 weights gave 1.28–1.46× speed, prefix caching for the shared system prompt 5.3× throughput under load, and a Qwen3-8B run showed what KV exhaustion looks like — 100% cache and 82 preemptions. The important lesson was that capacity depends on live KV tokens, continuous-batch scheduling, and prefill budget, not on GPU utilization %.”
+> “I use IlliniGuide as an online inference case study rather than presenting it as only a chatbot. The application separates deterministic tools and retrieval from model serving, so I can measure each stage independently. The serving boundary uses vLLM and SSE, with explicit handling for pre-token versus midstream failures. On a 16 GB H200 MIG slice I benchmarked the engine directly: quality-gated block-FP8 weights gave 1.16–1.43× speed (after the gate rejected vLLM's garbage-producing online FP8), prefix caching for the shared system prompt 5.3× throughput under load, and a Qwen3-8B run showed what KV exhaustion looks like — 100% cache and 82 preemptions. The important lesson was that capacity depends on live KV tokens, continuous-batch scheduling, and prefill budget, not on GPU utilization %.”
 
 ---
 

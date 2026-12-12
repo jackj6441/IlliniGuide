@@ -1,0 +1,9 @@
+label: q3b-fp8block-maxseqs16
+model: /tmp/ig/fp8/q3b
+flags: --max-num-seqs 16 --max-model-len 4096 --gpu-memory-utilization 0.90
+vllm: 0.19.1
+torch: 2.10.0+cu128
+Model loading took 3.23 GiB memory and 1.333473 seconds
+Available KV cache memory: 10.84 GiB
+GPU KV cache size: 315,824 tokens
+Maximum concurrency for 4,096 tokens per request: 77.11x
