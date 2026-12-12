@@ -63,12 +63,23 @@ if [ -d "$FP8_DIR/q3b" ]; then
 fi
 [ -d "$FP8_DIR/q7b" ] && collect q7b-fp8block "$FP8_DIR/q7b" "${GMU[@]}"
 
+# FP8 KV with calibrated scales (scripts/kv_calibration_matrix.sh).
+if [ -d "$FP8_DIR/q3b-kvcal" ]; then
+    collect q3b-fp8block-fp8kv-cal "$FP8_DIR/q3b-kvcal" --kv-cache-dtype fp8 "${GMU[@]}"
+fi
+if [ -d "$FP8_DIR/qwen3-8b-kvcal" ]; then
+    collect qwen3-8b-fp8kv-uncal Qwen/Qwen3-8B-FP8 --kv-cache-dtype fp8 "${GMU[@]}"
+    collect qwen3-8b-fp8kv-cal "$FP8_DIR/qwen3-8b-kvcal" --kv-cache-dtype fp8 "${GMU[@]}"
+fi
+
 score q3b-bf16 q3b-fp8w
 score q3b-bf16 q3b-fp8w-fp8kv
 score q7b-bf16-offload q7b-fp8w
 score q7b-bf16-offload q7b-awq
 score q7b-bf16-offload qwen3-8b-fp8
-for pair in "q3b-bf16 q3b-fp8block" "q3b-bf16 q3b-fp8block-fp8kv" "q7b-bf16-offload q7b-fp8block"; do
+for pair in "q3b-bf16 q3b-fp8block" "q3b-bf16 q3b-fp8block-fp8kv" "q7b-bf16-offload q7b-fp8block" \
+    "q3b-bf16 q3b-fp8block-fp8kv-cal" "q3b-fp8block q3b-fp8block-fp8kv" "q3b-fp8block q3b-fp8block-fp8kv-cal" \
+    "qwen3-8b-fp8 qwen3-8b-fp8kv-uncal" "qwen3-8b-fp8 qwen3-8b-fp8kv-cal"; do
     set -- $pair
     [ -s "$ROOT/$2.jsonl" ] && score "$1" "$2"
 done
