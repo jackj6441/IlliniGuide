@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+from collections.abc import AsyncIterator
+
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -15,18 +17,33 @@ router = APIRouter(prefix="/api", tags=["chat"])
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
+    http_request: Request,
     db_session: Session = Depends(get_db_session),
 ) -> ChatResponse:
-    return await build_chat_response(request, db_session)
+    async with http_request.app.state.admission.slot():
+        return await build_chat_response(request, db_session)
 
 
 @router.post("/chat/stream")
 async def chat_stream(
     request: ChatRequest,
+    http_request: Request,
     db_session: Session = Depends(get_db_session),
 ) -> StreamingResponse:
+    admission = http_request.app.state.admission
+    # Acquire before the response starts so overload can still be a 503;
+    # the slot is held until the stream ends or the client disconnects.
+    await admission.acquire()
+
+    async def guarded() -> AsyncIterator[str]:
+        try:
+            async for event in build_chat_response_stream(request, db_session):
+                yield event
+        finally:
+            admission.release()
+
     return StreamingResponse(
-        build_chat_response_stream(request, db_session),
+        guarded(),
         media_type="text/event-stream",
         headers={
             # Disable buffering at proxies/CDN so the client sees tokens as

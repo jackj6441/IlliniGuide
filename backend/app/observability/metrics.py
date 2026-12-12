@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from prometheus_client import CollectorRegistry, Counter, Histogram, generate_latest
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 
 from app.services.tools.trace import ToolCallTrace
 
@@ -49,6 +49,16 @@ LLM_LATENCY = Histogram(
     "illiniguideserve_llm_latency_seconds",
     "LLM generation latency in seconds.",
     ("backend", "model"),
+    registry=REGISTRY,
+)
+ADMISSION_INFLIGHT = Gauge(
+    "illiniguideserve_chat_inflight",
+    "Chat requests currently holding an admission slot.",
+    registry=REGISTRY,
+)
+ADMISSION_REJECTIONS = Counter(
+    "illiniguideserve_chat_admission_rejections_total",
+    "Chat requests rejected with 503 because no slot freed up in time.",
     registry=REGISTRY,
 )
 STREAM_TTFT = Histogram(
