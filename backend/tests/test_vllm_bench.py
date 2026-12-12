@@ -183,3 +183,17 @@ async def test_run_benchmark_records_http_errors_without_crashing() -> None:
 def test_parse_args_rejects_bad_concurrency() -> None:
     with pytest.raises(SystemExit):
         parse_args(["--concurrency", "0"])
+
+
+def test_load_workload_file_cycles_with_offset(tmp_path) -> None:
+    f = tmp_path / "w.jsonl"
+    f.write_text("\n".join(json.dumps({"system": "s", "user": f"u{i}"}) for i in range(3)) + "\n")
+    specs = vllm_bench.load_workload_file(f, num_prompts=4, offset=2)
+    assert [s.user for s in specs] == ["u2", "u0", "u1", "u2"]
+
+
+def test_load_workload_file_rejects_empty(tmp_path) -> None:
+    f = tmp_path / "empty.jsonl"
+    f.write_text("\n")
+    with pytest.raises(ValueError):
+        vllm_bench.load_workload_file(f, num_prompts=1, offset=0)

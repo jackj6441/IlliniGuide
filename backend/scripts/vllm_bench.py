@@ -107,6 +107,18 @@ def build_workload(
     return prompts
 
 
+def load_workload_file(path: Path, *, num_prompts: int, offset: int) -> list[PromptSpec]:
+    """Load {system, user} JSONL prompts, cycling from ``offset`` to fill ``num_prompts``."""
+    specs = []
+    for line in path.read_text().splitlines():
+        if line.strip():
+            row = json.loads(line)
+            specs.append(PromptSpec(system=row["system"], user=row["user"]))
+    if not specs:
+        raise ValueError(f"workload file {path} has no prompts")
+    return [specs[(offset + i) % len(specs)] for i in range(num_prompts)]
+
+
 # --------------------------------------------------------------------------
 # Single request
 # --------------------------------------------------------------------------
@@ -466,6 +478,7 @@ class BenchConfig:
     label: str
     server_args: str
     output_dir: Path | None
+    workload_file: Path | None = None
 
 
 def prompts_for_level(config: BenchConfig, concurrency: int) -> int:
@@ -483,12 +496,17 @@ async def run_level(
     n = prompts_for_level(config, concurrency)
     # Different seed per level so the unique suffixes never repeat across
     # levels (the shared prefix is identical because it is generated first).
-    prompts = build_workload(
-        num_prompts=n,
-        shared_prefix_words=config.shared_prefix_words,
-        input_words=config.input_words,
-        seed=config.seed * 1000 + concurrency,
-    )
+    if config.workload_file is not None:
+        prompts = load_workload_file(
+            config.workload_file, num_prompts=n, offset=concurrency * 7
+        )
+    else:
+        prompts = build_workload(
+            num_prompts=n,
+            shared_prefix_words=config.shared_prefix_words,
+            input_words=config.input_words,
+            seed=config.seed * 1000 + concurrency,
+        )
 
     async def one(i: int, prompt: PromptSpec) -> RequestRecord:
         return await run_one_request(
@@ -708,6 +726,9 @@ def parse_args(argv: Sequence[str] | None = None) -> BenchConfig:
     p.add_argument("--server-args", default="",
                    help="vLLM launch flags, recorded verbatim in the artifact.")
     p.add_argument("--output-dir", type=Path, default=None)
+    p.add_argument("--workload-file", type=Path, default=None,
+                   help="JSONL of {system, user} prompts (e.g. from build_rag_workload); "
+                        "replaces the synthetic workload. Usually paired with --no-ignore-eos.")
     a = p.parse_args(argv)
     levels = [int(x) for x in a.concurrency.split(",") if x.strip()]
     if not levels or min(levels) < 1:
@@ -733,6 +754,7 @@ def parse_args(argv: Sequence[str] | None = None) -> BenchConfig:
         label=a.label,
         server_args=a.server_args,
         output_dir=a.output_dir,
+        workload_file=a.workload_file,
     )
 
 
