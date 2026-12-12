@@ -137,10 +137,14 @@ def collect_amax(model, tokenizer, conversations, device: str) -> dict[int, dict
     try:
         with torch.inference_mode():
             for messages in conversations:
-                ids = tokenizer.apply_chat_template(
-                    messages, add_generation_prompt=True, enable_thinking=False, return_tensors="pt"
+                encoded = tokenizer.apply_chat_template(
+                    messages,
+                    add_generation_prompt=True,
+                    enable_thinking=False,
+                    return_tensors="pt",
+                    return_dict=True,
                 )
-                model(input_ids=ids.to(device))
+                model(input_ids=encoded["input_ids"].to(device))
     finally:
         for h in hooks:
             h.remove()
