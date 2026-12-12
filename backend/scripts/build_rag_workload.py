@@ -21,8 +21,11 @@ import argparse
 import json
 import random
 import sys
+import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Sequence
+from urllib.request import Request, urlopen
 
 from app.ingestion.catalog_details import (
     CS_CATALOG_DETAILS_SOURCE_URL,
@@ -40,6 +43,51 @@ QUESTION_TEMPLATES = (
     "Summarize the catalog description of {cid}.",
 )
 SOURCE_NAME = "UIUC Course Catalog"
+EXPLORER_ROOT = "https://courses.illinois.edu/cisapp/explorer/catalog"
+USER_AGENT = "IlliniGuideServe/0.1 (academic project)"
+
+
+def parse_subject_xml(xml_text: str) -> list[str]:
+    """Course numbers listed in a Course Explorer subject document."""
+    root = ET.fromstring(xml_text)
+    return [c.get("id") for c in root.iter("course") if c.get("id")]
+
+
+def parse_course_xml(xml_text: str, *, subject: str) -> CatalogCourseRecord:
+    root = ET.fromstring(xml_text)
+    number = root.get("id", "").split()[-1]
+    section_info = root.findtext("courseSectionInformation") or ""
+    prereq = None
+    if "Prerequisite:" in section_info:
+        prereq = section_info.split("Prerequisite:", 1)[1].strip()
+    return CatalogCourseRecord(
+        course_id=f"{subject} {number}",
+        department=subject,
+        course_number=number,
+        title=root.findtext("label") or "",
+        prerequisites=prereq,
+        description=root.findtext("description"),
+        credit_hours=root.findtext("creditHours"),
+    )
+
+
+def _get(url: str) -> str:
+    with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=30) as resp:
+        return resp.read().decode("utf-8")
+
+
+def fetch_course_explorer_records(
+    *, year: str, term: str, subjects: Sequence[str], limit_per_subject: int, delay_s: float
+) -> list[CatalogCourseRecord]:
+    """Fetch course descriptions from the public Course Explorer XML API (politely)."""
+    records = []
+    for subject in subjects:
+        numbers = parse_subject_xml(_get(f"{EXPLORER_ROOT}/{year}/{term}/{subject}.xml"))
+        for number in numbers[:limit_per_subject]:
+            xml_text = _get(f"{EXPLORER_ROOT}/{year}/{term}/{subject}/{number}.xml")
+            records.append(parse_course_xml(xml_text, subject=subject))
+            time.sleep(delay_s)
+    return records
 
 
 def build_prompts(
@@ -81,14 +129,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--count", type=int, default=200)
     p.add_argument("--evidence-per-prompt", type=int, default=3)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--source", choices=("catalog", "course-explorer"), default="course-explorer",
+                   help="catalog.illinois.edu HTML (may serve a bot challenge) or the "
+                        "Course Explorer XML API.")
+    p.add_argument("--year", default="2026")
+    p.add_argument("--term", default="fall")
+    p.add_argument("--limit-per-subject", type=int, default=60)
+    p.add_argument("--delay", type=float, default=0.2, help="Seconds between API requests.")
     a = p.parse_args(argv)
 
     records: list[CatalogCourseRecord] = []
-    for url, dept in (
-        (ECE_CATALOG_DETAILS_SOURCE_URL, "ECE"),
-        (CS_CATALOG_DETAILS_SOURCE_URL, "CS"),
-    ):
-        records += parse_catalog_detail_records(fetch_catalog_details_html(url), department=dept)
+    if a.source == "catalog":
+        for url, dept in (
+            (ECE_CATALOG_DETAILS_SOURCE_URL, "ECE"),
+            (CS_CATALOG_DETAILS_SOURCE_URL, "CS"),
+        ):
+            records += parse_catalog_detail_records(fetch_catalog_details_html(url), department=dept)
+    else:
+        records = fetch_course_explorer_records(
+            year=a.year, term=a.term, subjects=("ECE", "CS"),
+            limit_per_subject=a.limit_per_subject, delay_s=a.delay,
+        )
 
     prompts = build_prompts(
         records, count=a.count, evidence_per_prompt=a.evidence_per_prompt, seed=a.seed
