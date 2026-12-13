@@ -13,12 +13,13 @@
 | FP8 weights (offline block W8A8), Qwen2.5-3B | 1 | TPOT 13.7 → 10.3 ms | **1.33× output tok/s** (72 → 96) | decode streams ~45% fewer weight bytes per step |
 | FP8 weights (offline block W8A8), Qwen2.5-3B | 64 | 1,914 → 2,214 tok/s | **1.16× throughput**, goodput 6.13 → 7.10 req/s | smaller weights; freed memory → +32% KV tokens; gain shrinks as batch grows |
 | Quality gate on FP8 | — | similarity to BF16: online 0.025 → offline block 0.76 | **online FP8 rejected** (0% citations); block FP8 keeps 100% citations | vLLM 0.19.1 online-FP8 bug, isolated in §3.2 |
-| FP8 KV cache on top of FP8 weights | 64 | 2,214 → 2,209 tok/s; KV tokens 304,608 → 609,216 | **2× KV capacity**, no speed gain, **similarity 0.76 → 0.52** | uncalibrated KV scales cost quality; capacity was not the bottleneck here |
+| FP8 KV cache on top of FP8 weights, 3B | 64 | 2,214 → 2,209 tok/s; KV tokens 304,608 → 609,216 | **2× KV capacity**, no speed gain; similarity 0.76 → 0.52 (scale 1.0) → **0.61 (calibrated)** | capacity was not the bottleneck here; calibration recovers part of the quality |
 | Prefix caching (2.6k-token shared system prompt) | 1 | TTFT 182 → 28 ms | **6.5× faster first token** | shared prefix's KV blocks reused instead of recomputed |
 | Prefix caching | 64 | 347 → 1,825 tok/s; TPOT 167 → 28 ms | **5.3× throughput**; KV use 58% → 6% | without it, every request re-prefills 2.6k tokens on 16 SMs and chunked prefill steals decode steps |
 | Quantization makes 7B fit at all | — | BF16 weights 14.2 GiB vs 14.4 GiB budget | BF16 7B: no room for KV; block FP8: 103,760 KV tokens; AWQ: 148,128 | memory, not compute, gates model size on this slice |
 | AWQ-int4 vs block FP8, Qwen2.5-7B | 1 / 64 | TPOT 16.6 vs 18.7 ms / 1,033 vs 1,292 tok/s | **AWQ wins 11% at batch 1; FP8 wins 25% at batch 64**, goodput 0.16 vs 3.23 req/s | weight-only INT4 dequant cost grows with batch; FP8 GEMMs stay on tensor cores |
 | Qwen3-8B-FP8 (8 KV heads) | 64 | KV 100%, **82 preemptions**, TTFT p50 3.8 s | first configuration bound by KV capacity | 144 KiB/token leaves only 30,880 tokens ≈ 20 live requests |
+| **Calibrated FP8 KV on the KV-bound Qwen3-8B** | 64 | KV 30,880 → 70,944 tokens; preemptions 82 → **0**; 779 → 1,027 tok/s; TTFT p50 3.8 → 0.93 s | **+32% throughput, 4× faster TTFT**; TPOT p50 45 → 58 ms | all 64 requests now fit in the KV pool and decode together, so per-token latency rises |
 | `--max-num-seqs 16` on block-FP8 3B | 64 | TPOT 26.9 → 13.2 ms, TTFT p50 0.45 → 11.1 s, 2,214 → 1,131 tok/s | half the throughput; per-token speed bought with queueing delay | requests wait inside vLLM instead of in the batch |
 | n-gram speculative decoding, real RAG prompts | 1 / 64 | 71 → 95 tok/s / 2,128 → 2,008 tok/s | **+34% at batch 1, −6% at 64** | 42–47% draft acceptance; helps only while decode is bandwidth-bound with idle compute |
 
@@ -66,7 +67,7 @@ Server-side, the harness samples vLLM `/metrics` every 0.5 s: max KV-cache usage
 
 **Quality gate** (`backend/scripts/quality_probe.py`, `scripts/quality_matrix.sh`). Speed runs use `ignore_eos` on synthetic text, so they are blind to output correctness. Every precision change is therefore also run on 50 production-format RAG prompts (`build_rag_workload.py`: the real `course_qa` system prompt plus real UIUC course descriptions), greedy decoding, thinking disabled. Each answer is compared with the same model's BF16 answer: exact-match rate, mean `difflib` similarity, and **citation rate** (does the answer cite the "UIUC Course Catalog" source as the prompt requires?). The 7B BF16 reference does not fit the slice, so it runs with `--cpu-offload-gb 8 --enforce-eager`. That is slow, but the gate only needs its answers to be correct, not fast.
 
-**Threats to validity.** One run per configuration (no repeated trials, so differences under ~5% are noise-level; one repeat of a 64-stream level agreed within 0.5%). Synthetic text, not real queries (except §3 quality and §7, which use the production RAG prompt format). Closed-loop load hides arrival burstiness. `generation_config.json` overrides (repetition_penalty 1.05) apply equally to all runs. MIG neighbors on the same physical H200 may share some resources. Similarity to BF16 is a proxy, not a correctness score: two correct answers can be worded differently, and there is no BF16-vs-BF16 noise floor yet.
+**Threats to validity.** One run per configuration (no repeated trials, so differences under ~5% are noise-level; one repeat of a 64-stream level agreed within 0.5%). Synthetic text, not real queries (except §3 quality and §7, which use the production RAG prompt format). Closed-loop load hides arrival burstiness. `generation_config.json` overrides (repetition_penalty 1.05) apply equally to all runs. MIG neighbors on the same physical H200 may share some resources. Similarity to BF16 is a proxy, not a correctness score: two correct answers can be worded differently. The noise floor is exact: rerunning the same configuration reproduced all 50 greedy answers byte for byte (similarity 1.00 for both 3B BF16 and Qwen3-8B-FP8), so any drop below 1.0 is caused by the configuration change. Greedy divergence also compounds: one flipped token early changes the rest of the answer, so similarity falls fast even for small numeric changes. That is why citation rate is the pass/fail signal and similarity is the ranking signal.
 
 ## 3. Precision: BF16 vs FP8 weights vs FP8 KV (Qwen2.5-3B-Instruct)
 
@@ -87,7 +88,7 @@ Server-side, the harness samples vLLM `/metrics` every 0.5 s: max KV-cache usage
 
 **Reading it.** The offline block-FP8 checkpoint stores each decoder projection weight as FP8 E4M3 with one scale per 128×128 tile. vLLM quantizes activations at run time (per token, per 128-channel group), and the GEMMs run on Hopper FP8 tensor cores. Embeddings, norms, biases and the tied LM head stay BF16, which is why weights drop from 5.79 to 3.23 GiB rather than halving. Two effects stack: (1) at small batch the step is weight-bandwidth bound, so fewer bytes → lower TPOT (1.33× at batch 1, 1.43× at batch 4); (2) the 2.6 GiB freed becomes KV cache (229,920 → 304,608 tokens). The gain shrinks to 1.16× at 64 streams: the step is no longer dominated by reading weights, and the per-group activation quantization adds work that grows with batch.
 
-FP8 KV cache halves bytes per cached token and doubles capacity. It did not speed anything up here, because the run never needed more than ~18% of the pool. It also cost measurable quality (§3.2): vLLM used default K/V scales, since the checkpoint ships none. It is the right lever only when a run is KV-bound (long contexts, many sessions, Qwen3-8B in §5), and then only after calibrating scales and re-running the gate.
+FP8 KV cache halves bytes per cached token and doubles capacity. It did not speed anything up here, because the run never needed more than ~18% of the pool, and it cost quality: with no scales in the checkpoint vLLM stores K and V with scale 1.0. §3.3 calibrates the scales and moves FP8 KV to the workload where capacity is the bottleneck.
 
 ### 3.2 Quality gate, and the online-FP8 incident
 
@@ -123,6 +124,34 @@ Conclusion: the GEMM kernel, CUDA graphs and compilation, and the hardware's FP8
 
 **What this changes in the earlier numbers.** The online-FP8 speed runs (`q3b-fp8w`, `q3b-fp8w-fp8kv`, `q7b-fp8w`, `q3b-fp8w-maxseqs*`) did real work: with `ignore_eos` they read the same FP8 bytes and ran the same kernels. They remain valid *timing* measurements, and §6 still uses one as a bandwidth data point. But they are **not deliverable configurations**, so no claim in this report rests on them.
 
+### 3.3 Calibrated FP8 KV cache, and where it pays off
+
+**What calibration does.** `backend/scripts/kv_scale_calibrate.py` runs the BF16 model on 32 RAG prompts that are not in the quality set (indices 100+), records each layer's absolute maximum of Q, K and V, and writes `scale = 1.25 × amax / 448` into the FP8 checkpoint as `*_proj.output_scale`. vLLM's `Fp8Config` loads those names as `attn.{q,k,v}_scale`; after this, the startup warning `Using KV cache scaling factor 1.0` disappears. Q and K are rotated by RoPE after projection (after `q_norm`/`k_norm` in Qwen3), and a rotation can move magnitude between the two halves of a dimension pair, so the calibrator records the maximum *pair norm*. That bounds every rotated value at every position (`test_rope_bound_covers_every_rotation`). The 1.25 headroom covers inputs larger than any seen during calibration. Qwen3-8B BF16 (16 GiB) does not fit the slice, so its calibration pass ran on CPU.
+
+Measured scales, Qwen2.5-3B: K 0.030–0.337 (K absmax up to ~120, a sign of Qwen2.5's large K outliers), V 0.006–0.086. Qwen3-8B: K 0.050–0.631, V 0.0009–0.218.
+
+**Quality** (50 RAG prompts, greedy; reference = the same weights with BF16 KV):
+
+| model | FP8 KV scales | mean similarity | exact match | citation rate |
+|---|---|---:|---:|---:|
+| same-config rerun (noise floor), 3B BF16 | — | **1.00** | 1.00 | 100% |
+| Qwen2.5-3B block FP8 | 1.0 (none in checkpoint) | 0.54 | 0.02 | 100% |
+| Qwen2.5-3B block FP8 | calibrated | **0.59** | 0.02 | 100% |
+| same-config rerun (noise floor), Qwen3-8B-FP8 | — | **1.00** | 1.00 | 100% |
+| Qwen3-8B-FP8 | 1.0 | 0.74 | 0.10 | 100% |
+| Qwen3-8B-FP8 | calibrated | **0.75** | 0.12 | 100% |
+
+The rerun rows show the gate has no run-to-run noise, so these drops are real, if small in meaning: every configuration still cites its source 100% of the time. (Against the 3B BF16 model, the full chain FP8 weights + FP8 KV goes 0.52 → 0.61 with calibration.) Calibration helps Qwen2.5-3B and barely matters for Qwen3-8B. That matches how FP8 works: E4M3 is a floating-point format, so its *relative* precision is the same at any magnitude, and a scale mainly decides whether values underflow into subnormals or overflow past 448. Qwen3 normalizes Q and K per head (`q_norm`/`k_norm`), so its values already sit in a comfortable range at scale 1.0. Qwen2.5's raw K, with outliers near 120, gains more. Calibration does not close the gap to BF16 KV. *Hypothesis:* the rest comes from the FP8 attention kernel, which also quantizes the softmax probabilities, and `prob_scale` stays 1.0 because vLLM has no checkpoint name for it in this format.
+
+**Speed where KV capacity is the bottleneck.** Qwen3-8B-FP8 at 64 concurrent requests (identical workload to §5):
+
+| KV cache | KV tokens | max KV % | preemptions | max running | out tok/s | TTFT p50 / p99 | TPOT p50 / p99 | goodput req/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| BF16 | 30,880 | 100 | 82 | 47 | 779 | 3,849 / 15,023 ms | 45.4 / 81.5 ms | 0.11 |
+| FP8, calibrated | 70,944 | 79 | **0** | 64 | **1,027** | **927 / 5,943 ms** | 58.3 / 60.8 ms | 0.34 |
+
+FP8 KV more than doubles the pool (2× from bytes, plus 0.6 GiB more KV memory after startup profiling). Preemption disappears, all 64 requests decode at once, throughput rises 32%, and TTFT p50 drops 4×. The cost shows up in TPOT: a 64-wide batch reads more KV per step than a 47-wide one, so TPOT p50 rises past the 50 ms SLO, and goodput stays low. Removing the KV bottleneck exposes the next one, decode bandwidth. Hitting the TPOT SLO now takes a concurrency limit around 48 (the gateway's `CHAT_MAX_INFLIGHT`), not more KV memory.
+
 ## 4. Prefix caching (long shared system prompt)
 
 Model: Qwen2.5-3B BF16. Workload: 2,000-word (~2.6k-token) shared prefix + 100-word unique question, 64 output tokens — the shape of a RAG/agent request with a long fixed instruction block.
@@ -150,7 +179,7 @@ TPOT is identical at concurrency 1 (decode does not care), but under load the no
 | Qwen3-8B FP8 (pre-quantized, block-wise) | 8.80 | 4.24 | 30,880 | 20.0 ms | 779 | 3,849 ms | **100% / 82** |
 
 * **AWQ vs FP8.** AWQ stores 4-bit weights, so it reads fewer bytes per step and wins at batch 1 (16.6 vs 18.7 ms). But its Marlin kernel dequantizes to BF16 and runs BF16 math, and that work grows with batch. FP8 runs natively on Hopper tensor cores, so FP8 wins at 64 streams: +25% throughput, and TPOT 46 vs 58 ms. That is the difference between meeting the 50 ms TPOT SLO and missing it (goodput 3.23 vs 0.16 req/s). Measured AWQ TPOT is 49% above the bandwidth roofline (§6): on 16 SMs its kernel, not memory, is the limit. Both passed the quality gate; block FP8 tracked BF16 more closely (similarity 0.82 vs 0.58).
-* **GQA matters as much as parameter count.** Qwen3-8B has 8 KV heads (vs 4 for Qwen2.5-7B) → 144 KiB/token vs 56 KiB/token. With only 4.24 GiB left after weights, it holds 30,880 tokens ≈ 20 live 1.5k-token requests. At 64 concurrent the pool hits 100%, the scheduler preempts (evicts and later recomputes) 82 times, and TTFT p50 jumps to 3.8 s. The first fix to try is FP8 KV cache, but with calibrated scales and a quality re-check (§3.2 shows uncalibrated FP8 KV drifts). The second is admission control at ~20 in-flight requests.
+* **GQA matters as much as parameter count.** Qwen3-8B has 8 KV heads (vs 4 for Qwen2.5-7B) → 144 KiB/token vs 56 KiB/token. With only 4.24 GiB left after weights, it holds 30,880 tokens ≈ 20 live 1.5k-token requests. At 64 concurrent the pool hits 100%, the scheduler preempts (evicts and later recomputes) 82 times, and TTFT p50 jumps to 3.8 s. Calibrated FP8 KV cache fixes this (§3.3): 70,944 tokens, 0 preemptions, TTFT p50 0.93 s, +32% throughput.
 * Qwen3 ships with "thinking" enabled by its chat template; the quality probe disables it (`chat_template_kwargs.enable_thinking=false`). Production use of Qwen3 in IlliniGuide would need the same flag in `VLLMRemoteClient`.
 
 ## 6. Does the mental model predict the measurements?
@@ -232,10 +261,10 @@ Capping the running batch cuts per-token latency and throughput together. The ex
    The first time, it wasn't: the speed harness uses `ignore_eos` on synthetic text, so it counts tokens, not content. A separate gate compares greedy answers on 50 production RAG prompts against BF16 and checks that the required citation is present. Online FP8 scored 0.025 similarity and 0% citations, so it was rejected. Offline block FP8 scored 0.76 and 100%.
 5. *How did you find the cause?*  
    Changed one variable at a time with a 4-prompt check: swap the GEMM kernel (CUTLASS → torch), disable CUDA graphs and compile (`--enforce-eager`), load a pre-quantized checkpoint. Only the online path failed, whatever kernel consumed its output, so the fault is in the online weight quantization. The workaround is to quantize offline into a checkpoint format vLLM loads correctly.
-6. *Why did FP8 KV cache not help, and why did it hurt quality?*  
-   The run used ≤ 25% of the KV pool, so capacity was not the bottleneck. And without calibrated K/V scales in the checkpoint, attention over FP8 keys and values drifts (similarity 0.76 → 0.52). It is the right lever only when KV-bound, and only after calibration.
+6. *When does FP8 KV cache help, and what does calibration buy?*  
+   It buys capacity, not speed, so it helps only when KV is the bottleneck. On Qwen3-8B at 64 streams it took the pool from 30,880 to 70,944 tokens, removed 82 preemptions, cut TTFT p50 from 3.8 to 0.93 s, and raised throughput 32%. On the 3B run, which used ≤ 25% of the pool, it changed nothing. Calibrated scales recovered part of the quality loss on Qwen2.5 (0.52 → 0.61 similarity to BF16) and almost none on Qwen3. FP8 is floating point, so a scale mostly fixes underflow and overflow, and Qwen3's per-head Q/K norm already keeps values in range.
 7. *What happens when the KV cache is full?*  
-   vLLM preempts running sequences (frees their blocks and recomputes them later) and queues new ones. Qwen3-8B at 64 streams: 100% KV, 82 preemptions, TTFT p50 3.8 s. Fixes: calibrated FP8 KV, shorter max context, admission control, or a GPU with more memory.
+   vLLM preempts running sequences (frees their blocks and recomputes them later) and queues new ones. Qwen3-8B at 64 streams: 100% KV, 82 preemptions, TTFT p50 3.8 s. Calibrated FP8 KV removed all of them; after that, TPOT (58 ms) became the limit, so the next lever is admission control, not more memory.
 
 **Level 3 — tradeoffs, failure, scaling**
 
@@ -266,6 +295,8 @@ cd ~/IlliniGuide
 nohup bash scripts/inference_matrix.sh   > /tmp/ig/matrix.log   2>&1 &   # BF16, prefix caching, AWQ, Qwen3 (+ rejected online FP8)
 nohup bash scripts/spec_decode_matrix.sh > /tmp/ig/spec.log     2>&1 &   # §7 (after the matrix)
 nohup bash scripts/fp8_block_matrix.sh   > /tmp/ig/fp8block.log 2>&1 &   # convert → quality gate → FP8 benchmarks
+nohup bash scripts/kv_calibration_matrix.sh > /tmp/ig/kvcal.log 2>&1 &   # §3.3 calibrate KV scales → gate → Qwen3-8B benchmark
+NOISE_FLOOR=1 bash scripts/quality_matrix.sh                             # same-config reruns
 cd backend && .venv/bin/python -m scripts.summarize_inference_bench \
     ../artifacts/inference_bench --baseline q3b-bf16
 ```

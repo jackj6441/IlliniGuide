@@ -63,8 +63,8 @@ if [ -d "$FP8_DIR/q3b" ]; then
 fi
 [ -d "$FP8_DIR/q7b" ] && collect q7b-fp8block "$FP8_DIR/q7b" "${GMU[@]}"
 
-# Noise floor: the same configuration run twice. Greedy decoding is not
-# bit-reproducible under batching, so similarity < 1.0 even with no change.
+# Noise floor: the same configuration run twice. Measured on ICRN it is exact
+# (identical answers), so any similarity below 1.0 comes from the config change.
 if [ "${NOISE_FLOOR:-0}" = 1 ]; then
     collect q3b-bf16-rerun Qwen/Qwen2.5-3B-Instruct --dtype bfloat16 "${GMU[@]}"
     collect qwen3-8b-fp8-rerun Qwen/Qwen3-8B-FP8 "${GMU[@]}"

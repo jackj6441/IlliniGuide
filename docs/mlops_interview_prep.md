@@ -67,7 +67,7 @@ It is not merely a ChatGPT wrapper because the LLM does not own course facts or 
 >
 > “Third is the evidence plane. SQLAlchemy models represent courses, instructors, GPA aggregates, vector chunks, and evaluation runs/results. Structured tools query normalized tables. The RAG path creates semantic course sections rather than arbitrary fixed-token windows, generates normalized 384-dimensional embeddings, then performs cosine search through pgvector with course metadata filtering and a low-confidence fallback. That keeps retrieval and generation independently testable.
 >
-> “Fourth is serving. All generation goes through an `LLMClient` abstraction with mock, self-hosted vLLM, and external-debug modes. vLLM performs continuous batching: active sequences enter and leave the decode batch dynamically. PagedAttention stores KV cache in blocks instead of requiring one contiguous worst-case reservation per sequence. On our 16 GiB H200 MIG slice, memory decides everything: Qwen2.5-7B in BF16 is 14.2 GiB of weights and leaves no room for KV cache, so 7B/8B models only serve when quantized. Qwen3-8B-FP8 has 8 KV heads, 144 KiB of KV per token, and only 30,880 KV tokens after weights — at 64 concurrent requests the pool hit 100% and vLLM preempted 82 times. Safe concurrency depends on total live tokens, not HTTP connections.
+> “Fourth is serving. All generation goes through an `LLMClient` abstraction with mock, self-hosted vLLM, and external-debug modes. vLLM performs continuous batching: active sequences enter and leave the decode batch dynamically. PagedAttention stores KV cache in blocks instead of requiring one contiguous worst-case reservation per sequence. On our 16 GiB H200 MIG slice, memory decides everything: Qwen2.5-7B in BF16 is 14.2 GiB of weights and leaves no room for KV cache, so 7B/8B models only serve when quantized. Qwen3-8B-FP8 has 8 KV heads, 144 KiB of KV per token, and only 30,880 KV tokens after weights — at 64 concurrent requests the pool hit 100% and vLLM preempted 82 times. Calibrated FP8 KV cache took it to 70,944 tokens: zero preemptions, TTFT p50 3.8 → 0.93 s, +32% throughput, but TPOT then rose past the SLO, so the next limit is admission control. Safe concurrency depends on total live tokens, not HTTP connections.
 >
 > “At the application boundary, I distinguish failures before the first streamed token from failures after partial output. Before the first token, the service can return a grounded template fallback. After partial output, it cannot safely retry without duplicate or contradictory tokens, so it marks the trace as partial and terminates. I already moved blocking database/embedding work off the event loop (with a regression test) and added gateway admission control that sheds load with 503 + Retry-After; for production I would drive that limit from vLLM queue depth and KV utilization, verify HNSW query plans, deploy independent CPU and GPU pools, and define separate availability, TTFT, total-latency, and grounding-quality SLOs.”
 
@@ -779,7 +779,7 @@ Strong answer:
 | LLM stream | Fails midstream | Truncated answer | Partial-stream trace/client disconnect | No unsafe replay; partial marker | Explicit truncation event, resume UX or safe regenerate action |
 | vLLM | Process crash | Generation unavailable | Readiness, `/metrics`, connection errors | Client fallback path | Warm standby, restart, model readiness gate, load-balancer removal |
 | CUDA | OOM | Worker may crash/reject | CUDA logs, restart, VRAM/KV metrics | No public live recovery proof | Admission control, token budgets, lower caps, canary load test |
-| KV cache | Exhaustion/preemption | Queue/TTFT/TPOT spike | KV usage, waiting, preemption count | Not measured publicly | Reject/queue by token budget; SLO-based load shedding |
+| KV cache | Exhaustion/preemption | Queue/TTFT/TPOT spike | KV usage, waiting, preemption count | Measured on engine: Qwen3-8B at 64 streams, 82 preemptions; calibrated FP8 KV → 0 | Reject/queue by token budget; SLO-based load shedding |
 | GPU | Hardware/driver fault | Model replica unavailable | DCGM/Xid/node events | No public recovery proof | Cordon/drain, replace node, spare capacity, tested failover |
 | Host/VM | Loss | All colocated services fail | Cloud/host health | Historical benchmark was single-node | Separate tiers, multi-AZ CPU/data plane, GPU replica capacity |
 | K8s pod | Crash/restart | Temporary capacity drop | Pod events/probes | Proposed, not public implementation | Startup/readiness/liveness probes, PDB, rolling policy |
@@ -1089,7 +1089,7 @@ For every feature, answer in four parts:
 | Observed 65–70% GPU utilization | No artifact; MIG slice cannot report utilization | **Do not claim** | Use measured MBU (70–76% for dense kernels at batch 1) with its definition. |
 | Resume-grade output tokens/sec | Saved per-level summaries (e.g., 2,214 tok/s block-FP8 3B at 64 streams) | Measured (single run per config; repeat within 0.5%) | Quote with model, slice, and concurrency. |
 | Saved serving error rate | Engine runs: 0 errors / every counted request | Measured at engine level | Gateway-level error rate under load not yet measured. |
-| Exact KV allocation/max safe concurrency | Startup KV tokens saved per config; Qwen3-8B saturates (100% KV, 82 preemptions) at 64 | Measured | Show arithmetic and say startup-reported blocks + workload distribution determine the limit |
+| Exact KV allocation/max safe concurrency | Startup KV tokens saved per config; Qwen3-8B saturates (100% KV, 82 preemptions) at 64; calibrated FP8 KV removes all preemptions | Measured | Show arithmetic and say startup-reported blocks + workload distribution determine the limit |
 | Prefix-cache hit rate/benefit | 88.6–94.0% hit rate; on/off A/B saved | Measured |
 | Cold-burst scheduler root cause | Latency distribution exists; no scheduler trace | Hypothesis only | “Consistent with queue/prefill effects; I would verify with aligned vLLM traces/metrics.” |
 | Generated-answer correctness/citation entailment | Retrieval Recall@3 exists; no answer-level evaluation | Unsupported | “Evaluated retrieval separately; answer/entailment evaluation is the next quality gate.” |
@@ -1733,7 +1733,7 @@ Self-scoring rubric, 0–2 each:
    Already-visible tokens cannot be retracted; replay may duplicate or contradict output.
 
 7. **Which Qwen3 statements are measured?**  
-   Only Qwen3-8B-FP8 on the 16 GiB slice (8.80 GiB weights, 30,880 KV tokens, TPOT 20.0 ms at batch 1, KV exhaustion at 64 streams). Qwen3-32B figures are analytic exercises.
+   Only Qwen3-8B-FP8 on the 16 GiB slice (8.80 GiB weights, 30,880 KV tokens, TPOT 20.0 ms at batch 1, KV exhaustion at 64 streams, fixed by calibrated FP8 KV). Qwen3-32B figures are analytic exercises.
 
 8. **What is the first production gate?**  
    Reproducible, version-pinned evidence plus embedding parity and removal of known application bottlenecks—not Kubernetes by itself.
