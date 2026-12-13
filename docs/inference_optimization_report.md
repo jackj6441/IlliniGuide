@@ -20,6 +20,7 @@
 | AWQ-int4 vs block FP8, Qwen2.5-7B | 1 / 64 | TPOT 16.6 vs 18.7 ms / 1,033 vs 1,292 tok/s | **AWQ wins 11% at batch 1; FP8 wins 25% at batch 64**, goodput 0.16 vs 3.23 req/s | weight-only INT4 dequant cost grows with batch; FP8 GEMMs stay on tensor cores |
 | Qwen3-8B-FP8 (8 KV heads) | 64 | KV 100%, **82 preemptions**, TTFT p50 3.8 s | first configuration bound by KV capacity | 144 KiB/token leaves only 30,880 tokens ≈ 20 live requests |
 | **Calibrated FP8 KV on the KV-bound Qwen3-8B** | 64 | KV 30,880 → 70,944 tokens; preemptions 82 → **0**; 779 → 1,027 tok/s; TTFT p50 3.8 → 0.93 s | **+32% throughput, 4× faster TTFT**; TPOT p50 45 → 58 ms | all 64 requests now fit in the KV pool and decode together, so per-token latency rises |
+| SLO-safe gateway limit, Qwen3-8B-FP8 + FP8 KV | 4–64 sweep | TTFT p99 > 1 s from 12 streams; TPOT p50 > 50 ms from 56 | **`CHAT_MAX_INFLIGHT=8`**: 1.25 req/s at 100% SLO attainment (peak goodput 2.39 at 40, only 71%) | prefill queueing sets the tail before decode bandwidth sets the median |
 | `--max-num-seqs 16` on block-FP8 3B | 64 | TPOT 26.9 → 13.2 ms, TTFT p50 0.45 → 11.1 s, 2,214 → 1,131 tok/s | half the throughput; per-token speed bought with queueing delay | requests wait inside vLLM instead of in the batch |
 | n-gram speculative decoding, real RAG prompts | 1 / 64 | 71 → 95 tok/s / 2,128 → 2,008 tok/s | **+34% at batch 1, −6% at 64** | 42–47% draft acceptance; helps only while decode is bandwidth-bound with idle compute |
 
@@ -150,7 +151,7 @@ The rerun rows show the gate has no run-to-run noise, so these drops are real, i
 | BF16 | 30,880 | 100 | 82 | 47 | 779 | 3,849 / 15,023 ms | 45.4 / 81.5 ms | 0.11 |
 | FP8, calibrated | 70,944 | 79 | **0** | 64 | **1,027** | **927 / 5,943 ms** | 58.3 / 60.8 ms | 0.34 |
 
-FP8 KV more than doubles the pool (2× from bytes, plus 0.6 GiB more KV memory after startup profiling). Preemption disappears, all 64 requests decode at once, throughput rises 32%, and TTFT p50 drops 4×. The cost shows up in TPOT: a 64-wide batch reads more KV per step than a 47-wide one, so TPOT p50 rises past the 50 ms SLO, and goodput stays low. Removing the KV bottleneck exposes the next one, decode bandwidth. Hitting the TPOT SLO now takes a concurrency limit around 48 (the gateway's `CHAT_MAX_INFLIGHT`), not more KV memory.
+FP8 KV more than doubles the pool (2× from bytes, plus 0.6 GiB more KV memory after startup profiling). Preemption disappears, all 64 requests decode at once, throughput rises 32%, and TTFT p50 drops 4×. The cost shows up in TPOT: a 64-wide batch reads more KV per step than a 47-wide one, so TPOT p50 rises past the 50 ms SLO, and goodput stays low. Removing the KV bottleneck exposes the next ones, decode bandwidth and prefill queueing; §8.1 picks the concurrency limit that respects both.
 
 ## 4. Prefix caching (long shared system prompt)
 
@@ -234,6 +235,32 @@ Block-FP8 3B at 64 concurrent requests:
 
 Capping the running batch cuts per-token latency and throughput together. The excess requests wait inside vLLM, where nobody can see or shed them. That is why the gateway's admission control (`CHAT_MAX_INFLIGHT`, `docs/llm_serving_design.md` Task C8) is the better place for a concurrency limit: the queue is observable, and over-limit requests get a fast 503 instead of a multi-second wait. (The same experiment on the rejected online-FP8 configuration showed the same shape: TPOT 24.7 → 12.7 ms, TTFT p50 0.33 → 10.5 s.)
 
+### 8.1 Choosing the gateway limit for Qwen3-8B-FP8 (FP8 KV)
+
+A closed-loop benchmark at concurrency *C* is what a gateway with `CHAT_MAX_INFLIGHT = C` sends the engine, so a concurrency sweep measures each candidate limit directly (`scripts/qwen3_limit_sweep.sh`). The sweep uses the stock checkpoint with `--kv-cache-dtype fp8`: KV scale values change what is stored, not the work done, so timing matches the calibrated run (the 16 and 64 levels agree within 1%). `summarize_inference_bench.py` then recommends the highest-goodput level at which ≥ 95% of requests meet the SLO (TTFT ≤ 1 s and TPOT ≤ 50 ms).
+
+| concurrency | out tok/s | TTFT p50 / p99 ms | TPOT p50 / p99 ms | goodput req/s | SLO attainment |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 185 | 345 / 415 | 20.4 / 20.9 | 0.72 | 100% |
+| **8** | 320 | 524 / 772 | 23.0 / 24.5 | **1.25** | **100%** |
+| 12 | 437 | 683 / 1,137 | 24.8 / 26.4 | 1.53 | 89% |
+| 16 | 535 | 734 / 1,493 | 26.9 / 29.2 | 1.86 | 89% |
+| 24 | 677 | 846 / 2,226 | 32.2 / 34.6 | 2.09 | 79% |
+| 32 | 787 | 867 / 2,942 | 37.3 / 39.7 | 2.33 | 76% |
+| 40 | 865 | 881 / 3,606 | 42.6 / 45.0 | 2.39 | 71% |
+| 48 | 930 | 910 / 4,365 | 47.7 / 50.4 | 2.38 | 66% |
+| 56 | 979 | 919 / 5,156 | 53.2 / 55.7 | 0.53 | 14% |
+| 64 | 1,024 | 929 / 5,909 | 58.5 / 60.8 | 0.34 | 8% |
+
+**Two limits, two causes.**
+
+* **TTFT tail binds first (above 8).** Every new request must prefill ~1.2k tokens on 16 SMs. Under chunked prefill those chunks share each step's 2,048-token budget with everyone's decode tokens, so a request that arrives while others are prefilling waits. The p50 stays under 1 s all the way to 64, but p99 crosses 1 s at 12 and reaches 5.9 s at 64. Throughput keeps rising, yet a growing share of users wait too long for the first token.
+* **TPOT collapses after 48.** Each decode step reads the weights plus every running request's KV. At 56 the median step passes 50 ms and goodput falls off a cliff (2.38 → 0.53 req/s), even though tokens/s still rises.
+
+**Decision.** For this model on this slice, with a strict SLO (≥ 95% of requests inside both limits), set **`CHAT_MAX_INFLIGHT=8` per replica**: 1.25 req/s of fully SLO-compliant traffic. Peak goodput (2.39 req/s at 40) is almost 2× higher but leaves 29% of requests over the TTFT limit. That choice belongs to the product: if a 1.5 s p99 first-token wait is acceptable, 16 works; 48 is the hard ceiling beyond which no SLO survives. Above the limit, the gateway answers 503 + `Retry-After` within `CHAT_QUEUE_TIMEOUT_S` instead of letting every user's latency degrade. More throughput at the same SLO needs more replicas, or a cheaper prefill: a larger `--max-num-batched-tokens` would trade TPOT for TTFT (not measured).
+
+**Caveats.** The limit is per engine replica and assumes one LLM call per chat request with this prompt/output shape (~1.2k in, 256 out). IlliniGuide requests that end at a tool or fallback never reach vLLM, so the gateway limit is conservative for them. The gateway's own overhead is not in this measurement.
+
 ## 9. Interview notes
 
 ### Resume bullet (every number has an artifact)
@@ -269,7 +296,7 @@ Capping the running batch cuts per-token latency and throughput together. The ex
 **Level 3 — tradeoffs, failure, scaling**
 
 8. *How would you pick the gateway's concurrency limit?*  
-   From the goodput curve, not peak throughput: the highest concurrency at which requests still meet the TTFT/TPOT SLO. Past it, vLLM keeps accepting work and everyone's latency degrades (prefix-off at 64 streams: goodput 0). The gateway's `CHAT_MAX_INFLIGHT` then sheds the excess with 503 + Retry-After.
+   From a goodput sweep, not peak throughput (§8.1). For Qwen3-8B-FP8 I swept 4–64: TPOT only breaks after 48, but the TTFT tail breaks first, because new prefills queue behind decode on 16 SMs. p99 passes 1 s at 12. The highest level with ≥ 95% SLO attainment is 8, so `CHAT_MAX_INFLIGHT=8` per replica, and the gateway sheds the rest with 503 + Retry-After. Peak goodput sits at 40 but fails 29% of users, which is a product decision, not an engineering default.
 9. *Your roofline fit used a point from the broken FP8 run. Why is that OK?*  
    With `ignore_eos` the broken run read the same FP8 bytes through the same kernel; wrong values don't change the bytes moved. It is valid for timing and invalid as a deliverable. The fit is still only two points, so the test is prediction on configurations not used to fit it: block-FP8 3B +10%, Qwen3-8B +17%, with AWQ (+49%) the explained outlier.
 10. *Would these conclusions hold on a full H200?*  
@@ -296,6 +323,7 @@ nohup bash scripts/inference_matrix.sh   > /tmp/ig/matrix.log   2>&1 &   # BF16,
 nohup bash scripts/spec_decode_matrix.sh > /tmp/ig/spec.log     2>&1 &   # §7 (after the matrix)
 nohup bash scripts/fp8_block_matrix.sh   > /tmp/ig/fp8block.log 2>&1 &   # convert → quality gate → FP8 benchmarks
 nohup bash scripts/kv_calibration_matrix.sh > /tmp/ig/kvcal.log 2>&1 &   # §3.3 calibrate KV scales → gate → Qwen3-8B benchmark
+nohup bash scripts/qwen3_limit_sweep.sh   > /tmp/ig/sweep.log  2>&1 &   # §8.1 concurrency sweep (+ CONC=4,8,12 LABEL=...-low)
 NOISE_FLOOR=1 bash scripts/quality_matrix.sh                             # same-config reruns
 cd backend && .venv/bin/python -m scripts.summarize_inference_bench \
     ../artifacts/inference_bench --baseline q3b-bf16

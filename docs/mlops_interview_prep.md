@@ -1474,7 +1474,7 @@ The sequence below intentionally escalates from architecture to proof. Practice 
 
 **Weak answer:** “Add Kubernetes and optimize performance.”
 
-**Strong answer:** “My first milestone is evidence quality: run the same engine benchmark through the full FastAPI gateway to measure gateway overhead, and set `CHAT_MAX_INFLIGHT` from the measured goodput knee. In parallel I would bulkify recommendation queries and enforce embedding-manifest parity. Those changes close the largest honesty and bottleneck gaps before adding orchestration complexity. Then I would add answer-grounding evaluation and one controlled failure-recovery experiment.”
+**Strong answer:** “My first milestone is evidence quality: run the same engine benchmark through the full FastAPI gateway to measure gateway overhead, and confirm the engine-level limit (`CHAT_MAX_INFLIGHT=8` per Qwen3-8B replica) end to end. In parallel I would bulkify recommendation queries and enforce embedding-manifest parity. Those changes close the largest honesty and bottleneck gaps before adding orchestration complexity. Then I would add answer-grounding evaluation and one controlled failure-recovery experiment.”
 
 **Follow-up trap:** “Why not a reranker?”  
 **What I must understand:** Fix reproducibility and known system bottlenecks before adding quality complexity.
@@ -1517,7 +1517,7 @@ The sequence below intentionally escalates from architecture to proof. Practice 
 | Backend | `conversation_id` does not implement memory | Medium | If asked | Current requests are stateless | Remove misleading field or implement versioned conversation storage |
 | Backend | Cancellation propagation unverified | Medium/high for GPU cost | Yes for streaming deep dive | Client abort exists; upstream cancellation needs correlated test | Cancel httpx stream/task and verify scheduler removal |
 | Distributed systems | Mostly single-node experiment; no replicated data/control plane | High for “distributed” claim | Yes | It has process/network boundaries, not a proven distributed production system | Two replicas, bounded queue, one failover experiment |
-| Distributed systems | Admission control exists but its limit is not yet tuned | Medium | Yes | `CHAT_MAX_INFLIGHT` sheds with 503 + Retry-After; default off | Set the limit from the measured goodput knee; token-aware budgets later |
+| Distributed systems | Admission limit is tuned at the engine level only | Medium | Yes | Sweep shows `CHAT_MAX_INFLIGHT=8` per Qwen3-8B replica keeps 100% of requests in SLO (TTFT tail binds before TPOT) | Re-measure through the full FastAPI gateway; token-aware budgets later |
 | ML infrastructure | Engine benchmark is single-run per config, on a MIG slice | Medium | If claiming precision | One repeat agreed within 0.5% | Repeat each config 3×; report spread; rerun on a full GPU if one becomes available |
 | ML infrastructure | Gateway overhead under load not measured | Medium | If claiming end-to-end numbers | Engine A/Bs are isolated from FastAPI by design | Run `scripts.benchmark` through the gateway against the same vLLM config |
 | ML infrastructure | Potential embedding-model mismatch | Critical for RAG correctness | Yes | Public dev default can differ from saved corpus model | Manifest/fingerprint and startup fail-fast |

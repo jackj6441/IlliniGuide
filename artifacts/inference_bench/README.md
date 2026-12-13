@@ -5,7 +5,7 @@ Written up in `docs/inference_optimization_report.md`.
 
 | path | contents |
 |---|---|
-| `REPORT.md` | every configuration × concurrency level, from `backend/scripts/summarize_inference_bench.py` (generated before `qwen3-8b-fp8kv-cal`; that run's numbers are in its `table.md`) |
+| `REPORT.md` | every configuration × concurrency level, from `backend/scripts/summarize_inference_bench.py`, plus the SLO-safe concurrency recommendation per run |
 | `<label>/table.md` | per-level table written by `vllm_bench.py` |
 | `<label>/server_facts.txt` | flags, versions and vLLM's own capacity lines (weights GiB, KV GiB, KV tokens) |
 | `quality/<candidate>.vs.<reference>.json` | quality-gate scores from `quality_probe.py compare` (50 greedy RAG answers) |

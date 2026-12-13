@@ -1,0 +1,9 @@
+label: qwen3-8b-fp8kv-sweep-low
+model: Qwen/Qwen3-8B-FP8
+flags: --kv-cache-dtype fp8 --max-model-len 4096 --gpu-memory-utilization 0.90
+vllm: 0.19.1
+torch: 2.10.0+cu128
+Model loading took 8.8 GiB memory
+Available KV cache memory: 4.87 GiB
+GPU KV cache size: 70,944 tokens
+Maximum concurrency for 4,096 tokens per request: 17.32x
