@@ -140,6 +140,53 @@ def render_report(runs: Sequence[dict[str, Any]], baseline: str | None) -> str:
     return "\n".join(lines)
 
 
+def recommend_concurrency(
+    levels: Sequence[dict[str, Any]], min_attainment: float = 0.95
+) -> dict[str, Any] | None:
+    """Pick a gateway concurrency limit from a sweep.
+
+    Among levels where at least `min_attainment` of requests met the SLO,
+    return the one with the highest goodput. Peak throughput is not the
+    target: past the knee, extra in-flight requests add tokens/s but push
+    everyone's latency out of the SLO.
+    """
+    safe = [
+        lv for lv in levels
+        if (lv.get("slo_attainment") or 0.0) >= min_attainment and lv.get("goodput_rps")
+    ]
+    if not safe:
+        return None
+    best = max(safe, key=lambda lv: (lv["goodput_rps"], -lv["concurrency"]))
+    return {
+        "concurrency": best["concurrency"],
+        "goodput_rps": best["goodput_rps"],
+        "slo_attainment": best["slo_attainment"],
+    }
+
+
+def render_recommendations(runs: Sequence[dict[str, Any]], min_attainment: float = 0.95) -> str:
+    lines = [
+        "## SLO-safe concurrency (gateway limit candidates)",
+        "",
+        f"Highest-goodput level with ≥ {min_attainment:.0%} of requests inside the SLO.",
+        "",
+        "| config | recommended concurrency | goodput req/s | SLO attainment |",
+        "|---|---:|---:|---:|",
+    ]
+    for run in runs:
+        if len(run["levels"]) < 2:
+            continue
+        rec = recommend_concurrency(run["levels"], min_attainment)
+        if rec is None:
+            lines.append(f"| {run['label']} | none meets the SLO | – | – |")
+        else:
+            lines.append(
+                f"| {run['label']} | {rec['concurrency']} | {rec['goodput_rps']:.2f} "
+                f"| {rec['slo_attainment']:.0%} |"
+            )
+    return "\n".join(lines)
+
+
 def _ratio(value: float | None, ref: float | None) -> str:
     if value is None or not ref:
         return "–"
@@ -150,8 +197,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("root", type=Path)
     parser.add_argument("--baseline", default=None)
+    parser.add_argument("--min-attainment", type=float, default=0.95)
     args = parser.parse_args(argv)
-    print(render_report(load_runs(args.root), args.baseline))
+    runs = load_runs(args.root)
+    print(render_report(runs, args.baseline))
+    print()
+    print(render_recommendations(runs, args.min_attainment))
     return 0
 
 

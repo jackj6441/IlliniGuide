@@ -62,3 +62,47 @@ def test_render_report_includes_ratios_against_baseline(tmp_path) -> None:
 
 def test_render_report_handles_empty_root(tmp_path) -> None:
     assert "No runs found." in render_report(load_runs(tmp_path), baseline=None)
+
+
+def _slo_level(conc, goodput, attainment):
+    return {"concurrency": conc, "goodput_rps": goodput, "slo_attainment": attainment}
+
+
+def test_recommend_picks_highest_goodput_within_slo():
+    from scripts.summarize_inference_bench import recommend_concurrency
+
+    levels = [_slo_level(16, 1.8, 1.0), _slo_level(32, 2.9, 0.97), _slo_level(48, 3.4, 0.6), _slo_level(64, 0.3, 0.05)]
+    assert recommend_concurrency(levels)["concurrency"] == 32
+
+
+def test_recommend_none_when_no_level_meets_slo():
+    from scripts.summarize_inference_bench import recommend_concurrency
+
+    assert recommend_concurrency([_slo_level(64, 0.3, 0.1)]) is None
+
+
+def test_recommend_prefers_lower_concurrency_on_tie():
+    from scripts.summarize_inference_bench import recommend_concurrency
+
+    levels = [_slo_level(24, 2.0, 1.0), _slo_level(32, 2.0, 1.0)]
+    assert recommend_concurrency(levels)["concurrency"] == 24
+
+
+def test_recommend_ignores_missing_fields():
+    from scripts.summarize_inference_bench import recommend_concurrency
+
+    assert recommend_concurrency([{"concurrency": 1, "goodput_rps": None, "slo_attainment": None}]) is None
+
+
+def test_render_recommendations_skips_single_level_runs():
+    from scripts.summarize_inference_bench import render_recommendations
+
+    runs = [
+        {"label": "sweep", "levels": [_slo_level(16, 1.8, 1.0), _slo_level(32, 2.9, 0.97)]},
+        {"label": "one", "levels": [_slo_level(64, 1.0, 1.0)]},
+        {"label": "bad", "levels": [_slo_level(16, 0.1, 0.2), _slo_level(32, 0.1, 0.1)]},
+    ]
+    text = render_recommendations(runs)
+    assert "| sweep | 32 |" in text
+    assert "| one |" not in text
+    assert "| bad | none meets the SLO |" in text
