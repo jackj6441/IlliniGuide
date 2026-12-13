@@ -4,6 +4,7 @@
 # TTFT <= 1 s and TPOT <= 50 ms; see summarize_inference_bench.py).
 #
 #   nohup bash scripts/qwen3_limit_sweep.sh > /tmp/ig/sweep.log 2>&1 &
+#   CONC=4,8,12 LABEL=qwen3-8b-fp8kv-sweep-low bash scripts/qwen3_limit_sweep.sh   # finer low end
 #
 # KV scale values change what is stored, not how much work is done, so the
 # timing sweep uses the stock checkpoint; quality for calibrated scales is in
@@ -11,8 +12,10 @@
 
 set -uo pipefail
 REPO="${REPO:-$HOME/IlliniGuide}"
-BENCH_ARGS="--concurrency 16,24,32,40,48,56,64 --input-words 600 --shared-prefix-words 300 --output-tokens 256 --seed 1" \
-    bash "$REPO/scripts/run_vllm_config.sh" qwen3-8b-fp8kv-sweep Qwen/Qwen3-8B-FP8 \
+CONC="${CONC:-16,24,32,40,48,56,64}"
+LABEL="${LABEL:-qwen3-8b-fp8kv-sweep}"
+BENCH_ARGS="--concurrency $CONC --input-words 600 --shared-prefix-words 300 --output-tokens 256 --seed 1" \
+    bash "$REPO/scripts/run_vllm_config.sh" "$LABEL" Qwen/Qwen3-8B-FP8 \
     --kv-cache-dtype fp8 --max-model-len 4096 --gpu-memory-utilization 0.90
 cd "$REPO/backend" && "${PY:-.venv/bin/python}" -m scripts.summarize_inference_bench \
     ../artifacts/inference_bench > ../artifacts/inference_bench/REPORT.md
