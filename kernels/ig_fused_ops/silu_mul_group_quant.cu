@@ -37,6 +37,18 @@ __device__ __forceinline__ float round_to_bf16(float v) {
   return __bfloat162float(__float2bfloat16(v));
 }
 
+// Triton's sigmoid, instruction by instruction: exp(x) is ex2.approx of
+// x * log2(e), and the division is div.full. expf() and "/" are more exact,
+// but they differ in the last bit, which flips a rounding to BF16 or FP8 often
+// enough to change what the model writes.
+__device__ __forceinline__ float triton_sigmoid(float v) {
+  const float power = -v * 1.4426950408889634f;
+  float exponential, result;
+  asm("ex2.approx.f32 %0, %1;" : "=f"(exponential) : "f"(power));
+  asm("div.full.f32 %0, %1, %2;" : "=f"(result) : "f"(1.0f), "f"(1.0f + exponential));
+  return result;
+}
+
 __global__ void silu_mul_group_quant_kernel(
     const uint16_t* __restrict__ x,  // [rows, 2 * d], BF16
     uint8_t* __restrict__ q,         // [rows, d], FP8 E4M3
@@ -62,7 +74,7 @@ __global__ void silu_mul_group_quant_kernel(
 #pragma unroll
   for (int i = 0; i < 4; ++i) {
     const float v = bf16_to_float(g[i]);
-    y[i] = round_to_bf16(v * (1.0f / (1.0f + expf(-v))) * bf16_to_float(u[i]));
+    y[i] = round_to_bf16(v * triton_sigmoid(v) * bf16_to_float(u[i]));
     peak = fmaxf(peak, fabsf(y[i]));
   }
 #pragma unroll

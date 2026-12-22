@@ -13,6 +13,7 @@ vLLM itself is not modified. Set ``IG_FUSED_OPS=0`` to turn the plugin off.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import logging
 import operator
 import os
@@ -140,6 +141,11 @@ def register() -> None:
         return
 
     class SiluMulGroupQuantFusionPass(VllmInductorPass):
+        def uuid(self) -> str:
+            # Part of the key of Inductor's compile cache. The default covers
+            # only this class, so a change to fuse() would reuse old graphs.
+            return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
         def __call__(self, graph: fx.Graph) -> None:
             count = fuse(graph)
             if count:

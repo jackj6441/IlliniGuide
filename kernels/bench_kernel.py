@@ -30,6 +30,31 @@ def group_quant(y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return q, scale
 
 
+def every_gate_value(rows: int, d: int) -> torch.Tensor:
+    """Input whose gates run through all BF16 values up to 128 in size.
+
+    Random normal input hides rounding differences: they need rare values.
+    """
+    bits = torch.arange(1 << 16, dtype=torch.int32, device="cuda").to(torch.int16)
+    values = bits.view(torch.bfloat16)
+    values = values[values.isfinite() & (values.abs() <= 128)]
+    gate = values.repeat(rows * d // len(values) + 1)[: rows * d].view(rows, d)
+    # Mix small and large factors: many groups, many scales.
+    up = torch.randn(rows, d, device="cuda") * torch.logspace(-3, 1, rows, device="cuda")[:, None]
+    shuffled = gate[:, torch.randperm(d, device="cuda")]
+    return torch.cat([shuffled, up.to(torch.bfloat16)], dim=1)
+
+
+def differences(compiled, x: torch.Tensor) -> dict[str, int]:
+    q_ref, s_ref = group_quant(compiled(x))
+    q, s = torch.ops.ig.silu_mul_group_quant(x)
+    return {
+        "q_bytes": q.numel(),
+        "q_bytes_different": (q.view(torch.uint8) != q_ref.view(torch.uint8)).sum().item(),
+        "scales_different": (s != s_ref).sum().item(),
+    }
+
+
 def gpu_time_us(run, repeats: int = 200) -> float:
     """Median GPU time of one call, from CUDA events."""
     for _ in range(20):
@@ -55,18 +80,15 @@ def main() -> None:
     # one Triton kernel, and quantization is a second kernel.
     compiled = torch.compile(swiglu, dynamic=True)
     torch.manual_seed(0)
+    exhaustive = differences(compiled, every_gate_value(4096, args.hidden))
+    print("every gate value:", exhaustive, flush=True)
     rows = []
     for tokens in (1, 4, 64, 256, 1024, 4096):
         x = torch.randn(tokens, 2 * args.hidden, device="cuda", dtype=torch.bfloat16) * 3
-        q_ref, s_ref = group_quant(compiled(x))
-        q, s = torch.ops.ig.silu_mul_group_quant(x)
-        different = (q.view(torch.uint8) != q_ref.view(torch.uint8)).sum().item()
         rows.append(
             {
                 "tokens": tokens,
-                "q_bytes_different": different,
-                "q_bytes": q.numel(),
-                "scales_different": (s != s_ref).sum().item(),
+                **differences(compiled, x),
                 "separate_us": round(gpu_time_us(lambda: group_quant(compiled(x))), 2),
                 "fused_us": round(gpu_time_us(lambda: torch.ops.ig.silu_mul_group_quant(x)), 2),
             }
@@ -74,7 +96,13 @@ def main() -> None:
         print(rows[-1], flush=True)
     if args.out:
         with open(args.out, "w") as handle:
-            json.dump({"gpu": torch.cuda.get_device_name(), "hidden": args.hidden, "rows": rows}, handle, indent=2)
+            result = {
+                "gpu": torch.cuda.get_device_name(),
+                "hidden": args.hidden,
+                "every_gate_value": exhaustive,
+                "random_input": rows,
+            }
+            json.dump(result, handle, indent=2)
 
 
 if __name__ == "__main__":
