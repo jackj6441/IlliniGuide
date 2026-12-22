@@ -1,6 +1,6 @@
 """Embedding backends for RAG.
 
-Two implementations:
+Three implementations:
 - ``MockEmbeddingClient``: deterministic bag-of-words hash embedding used in
   unit tests and any environment where the sentence-transformers wheel is not
   installed. Similar texts share dimensions so cosine similarity is meaningful
@@ -9,8 +9,10 @@ Two implementations:
 - ``SentenceTransformerBackend``: wraps ``sentence-transformers/all-MiniLM-L6-v2``
   (384 dim) with lazy model loading so importing this module is cheap even when
   torch is unavailable.
+- ``OnnxBackend``: the same MiniLM model through ONNX Runtime. PyTorch alone is
+  larger than a serverless package may be; this needs about 60 MB plus weights.
 
-Both satisfy the ``EmbeddingClient`` Protocol so the retriever and ingestion
+All satisfy the ``EmbeddingClient`` Protocol so the retriever and ingestion
 pipeline can stay backend-agnostic.
 """
 
@@ -26,8 +28,9 @@ from typing import Protocol, runtime_checkable
 
 BACKEND_MOCK = "mock"
 BACKEND_SENTENCE_TRANSFORMER = "sentence_transformer"
+BACKEND_ONNX = "onnx"
 
-KNOWN_BACKENDS = frozenset({BACKEND_MOCK, BACKEND_SENTENCE_TRANSFORMER})
+KNOWN_BACKENDS = frozenset({BACKEND_MOCK, BACKEND_SENTENCE_TRANSFORMER, BACKEND_ONNX})
 
 DEFAULT_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 DEFAULT_MOCK_DIMENSION = 384
@@ -163,6 +166,61 @@ class SentenceTransformerBackend:
         return [list(map(float, row)) for row in arr]
 
 
+class OnnxBackend:
+    """MiniLM through ONNX Runtime: tokenize, encode, mean-pool, normalize.
+
+    ``EMBEDDING_ONNX_DIR`` holds ``model.onnx`` and ``tokenizer.json``.
+    """
+
+    backend_name: str = BACKEND_ONNX
+
+    def __init__(self, model_dir: str, *, model_name: str = DEFAULT_MODEL_NAME) -> None:
+        self.model_name = model_name
+        self.dimension = MINILM_L6_V2_DIMENSION
+        self._model_dir = model_dir
+        self._loaded = None
+        self._lock = threading.Lock()
+
+    def _load(self):
+        with self._lock:
+            if self._loaded is None:
+                import onnxruntime
+                from tokenizers import Tokenizer
+
+                tokenizer = Tokenizer.from_file(f"{self._model_dir}/tokenizer.json")
+                tokenizer.enable_truncation(max_length=256)  # the model's own limit
+                tokenizer.enable_padding()
+                session = onnxruntime.InferenceSession(
+                    f"{self._model_dir}/model.onnx", providers=["CPUExecutionProvider"]
+                )
+                self._loaded = (tokenizer, session)
+            return self._loaded
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        import numpy as np
+
+        tokenizer, session = self._load()
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), 32):
+            encoded = tokenizer.encode_batch(texts[start : start + 32])
+            mask = np.array([item.attention_mask for item in encoded], dtype=np.int64)
+            hidden = session.run(
+                None,
+                {
+                    "input_ids": np.array([item.ids for item in encoded], dtype=np.int64),
+                    "attention_mask": mask,
+                    "token_type_ids": np.zeros_like(mask),
+                },
+            )[0]
+            weights = mask[..., None].astype(hidden.dtype)
+            pooled = (hidden * weights).sum(axis=1) / weights.sum(axis=1)
+            pooled /= np.linalg.norm(pooled, axis=1, keepdims=True)
+            vectors += pooled.tolist()
+        return vectors
+
+
 def get_embedding_client(
     backend: str | None = None,
     *,
@@ -182,6 +240,8 @@ def get_embedding_client(
         return MockEmbeddingClient(
             model_name=model_name or os.getenv("EMBEDDING_MODEL_NAME", "mock-embedding")
         )
+    if resolved == BACKEND_ONNX:
+        return OnnxBackend(os.environ["EMBEDDING_ONNX_DIR"])
     return SentenceTransformerBackend(
         model_name=model_name
         or os.getenv("EMBEDDING_MODEL_NAME", DEFAULT_MODEL_NAME)

@@ -15,7 +15,7 @@ from app.services.llm.client import (
     BACKEND_EVIDENCE_ONLY,
     BACKEND_VLLM_REMOTE,
 )
-from app.services.rag.embeddings import BACKEND_SENTENCE_TRANSFORMER
+from app.services.rag.embeddings import BACKEND_ONNX, BACKEND_SENTENCE_TRANSFORMER
 
 
 PRODUCTION = "production"
@@ -53,8 +53,9 @@ def production_problems(env: Mapping[str, str]) -> list[str]:
                 "CHAT_MAX_INFLIGHT is required with vLLM: an unbounded gateway lets one "
                 "burst degrade every user's latency."
             )
-    if env.get("EMBEDDING_BACKEND", "mock").strip().lower() != BACKEND_SENTENCE_TRANSFORMER:
-        problems.append(f"EMBEDDING_BACKEND must be {BACKEND_SENTENCE_TRANSFORMER!r}.")
+    real_embeddings = (BACKEND_SENTENCE_TRANSFORMER, BACKEND_ONNX)
+    if env.get("EMBEDDING_BACKEND", "mock").strip().lower() not in real_embeddings:
+        problems.append(f"EMBEDDING_BACKEND must be one of {real_embeddings}.")
     database_url = env.get("DATABASE_URL", "")
     if not database_url:
         problems.append("DATABASE_URL is required.")
