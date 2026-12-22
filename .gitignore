@@ -28,3 +28,6 @@ build/
 *.log
 coverage/
 htmlcov/
+
+# Compiled GPU kernels
+kernels/**/*.so

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ig-fused-ops"
+version = "0.1.0"
+description = "vLLM plugin with a fused SwiGLU and FP8 block-quantization kernel for Hopper."
+requires-python = ">=3.10"
+
+[project.entry-points."vllm.general_plugins"]
+ig_fused_ops = "ig_fused_ops:register"
+
+[tool.setuptools]
+packages = ["ig_fused_ops"]
+
+[tool.setuptools.package-data]
+ig_fused_ops = ["*.cu", "*.so"]
