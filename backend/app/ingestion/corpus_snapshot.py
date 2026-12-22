@@ -71,8 +71,9 @@ def load_snapshot(
     force: bool = False,
 ) -> LoadResult:
     """Make the database hold exactly ``snapshot``; no-op when it already does."""
-    # Released automatically when this transaction ends.
-    session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _ADVISORY_LOCK_KEY})
+    if session.get_bind().dialect.name == "postgresql":
+        # Released automatically when this transaction ends.
+        session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _ADVISORY_LOCK_KEY})
 
     state = session.get(CorpusState, 1)
     if state is not None and not force and _is_current(state, snapshot, embedding_client):

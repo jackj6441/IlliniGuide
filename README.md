@@ -4,7 +4,11 @@ IlliniGuide Serve is a self-hosted LLM/RAG serving platform for UIUC ECE/CS acad
 
 It is an AI serving project, not a simple chatbot: structured tools decide the facts, retrieval supplies cited evidence, and the language model only explains them. When the model is unavailable, users still get a correct, cited answer that is labelled as such.
 
-**v1 status:** deployable, and run end to end locally with Docker Compose and in a `kind` Kubernetes cluster. It is not publicly hosted. Evidence and open items: [docs/launch_v1_report.md](docs/launch_v1_report.md).
+**Try it:** https://rl6dz4kylnox52kgguxylalz6e0jwzrh.lambda-url.us-east-2.on.aws/
+
+The public site runs on AWS Lambda without a language model: answers are written directly from course data and say so. The self-hosted vLLM path runs on a university GPU and is not behind this link. The first visit after a quiet period takes about 4 seconds.
+
+**Status:** v2 in progress ([docs/prd_v2.md](docs/prd_v2.md)). v1 evidence: [docs/launch_v1_report.md](docs/launch_v1_report.md).
 
 ## Quick start
 
@@ -28,6 +32,9 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 - [AGENTS.md](AGENTS.md): collaboration rules for tutor-first implementation, testing, documentation, and interview readiness.
 - [docs/prd_v1_launch.md](docs/prd_v1_launch.md): v1 launch requirements and their status.
 - [docs/launch_v1_report.md](docs/launch_v1_report.md): v1 evidence, learning summary, and interview notes.
+- [docs/prd_v2.md](docs/prd_v2.md): v2 requirements, to-do list, user-testing findings and skill gaps.
+- [docs/deployment_aws.md](docs/deployment_aws.md): AWS Lambda deployment, cost protection, and incidents.
+- [docs/ai_infra_jd_research.md](docs/ai_infra_jd_research.md): skills asked for in 55 AI infrastructure job descriptions.
 - [docs/deployment.md](docs/deployment.md): Compose, Kubernetes, and operations guide.
 - [docs/architecture.md](docs/architecture.md): current architecture, implemented boundaries, and remaining gaps.
 - [docs/data_sources.md](docs/data_sources.md): current real-data sources and ingestion boundaries.
@@ -49,13 +56,13 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 - Database: PostgreSQL with pgvector
 - LLM serving: vLLM OpenAI-compatible endpoint
 - Observability: Prometheus and Grafana
-- Deployment: Docker Compose and Kubernetes manifests
+- Deployment: Docker Compose, Kubernetes manifests, and AWS Lambda with Terraform
 
 ## Current Status
 
 | Feature | Status | Notes |
 |---|---|---|
-| FastAPI and service layering | Implemented | Thin routes call services; tool work runs off the event loop and gives its database connection back before the model starts. Admission control sheds load with 503. 462 backend tests, 5 of them against a real PostgreSQL. |
+| FastAPI and service layering | Implemented | Thin routes call services; tool work runs off the event loop and gives its database connection back before the model starts. Admission control sheds load with 503. 505 backend tests, 5 of them against a real PostgreSQL. |
 | Structured academic tools | Implemented | Course profile, GPA, prerequisites (AND/OR parser), comparison, recommendation over the whole corpus, and document search. |
 | PostgreSQL + pgvector schema | Implemented | Structured course/GPA tables, vector chunks, and evaluation tables are initialized by the database layer. |
 | Course data | Implemented | Versioned snapshot `backend/data/corpus.v1.json`: 366 ECE/CS courses (Fall 2026) from the official Course Explorer API and GPA rows since 2021. `scripts.bootstrap` loads it idempotently. |
@@ -66,9 +73,10 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 | Gateway load test | Partial | 50 concurrent streams (DB pool: 15): 0/900 failed, against a fake upstream that measures the gateway only. No new end-to-end run with vLLM. Older notes: streaming p50 TTFT 55 ms at concurrency 10. |
 | Observability | Partial | Application metrics, JSON request and failure logs, and live Prometheus scraping into a provisioned Grafana dashboard were verified. The LLM and vLLM panels have not been seen with vLLM data. |
 | Evaluation | Partial | Advising set 36/36 (after correcting labels; first run 26/36). Retrieval Recall@3 on the original labels fell from 20/22 to 16/22 when the corpus grew; new labels give 22/22 but are not blind. Safety 4/4. Generated-answer quality is not evaluated. |
+| Public site on AWS | Implemented | Lambda, read-only SQLite vectors, int8 ONNX embeddings, `evidence_only` mode. Rate limit and an automatic kill switch, both tested. |
 | Docker | Implemented | `docker-compose.prod.yml`: empty volume to ready in 32 s with built images, then 10/10 smoke checks. |
 | Kubernetes | Implemented (tested in `kind` only) | Under 20 requests/s: rolling update 0/1100 failed, backend pod kill 0/500, database pod delete 43/600 (503 for about 2 s). HPA and GPU scheduling are Planned. |
-| CI | Partial | `.github/workflows/ci.yml` is written but has not run on GitHub. |
+| CI | Implemented | Tests with a real PostgreSQL, frontend build, full-stack smoke test, Terraform validation and Lambda package check. Deployment is manual. |
 
 Resume and status claims are evidence-gated. Qwen3-32B, 92% relevance, and “65–70% GPU utilization” are **not** claimed: none has an artifact, and the available GPU slice cannot produce the first or measure the last. See [the roadmap](docs/todo_roadmap.md).
 

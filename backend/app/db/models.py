@@ -2,12 +2,19 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Float, ForeignKey, Integer, Text, func
+from sqlalchemy import JSON, Float, ForeignKey, Integer, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
+from app.db.sqlite_vectors import Float32Blob
+
 
 EMBEDDING_DIMENSION = 384
+
+# PostgreSQL is the main database. The serverless build ships the corpus as a
+# read-only SQLite file, which has no array, JSONB or vector types.
+JSON_COLUMN = JSONB().with_variant(JSON(), "sqlite")
+TEXT_LIST_COLUMN = ARRAY(Text).with_variant(JSON(), "sqlite")
 
 
 class Base(DeclarativeBase):
@@ -26,7 +33,7 @@ class Course(Base):
     credit_hours: Mapped[str | None] = mapped_column(Text)
     prerequisites: Mapped[str | None] = mapped_column(Text)
     source_url: Mapped[str | None] = mapped_column(Text)
-    career_tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    career_tags: Mapped[list[str] | None] = mapped_column(TEXT_LIST_COLUMN)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
@@ -51,7 +58,7 @@ class GPAStat(Base):
     instructor_name: Mapped[str | None] = mapped_column(Text)
     term: Mapped[str | None] = mapped_column(Text)
     average_gpa: Mapped[float | None] = mapped_column(Float)
-    grade_distribution: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    grade_distribution: Mapped[dict[str, Any] | None] = mapped_column(JSON_COLUMN)
     source_url: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
@@ -65,8 +72,10 @@ class CourseChunk(Base):
     source_url: Mapped[str | None] = mapped_column(Text)
     section_type: Mapped[str | None] = mapped_column(Text)
     chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
-    metadata_: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSONB)
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSION))
+    metadata_: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSON_COLUMN)
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(EMBEDDING_DIMENSION).with_variant(Float32Blob(), "sqlite")
+    )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     course: Mapped[Course | None] = relationship(
@@ -96,7 +105,7 @@ class EvalRun(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     run_name: Mapped[str] = mapped_column(Text, nullable=False)
     model_name: Mapped[str | None] = mapped_column(Text)
-    retriever_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    retriever_config: Mapped[dict[str, Any] | None] = mapped_column(JSON_COLUMN)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     results: Mapped[list["EvalResult"]] = relationship(back_populates="run")
@@ -109,8 +118,8 @@ class EvalResult(Base):
     run_id: Mapped[int | None] = mapped_column(ForeignKey("eval_runs.id"))
     question: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[str | None] = mapped_column(Text)
-    expected_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    retrieved_chunks: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    expected_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSON_COLUMN)
+    retrieved_chunks: Mapped[dict[str, Any] | None] = mapped_column(JSON_COLUMN)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     correctness_score: Mapped[float | None] = mapped_column(Float)
     citation_score: Mapped[float | None] = mapped_column(Float)

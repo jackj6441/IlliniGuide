@@ -91,6 +91,29 @@ class CourseRecommendations:
 
 
 @dataclass(frozen=True)
+class ListedCourse:
+    course_id: str
+    title: str
+    average_gpa: float | None
+    student_count: int
+    description: str | None
+    source_url: str | None
+    also_listed_as: list[str]
+
+
+@dataclass(frozen=True)
+class CourseList:
+    order: str
+    subject: str | None
+    level: int | None
+    direction: str | None
+    completed_courses: list[str]
+    unlocked_only: bool
+    courses: list[ListedCourse]
+    requires: str | None = None
+
+
+@dataclass(frozen=True)
 class SearchCourseDocsRequest:
     query: str
     course_ids: list[str] | None = None
@@ -129,3 +152,7 @@ class ToolPlan:
     completed_courses: list[str]
     tool_calls: list[ToolCall]
     notes: list[str]
+    # The one fact the question asks for ("credits", "instructor"), if any.
+    focus: str | None = None
+    # "Do I need ECE 313 for CS 446?" asks about this one prerequisite.
+    asked_prerequisite: str | None = None

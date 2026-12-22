@@ -53,15 +53,27 @@ def get_gpa_stats(
 
 
 def get_average_gpas(session: Session, course_ids: Iterable[str]) -> dict[str, float]:
-    """Average GPA for many courses in one query (avoids N+1 in ranking)."""
+    """Average GPA per course; courses without grade data are left out."""
+    summaries = get_grade_summaries(session, course_ids)
+    return {course_id: average for course_id, (average, _) in summaries.items()}
+
+
+def get_grade_summaries(
+    session: Session, course_ids: Iterable[str]
+) -> dict[str, tuple[float, int]]:
+    """``(average GPA, students)`` for many courses in one query (no N+1)."""
     wanted = list(course_ids)
     if not wanted:
         return {}
     by_course: dict[str, list[GPAStat]] = {}
     for row in session.scalars(select(GPAStat).where(GPAStat.course_id.in_(wanted))).all():
         by_course.setdefault(row.course_id, []).append(row)
-    averages = {course_id: weighted_average_gpa(rows) for course_id, rows in by_course.items()}
-    return {course_id: value for course_id, value in averages.items() if value is not None}
+    summaries = {}
+    for course_id, rows in by_course.items():
+        average = weighted_average_gpa(rows)
+        if average is not None:
+            summaries[course_id] = (average, int(sum(_student_count(row) or 0 for row in rows)))
+    return summaries
 
 
 def weighted_average_gpa(rows: Iterable[GPAStat]) -> float | None:

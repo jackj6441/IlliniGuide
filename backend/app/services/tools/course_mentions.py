@@ -30,7 +30,7 @@ _NEGATED = (
 )
 _COMPLETED = (
     r"\b(?:taken|took|completed|finished|passed|done\s+with|after|already\s+(?:did|have|had)|"
-    r"credit\s+(?:for|in)|currently\s+(?:in|taking)|enrolled\s+in)\b"
+    r"credit\s+(?:for|in)|with\s+only|(?:got|have|had)\s+an?\s+[a-f][+-]?\s+in|currently\s+(?:in|taking)|enrolled\s+in)\b"
 )
 _CUE = re.compile(f"(?P<negated>{_NEGATED})|(?P<completed>{_COMPLETED})", re.IGNORECASE)
 _SEGMENT_BREAK = re.compile(

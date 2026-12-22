@@ -10,6 +10,9 @@ _SCHEMA_LOCK_KEY = 4_110_390
 
 def init_database(engine: Engine | None = None) -> None:
     db_engine = engine or create_db_engine()
+    if db_engine.dialect.name == "sqlite":
+        Base.metadata.create_all(bind=db_engine)
+        return
 
     with db_engine.begin() as connection:
         # "IF NOT EXISTS" is not race-free in PostgreSQL: two replicas starting

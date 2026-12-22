@@ -28,3 +28,10 @@ build/
 *.log
 coverage/
 htmlcov/
+
+# Terraform and AWS packages
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+infra/aws/build/

@@ -41,16 +41,22 @@ SCOPE_QUERY_STOPWORDS = frozenset(
         "learn",
         "list",
         "me",
+        "more",
         "need",
+        "next",
         "of",
         "prerequisite",
         "prerequisites",
         "prior",
         "read",
+        "recommend",
         "related",
         "relevant",
         "required",
+        "should",
         "show",
+        "something",
+        "suggest",
         "take",
         "taking",
         "tell",
@@ -88,14 +94,25 @@ def has_catalog_signal(query: str, chunks: list[RetrievedChunk]) -> bool:
     lexical check is intentionally conservative and only gates queries that
     lack an explicit course ID; it is not a replacement for semantic ranking.
     """
-    query_tokens = tokenize(query) - SCOPE_QUERY_STOPWORDS - DEPARTMENT_TOKENS
+    query_tokens = _singular(tokenize(query) - SCOPE_QUERY_STOPWORDS - DEPARTMENT_TOKENS)
     if not query_tokens:
         return False
     return any(
         query_tokens
-        & (tokenize(f"{chunk.course_id} {chunk.section_type} {chunk.chunk_text}") - DEPARTMENT_TOKENS)
+        & _singular(
+            tokenize(f"{chunk.course_id} {chunk.section_type} {chunk.chunk_text}")
+            - DEPARTMENT_TOKENS
+        )
         for chunk in chunks
     )
+
+
+def _singular(tokens: set[str]) -> set[str]:
+    """Let "compilers" match "compiler". Only a plural "s" is removed."""
+    return {
+        token[:-1] if len(token) > 3 and token.endswith("s") and not token.endswith("ss") else token
+        for token in tokens
+    }
 
 
 def search_course_docs_from_db(

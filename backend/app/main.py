@@ -1,5 +1,9 @@
+import json
+import math
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from time import perf_counter
 
 from fastapi import FastAPI, Request
@@ -19,8 +23,10 @@ from app.observability.request_log import (
 )
 from app.services.admission import OverloadedError, admission_from_env
 from app.services.llm.vllm_backend import close_shared_clients
+from app.services.rate_limit import RateLimiter
 from app.services.rag.embeddings import get_default_embedding_client
 from app.services.tools.dispatcher import ToolsUnavailableError
+from app.web import mount_frontend
 
 
 UNAVAILABLE_DETAIL = "Course data is temporarily unavailable. Please try again shortly."
@@ -40,11 +46,16 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    frontend_dist = os.getenv("FRONTEND_DIST")
+    # With the frontend in this process there is no proxy to hide the internal
+    # endpoints, so they are not registered at all.
+    internal = {"docs_url": None, "redoc_url": None, "openapi_url": None} if frontend_dist else {}
     app = FastAPI(
         title="IlliniGuide Serve API",
         version="1.0.0",
         description="Self-hosted LLM/RAG serving gateway for UIUC ECE/CS advising.",
         lifespan=lifespan,
+        **internal,
     )
     app.state.admission = admission_from_env()
 
@@ -96,9 +107,43 @@ def create_app() -> FastAPI:
                     duration_s=duration,
                 )
 
-    for module in (health, meta, chat, compare, recommend, metrics):
+    for module in (health, meta, chat, compare, recommend):
         app.include_router(module.router)
+    if not frontend_dist:
+        app.include_router(metrics.router)
+    if per_minute := os.getenv("RATE_LIMIT_PER_MINUTE"):
+        _limit_api_requests(app, RateLimiter(per_minute=float(per_minute), burst=20))
+    if frontend_dist:
+        mount_frontend(app, Path(frontend_dist))
     return app
+
+
+def _limit_api_requests(app: FastAPI, limiter: RateLimiter) -> None:
+    @app.middleware("http")
+    async def rate_limit(request: Request, call_next):
+        if request.url.path.startswith("/api/"):
+            wait_s = limiter.retry_after(_client_address(request))
+            if wait_s:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many requests. Please slow down."},
+                    headers={"Retry-After": str(math.ceil(wait_s))},
+                )
+        return await call_next(request)
+
+
+def _client_address(request: Request) -> str:
+    """The address to limit. It must come from a proxy we run, never from the
+    client, or anyone could avoid the limit with a made-up header."""
+    if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        # A function URL passes the client's own X-Forwarded-For through. The
+        # web adapter sets this header itself, from what AWS observed.
+        context = json.loads(request.headers.get("x-amzn-request-context", "{}"))
+        return context.get("http", {}).get("sourceIp", "unknown")
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.rsplit(",", 1)[-1].strip()  # nginx appends the peer it saw
+    return request.client.host if request.client else "unknown"
 
 
 def _route_template(request: Request) -> str:

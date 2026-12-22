@@ -38,6 +38,9 @@ def _all_citations(results: DispatchedResults) -> Iterator[Citation]:
     if results.recommendations is not None:
         for rec in results.recommendations.recommendations:
             yield _catalog(rec.course_id, rec.source_url, rec.description)
+    if results.course_list is not None:
+        for item in results.course_list.courses:
+            yield _catalog(item.course_id, item.source_url, item.description)
     for gpa in results.gpa_stats.values():
         if gpa is not None and gpa.average_gpa is not None:
             snippet = f"{gpa.course_id}: average GPA {gpa.average_gpa:.2f}"

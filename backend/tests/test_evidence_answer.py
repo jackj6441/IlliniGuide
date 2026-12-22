@@ -46,7 +46,7 @@ def test_unknown_course_is_reported_not_described() -> None:
 
 def test_gpa_answer_states_sample_and_period() -> None:
     results = DispatchedResults(
-        course_profiles={"ECE 391": _profile()}, gpa_stats={"ECE 391": _gpa()}
+        course_profiles={"ECE 391": _profile()}, gpa_stats={"ECE 391": _gpa()}, focus="difficulty"
     )
 
     answer = render_evidence_answer("course_qa", results)
@@ -56,7 +56,7 @@ def test_gpa_answer_states_sample_and_period() -> None:
 
 def test_missing_gpa_is_explained() -> None:
     results = DispatchedResults(
-        course_profiles={"ECE 391": _profile()}, gpa_stats={"ECE 391": None}
+        course_profiles={"ECE 391": _profile()}, gpa_stats={"ECE 391": None}, focus="difficulty"
     )
 
     assert "No grade data is published" in render_evidence_answer("course_qa", results)
@@ -114,7 +114,7 @@ def test_citations_are_unique_per_course_and_source_and_bounded() -> None:
         prereq_checks={
             "ECE 391": evaluate_prerequisites("ECE 391", "ECE 220.", [], source_url="https://e.edu")
         },
-        gpa_stats={"ECE 391": _gpa()},
+        gpa_stats={"ECE 391": _gpa()}, focus="difficulty",
     )
 
     citations = citations_from_results(results)
