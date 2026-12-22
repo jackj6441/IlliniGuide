@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Course, CourseChunk
 from app.services.rag.normalize import extract_course_ids
-from app.services.rag.sample_data import SAMPLE_CHUNKS, SampleChunk
 
 
 TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
@@ -99,30 +98,6 @@ def has_catalog_signal(query: str, chunks: list[RetrievedChunk]) -> bool:
     )
 
 
-def search_course_docs(
-    query: str,
-    course_ids: list[str] | None = None,
-    top_k: int = 5,
-) -> list[RetrievedChunk]:
-    query_course_ids = course_ids or extract_course_ids(query)
-    query_tokens = tokenize(query)
-
-    candidates = list(SAMPLE_CHUNKS)
-    if query_course_ids:
-        candidates = [chunk for chunk in candidates if chunk.course_id in query_course_ids]
-
-    ranked: list[RetrievedChunk] = []
-    for chunk in candidates:
-        score = _score_chunk(query_tokens, chunk)
-        if score > 0:
-            ranked.append(_to_retrieved_chunk(chunk, score))
-
-    ranked.sort(key=lambda chunk: chunk.score, reverse=True)
-    if ranked and not query_course_ids and not has_catalog_signal(query, ranked):
-        return []
-    return ranked[:top_k]
-
-
 def search_course_docs_from_db(
     session: Session,
     query: str,
@@ -154,12 +129,10 @@ def search_course_docs_from_db(
             )
 
     ranked.sort(key=lambda chunk: chunk.score, reverse=True)
-    if ranked:
-        top_chunks = ranked[:top_k]
-        if not query_course_ids and not has_catalog_signal(query, top_chunks):
-            return []
-        return top_chunks
-    return search_course_docs(query, course_ids=course_ids, top_k=top_k)
+    top_chunks = ranked[:top_k]
+    if not query_course_ids and not has_catalog_signal(query, top_chunks):
+        return []
+    return top_chunks
 
 
 def search_course_chunks_by_keyword(
@@ -213,31 +186,12 @@ def search_course_chunks_by_keyword(
     return top_chunks
 
 
-def _score_chunk(query_tokens: set[str], chunk: SampleChunk) -> float:
-    chunk_tokens = tokenize(f"{chunk.course_id} {chunk.section_type} {chunk.chunk_text}")
-    if not query_tokens:
-        return 0.0
-    overlap = query_tokens & chunk_tokens
-    return len(overlap) / len(query_tokens)
-
-
 def _score_retrieved_chunk(query_tokens: set[str], chunk: RetrievedChunk) -> float:
     chunk_tokens = tokenize(f"{chunk.course_id} {chunk.section_type} {chunk.chunk_text}")
     if not query_tokens:
         return 0.0
     overlap = query_tokens & chunk_tokens
     return len(overlap) / len(query_tokens)
-
-
-def _to_retrieved_chunk(chunk: SampleChunk, score: float) -> RetrievedChunk:
-    return RetrievedChunk(
-        course_id=chunk.course_id,
-        source_name=chunk.source_name,
-        source_url=chunk.source_url,
-        section_type=chunk.section_type,
-        chunk_text=chunk.chunk_text,
-        score=round(score, 4),
-    )
 
 
 def _course_to_chunk(course: Course) -> RetrievedChunk:

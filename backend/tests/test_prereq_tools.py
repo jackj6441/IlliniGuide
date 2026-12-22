@@ -10,6 +10,9 @@ class FakeSession:
     def scalar(self, statement):
         return self.course
 
+    def scalars(self, statement):
+        return type("Rows", (), {"all": lambda self: []})()
+
 
 def make_course(course_id="ECE 391", prerequisites="Credit in CS 233 or ECE 220"):
     return type(

@@ -16,7 +16,6 @@ from app.services.tools.schemas import (
 
 MIN_TOP_K = 1
 MAX_TOP_K = 20
-SAMPLE_FALLBACK_SOURCE_NAME = "Mock Course Dataset"
 
 
 def search_course_docs(
@@ -90,9 +89,5 @@ def _build_notes(chunks: list[RetrievedChunk], course_ids: list[str]) -> list[st
                 f"No evidence found for requested course ID(s): {', '.join(course_ids)}. "
                 "The course may be outside the current catalog coverage."
             ]
-        return ["No evidence found in course database or sample chunks."]
-    if all(chunk.source_name == SAMPLE_FALLBACK_SOURCE_NAME for chunk in chunks):
-        return [
-            "Fell back to sample chunks; course database has no matching evidence.",
-        ]
+        return ["No evidence found in the course database."]
     return []

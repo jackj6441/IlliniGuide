@@ -5,10 +5,13 @@ from dataclasses import dataclass
 import pytest
 
 from app.services.answer_synthesis import (
-    LLM_TODO_SUFFIX,
+    MODE_EVIDENCE_ONLY,
+    MODE_LLM,
+    MODE_LLM_TRUNCATED,
     build_answer,
     stream_answer,
 )
+from app.services.llm.client import EvidenceOnlyClient
 from app.services.llm.schemas import LLMMessage, LLMResponse
 from app.services.tools.dispatcher import DispatchedResults
 from app.services.tools.schemas import (
@@ -104,6 +107,7 @@ async def test_build_answer_uses_llm_client() -> None:
     )
 
     assert answer == "LLM SAID THIS."
+    assert collector.answer_mode == MODE_LLM
     assert len(client.received) == 1
     assert client.received[0][0].role == "system"
     assert client.received[0][1].role == "user"
@@ -133,7 +137,7 @@ async def test_build_answer_records_llm_call_in_trace() -> None:
 
 
 @pytest.mark.anyio
-async def test_build_answer_falls_back_to_template_on_llm_error() -> None:
+async def test_build_answer_falls_back_to_evidence_on_llm_error() -> None:
     collector = ToolTraceCollector()
 
     answer = await build_answer(
@@ -144,8 +148,9 @@ async def test_build_answer_falls_back_to_template_on_llm_error() -> None:
         collector,
     )
 
-    assert LLM_TODO_SUFFIX in answer  # template fallback marker
-    assert "ECE 391" in answer  # fallback still uses evidence
+    assert "ECE 391: Systems Programming" in answer  # written from the tool results
+    assert "outage" not in answer  # infrastructure errors stay out of the answer
+    assert collector.answer_mode == MODE_EVIDENCE_ONLY
     trace = collector.to_debug_trace()
     llm_call = next(c for c in trace.tool_calls if c["tool_name"] == "llm_generate")
     assert llm_call["status"] == "error"
@@ -166,24 +171,54 @@ async def test_build_answer_fallback_note_is_recorded() -> None:
 
     notes = collector.notes()
     assert any("LLM call failed" in note for note in notes)
-    assert any("template answer" in note for note in notes)
+    assert any("evidence-only answer" in note for note in notes)
 
 
 @pytest.mark.anyio
-async def test_build_answer_fallback_handles_empty_results() -> None:
+@pytest.mark.parametrize("stream", [False, True])
+async def test_llm_is_not_called_without_evidence(stream: bool) -> None:
+    """With nothing to ground on, a model could only invent an answer."""
+    client = _RecordingClient()
+    collector = ToolTraceCollector()
+    args = ("course_qa", "best dorm?", DispatchedResults(), client, collector)
+
+    if stream:
+        answer = "".join([chunk async for chunk in stream_answer(*args)])
+    else:
+        answer = await build_answer(*args)
+
+    assert client.received == []
+    assert "couldn't find anything" in answer
+    assert collector.answer_mode == MODE_EVIDENCE_ONLY
+
+
+@pytest.mark.anyio
+async def test_blank_llm_output_falls_back_to_evidence() -> None:
     collector = ToolTraceCollector()
 
     answer = await build_answer(
         "course_qa",
-        "unknown course",
-        DispatchedResults(),
-        _FailingClient(),
+        "What is ECE 391?",
+        _results_with_docs(),
+        _RecordingClient(fixed_content="  "),
         collector,
     )
 
-    # Empty-evidence template branch reached
-    assert "could not find enough evidence" in answer
-    assert LLM_TODO_SUFFIX in answer
+    assert "ECE 391" in answer
+    assert collector.answer_mode == MODE_EVIDENCE_ONLY
+
+
+@pytest.mark.anyio
+async def test_evidence_only_backend_answers_without_an_llm_call() -> None:
+    collector = ToolTraceCollector()
+
+    answer = await build_answer(
+        "course_qa", "What is ECE 391?", _results_with_docs(), EvidenceOnlyClient(), collector
+    )
+
+    assert "ECE 391" in answer
+    assert collector.answer_mode == MODE_EVIDENCE_ONLY
+    assert collector.tool_names() == []
 
 
 @dataclass
@@ -297,7 +332,7 @@ async def test_stream_answer_yields_chunks_in_order_and_records_success() -> Non
 
 
 @pytest.mark.anyio
-async def test_stream_answer_falls_back_to_template_when_llm_fails_before_first_chunk() -> None:
+async def test_stream_answer_falls_back_to_evidence_when_llm_fails_before_first_chunk() -> None:
     collector = ToolTraceCollector()
 
     chunks = [
@@ -312,7 +347,8 @@ async def test_stream_answer_falls_back_to_template_when_llm_fails_before_first_
     ]
 
     assert len(chunks) == 1
-    assert LLM_TODO_SUFFIX in chunks[0]
+    assert "ECE 391: Systems Programming" in chunks[0]
+    assert collector.answer_mode == MODE_EVIDENCE_ONLY
     trace = collector.to_debug_trace()
     stream_call = next(
         c for c in trace.tool_calls if c["tool_name"] == "llm_generate_stream"
@@ -341,6 +377,7 @@ async def test_stream_answer_truncates_on_mid_stream_error_without_yielding_fall
     # Whatever content already reached the client must survive; no template
     # replacement mid-stream.
     assert chunks == ["Partial answer"]
+    assert collector.answer_mode == MODE_LLM_TRUNCATED
     trace = collector.to_debug_trace()
     stream_call = next(
         c for c in trace.tool_calls if c["tool_name"] == "llm_generate_stream"
@@ -349,21 +386,6 @@ async def test_stream_answer_truncates_on_mid_stream_error_without_yielding_fall
     assert stream_call["result_summary"]["partial"] is True
     assert stream_call["result_summary"]["chunks_yielded"] == 1
     assert any("truncated" in note for note in collector.notes())
-
-
-@pytest.mark.anyio
-async def test_build_answer_unknown_intent_returns_default_template() -> None:
-    collector = ToolTraceCollector()
-
-    answer = await build_answer(
-        "gibberish_intent",
-        "hi",
-        DispatchedResults(),
-        _FailingClient(),
-        collector,
-    )
-
-    assert "Unable to synthesize" in answer
 
 
 @pytest.mark.anyio
@@ -387,7 +409,7 @@ async def test_stream_answer_records_exact_token_usage_from_backend() -> None:
     chunks = [
         c
         async for c in stream_answer(
-            "course_qa", "What is ECE 391?", DispatchedResults(),
+            "course_qa", "What is ECE 391?", _results_with_docs(),
             UsageReportingClient(), collector,
         )
     ]

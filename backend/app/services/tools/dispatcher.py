@@ -22,6 +22,13 @@ from app.services.tools.search_tools import search_course_docs as run_search_cou
 from app.services.tools.trace import ToolTraceCollector
 
 
+class ToolsUnavailableError(Exception):
+    """Every tool failed, so "not found" would be a false statement."""
+
+    def __init__(self, failed_tools: list[str]) -> None:
+        super().__init__(f"all tools failed: {', '.join(failed_tools)}")
+
+
 @dataclass
 class DispatchedResults:
     course_profiles: dict[str, CourseProfile | None] = field(default_factory=dict)
@@ -30,6 +37,7 @@ class DispatchedResults:
     comparison: CourseComparison | None = None
     recommendations: CourseRecommendations | None = None
     search_result: SearchCourseDocsResult | None = None
+    failed_tools: list[str] = field(default_factory=list)
 
 
 def execute_plan(
@@ -48,7 +56,12 @@ def execute_plan(
         except Exception:
             # Error already captured by collector.time_tool; continue with next tool
             # so a single tool failure does not abort the whole request.
-            continue
+            results.failed_tools.append(call.tool_name)
+            # PostgreSQL rejects every later statement in a failed transaction,
+            # so without this one bad query would take down the other tools.
+            session.rollback()
+    if plan.tool_calls and len(results.failed_tools) == len(plan.tool_calls):
+        raise ToolsUnavailableError(results.failed_tools)
     return results
 
 

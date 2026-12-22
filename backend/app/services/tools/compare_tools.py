@@ -59,6 +59,12 @@ def compare_courses(
                     else []
                 ),
                 notes=item_notes,
+                description=profile.description,
+                credit_hours=profile.credit_hours,
+                requirements=(
+                    prerequisite_check.requirements if prerequisite_check else []
+                ),
+                source_url=profile.source_url,
             )
         )
 
