@@ -10,7 +10,7 @@
 }
 
 .form:focus-within {
-  border-color: var(--border-strong);
+  border-color: var(--accent-hover);
 }
 
 .textarea {
@@ -28,19 +28,19 @@
   font-family: var(--font-body);
 }
 
-.textarea::placeholder {
-  color: var(--text-dim);
+/* The surrounding form shows the focus ring. */
+.textarea:focus-visible {
+  outline: none;
 }
 
-.textarea:disabled {
-  color: var(--text-muted);
-  cursor: not-allowed;
+.textarea::placeholder {
+  color: var(--text-dim);
 }
 
 .button {
   height: 34px;
   padding: 0 var(--sp-4);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: white;
   border-radius: var(--radius);
   font-size: var(--fs-sm);
@@ -50,7 +50,7 @@
 }
 
 .button:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--accent-fill-hover);
 }
 
 .button:disabled {

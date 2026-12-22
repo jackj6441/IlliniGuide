@@ -3,19 +3,13 @@ import styles from "./ToolCallCard.module.css";
 
 type Props = { call: ToolCall };
 
-const STATUS_LABEL: Record<ToolCall["status"], string> = {
-  ok: "ok",
-  empty: "empty",
-  error: "error",
-};
-
 export default function ToolCallCard({ call }: Props) {
   const dotCls = `${styles.dot} ${styles[`dot_${call.status}`]}`;
 
   return (
     <div className={styles.card}>
       <div className={styles.header}>
-        <span className={dotCls} aria-label={STATUS_LABEL[call.status]} />
+        <span className={dotCls} role="img" aria-label={call.status} />
         <span className={styles.name}>{call.tool_name}</span>
         <span className={styles.latency}>{call.latency_ms} ms</span>
       </div>

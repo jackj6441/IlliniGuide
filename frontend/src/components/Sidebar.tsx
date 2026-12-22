@@ -1,4 +1,6 @@
 import { NavLink } from "react-router-dom";
+import CompletedCourses from "./CompletedCourses";
+import { useApp } from "../lib/AppContext";
 import styles from "./Sidebar.module.css";
 
 type NavItem = { to: string; label: string; end?: boolean };
@@ -10,17 +12,18 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export default function Sidebar() {
+  const { meta } = useApp();
   return (
     <aside className={styles.sidebar}>
       <div className={styles.brand}>
         <div className={styles.brandMark} />
         <div>
           <div className={styles.brandTitle}>IlliniGuide</div>
-          <div className={styles.brandSubtitle}>Serve</div>
+          <div className={styles.brandSubtitle}>UIUC ECE/CS courses</div>
         </div>
       </div>
 
-      <nav className={styles.nav}>
+      <nav className={styles.nav} aria-label="Main">
         {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.to}
@@ -36,11 +39,18 @@ export default function Sidebar() {
         ))}
       </nav>
 
+      <CompletedCourses />
+
       <div className={styles.footer}>
-        <div className={styles.footerLabel}>Self-hosted</div>
-        <div className={styles.footerText}>
-          LLM/RAG for UIUC ECE/CS advising
-        </div>
+        {meta?.catalog_term && (
+          <p>
+            {meta.course_count} courses, {meta.catalog_term} catalog.
+          </p>
+        )}
+        <p>
+          Unofficial student project. Not affiliated with the University of
+          Illinois. Confirm decisions with your advisor.
+        </p>
       </div>
     </aside>
   );

@@ -4,3 +4,11 @@
   gap: var(--sp-1);
   padding: var(--sp-4) 0;
 }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

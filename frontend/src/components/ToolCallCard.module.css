@@ -21,12 +21,12 @@
   flex-shrink: 0;
 }
 
-.dot_ok {
+.dot_success {
   background: var(--success);
   box-shadow: 0 0 6px rgba(16, 185, 129, 0.35);
 }
 
-.dot_empty {
+.dot_skipped {
   background: var(--text-dim);
 }
 

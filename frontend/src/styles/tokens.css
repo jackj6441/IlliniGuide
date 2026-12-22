@@ -7,11 +7,14 @@
   --border-strong: #2d323a;
   --text: #e5e7eb;
   --text-muted: #9ca3af;
-  --text-dim: #6b7280;
+  --text-dim: #8d95a3;
   --accent: #e84a27;         /* UIUC orange */
   --accent-hover: #f26a4b;
+  /* Darker fill: white text on the brand orange is only 3.7:1. */
+  --accent-fill: #c93c1c;
+  --accent-fill-hover: #b53517;
   --success: #10b981;
-  --error: #ef4444;
+  --error: #f87171;
 
   /* Typography */
   --font-body:
@@ -42,5 +45,5 @@
   --radius-lg: 10px;
 
   /* Layout */
-  --sidebar-width: 220px;
+  --sidebar-width: 250px;
 }

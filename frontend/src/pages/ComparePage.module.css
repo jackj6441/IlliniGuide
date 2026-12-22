@@ -12,13 +12,6 @@
   gap: var(--sp-1);
 }
 
-.eyebrow {
-  font-size: var(--fs-xs);
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
 .title {
   font-size: var(--fs-xl);
   color: var(--text);
@@ -31,19 +24,9 @@
   max-width: 620px;
 }
 
-.lead code {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  padding: 1px 6px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-}
-
 .form {
   display: grid;
-  grid-template-columns: 1fr 1fr 160px auto;
+  grid-template-columns: 1fr 1fr minmax(0, 1.4fr) auto;
   gap: var(--sp-3);
   align-items: end;
   padding: var(--sp-4);
@@ -62,8 +45,6 @@
 .fieldLabel {
   font-size: var(--fs-xs);
   color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .input,
@@ -77,17 +58,16 @@
   transition: border-color 120ms ease;
 }
 
-.select {
-  cursor: pointer;
-  appearance: none;
-  padding-right: var(--sp-4);
+.input,
+.select,
+.submit {
+  height: 38px;
 }
 
-.input:focus,
-.select:focus {
-  outline: none;
-  border-color: var(--border-strong);
+.select {
+  cursor: pointer;
 }
+
 
 .input:disabled,
 .select:disabled {
@@ -96,9 +76,8 @@
 }
 
 .submit {
-  height: 34px;
   padding: 0 var(--sp-4);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: white;
   border-radius: var(--radius);
   font-size: var(--fs-sm);
@@ -107,7 +86,7 @@
 }
 
 .submit:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--accent-fill-hover);
 }
 
 .submit:disabled {
@@ -122,7 +101,6 @@
   border-radius: var(--radius);
   color: var(--error);
   font-size: var(--fs-sm);
-  font-family: var(--font-mono);
 }
 
 .result {
@@ -135,23 +113,6 @@
   font-size: var(--fs-md);
   color: var(--text);
   line-height: 1.6;
-}
-
-.empty {
-  padding: var(--sp-4) var(--sp-5);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  color: var(--text-muted);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.emptyTitle {
-  color: var(--text);
-  font-weight: 500;
-  font-size: var(--fs-base);
 }
 
 .grid {
@@ -180,8 +141,7 @@
 }
 
 .courseId {
-  font-family: var(--font-mono);
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
   color: var(--text);
 }
 
@@ -192,17 +152,14 @@
 
 .row {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
   padding: var(--sp-1) 0;
 }
 
 .rowLabel {
   font-size: var(--fs-xs);
   color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .rowValue {
@@ -210,87 +167,30 @@
   color: var(--text);
   text-align: right;
   min-width: 0;
-}
-
-.value {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.valueDim {
-  color: var(--text-dim);
-}
-
-.badge {
-  display: inline-block;
-  padding: 2px var(--sp-2);
-  border-radius: var(--radius-sm);
-  font-size: 11px;
-  font-family: var(--font-mono);
-  letter-spacing: 0.02em;
-}
-
-.badgeMatch {
-  background: rgba(16, 185, 129, 0.12);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-.badgeNoMatch {
-  background: rgba(239, 68, 68, 0.1);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.3);
-}
-
-.badgeNeutral {
-  background: var(--bg);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-}
-
-.tags {
-  display: inline-flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.tag {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 2px 6px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-}
-
-.noteList,
-.noteListInline {
   margin: 0;
-  padding-left: var(--sp-5);
-  color: var(--text-muted);
+}
+
+.description {
   font-size: var(--fs-sm);
+  color: var(--text-muted);
   line-height: 1.55;
 }
 
-.noteListInline {
-  margin-top: var(--sp-2);
-  font-size: var(--fs-xs);
-  padding-left: var(--sp-4);
+.facts {
+  margin: 0;
 }
 
-.citations {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  margin-top: var(--sp-3);
+.link {
+  margin-top: auto;
+  width: fit-content;
+  font-size: var(--fs-sm);
+  color: var(--accent-hover);
+  text-decoration: underline;
 }
 
-.sectionTitle {
-  font-size: var(--fs-xs);
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 500;
+@media (max-width: 760px) {
+  .form,
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -1,64 +1,41 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ChatMessageMeta } from "../lib/types";
 import CitationList from "./CitationList";
 import ToolCallCard from "./ToolCallCard";
 import styles from "./TraceDrawer.module.css";
 
-type Props = {
-  meta: ChatMessageMeta | null;
-  open: boolean;
-  onClose: () => void;
-};
+type Props = { meta: ChatMessageMeta; onClose: () => void };
 
-export default function TraceDrawer({ meta, open, onClose }: Props) {
-  // Close on Escape whenever the drawer is open.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+export default function TraceDrawer({ meta, onClose }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
 
-  const backdropCls = open
-    ? `${styles.backdrop} ${styles.backdropOpen}`
-    : styles.backdrop;
-  const panelCls = open ? `${styles.panel} ${styles.panelOpen}` : styles.panel;
+  // A native modal dialog traps focus, closes on Escape and restores focus.
+  useEffect(() => ref.current?.showModal(), []);
 
   return (
-    <>
-      <div
-        className={backdropCls}
-        onClick={onClose}
-        aria-hidden={!open}
-      />
-      <aside
-        className={panelCls}
-        role="dialog"
-        aria-modal={open}
-        aria-label="Debug trace"
-      >
-        <header className={styles.header}>
-          <div>
-            <div className={styles.eyebrow}>Debug trace</div>
-            {meta?.debug_trace && (
-              <div className={styles.intent}>{meta.debug_trace.intent}</div>
-            )}
-          </div>
-          <button
-            type="button"
-            className={styles.close}
-            onClick={onClose}
-            aria-label="Close trace"
-          >
-            ✕
-          </button>
-        </header>
-
-        {meta ? <DrawerBody meta={meta} /> : null}
-      </aside>
-    </>
+    <dialog
+      ref={ref}
+      className={styles.panel}
+      onClose={onClose}
+      onClick={(e) => e.target === ref.current && ref.current.close()}
+      aria-label="Debug trace"
+    >
+      <header className={styles.header}>
+        <div>
+          <div className={styles.eyebrow}>Debug trace</div>
+          <div className={styles.intent}>{meta.debug_trace?.intent}</div>
+        </div>
+        <button
+          type="button"
+          className={styles.close}
+          onClick={() => ref.current?.close()}
+          aria-label="Close trace"
+        >
+          ✕
+        </button>
+      </header>
+      <DrawerBody meta={meta} />
+    </dialog>
   );
 }
 
@@ -67,6 +44,7 @@ function DrawerBody({ meta }: { meta: ChatMessageMeta }) {
   const toolCalls = trace?.tool_calls ?? [];
   const chunks = trace?.retrieved_chunks ?? [];
   const scores = trace?.recommendation_scores ?? [];
+  const notes = trace?.notes ?? [];
 
   return (
     <div className={styles.body}>
@@ -95,6 +73,16 @@ function DrawerBody({ meta }: { meta: ChatMessageMeta }) {
           <pre className={styles.pre}>{JSON.stringify(chunks, null, 2)}</pre>
         )}
       </Section>
+
+      {notes.length > 0 && (
+        <Section title="Notes">
+          <ul className={styles.notes}>
+            {notes.map((note, i) => (
+              <li key={i}>{note}</li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {scores.length > 0 && (
         <Section title={`Recommendation scores (${scores.length})`}>

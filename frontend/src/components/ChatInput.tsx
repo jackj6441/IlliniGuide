@@ -5,21 +5,11 @@ type Props = {
   onSend: (message: string) => void;
   onStop: () => void;
   streaming: boolean;
-  autoFocus?: boolean;
 };
 
-export default function ChatInput({
-  onSend,
-  onStop,
-  streaming,
-  autoFocus,
-}: Props) {
+export default function ChatInput({ onSend, onStop, streaming }: Props) {
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (autoFocus) textareaRef.current?.focus();
-  }, [autoFocus]);
 
   // Grow the textarea with content up to ~6 lines, then scroll internally.
   useEffect(() => {
@@ -47,24 +37,25 @@ export default function ChatInput({
       <textarea
         ref={textareaRef}
         className={styles.textarea}
-        placeholder="Ask about a course, compare two, or get a recommendation…"
+        placeholder="Can I take ECE 391 after ECE 220?"
+        aria-label="Your question"
+        maxLength={2000}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
+          // isComposing: Enter also confirms Chinese/Japanese input methods.
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             submit();
           }
         }}
         rows={1}
-        disabled={streaming}
       />
       {streaming ? (
         <button
           type="button"
           className={`${styles.button} ${styles.buttonStop}`}
           onClick={onStop}
-          aria-label="Stop streaming"
         >
           Stop
         </button>
@@ -73,7 +64,6 @@ export default function ChatInput({
           type="submit"
           className={styles.button}
           disabled={!value.trim()}
-          aria-label="Send message"
         >
           Send
         </button>

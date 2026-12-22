@@ -1,16 +1,8 @@
 import { useState } from "react";
-import CitationList from "../components/CitationList";
 import { compareCourses } from "../lib/api";
+import { useApp } from "../lib/AppContext";
 import type { CompareResponse, ComparisonCourseItem } from "../lib/types";
 import styles from "./ComparePage.module.css";
-
-const DIMENSIONS = [
-  { value: "", label: "any" },
-  { value: "ai_infra", label: "AI infra" },
-  { value: "systems", label: "systems" },
-  { value: "software", label: "software" },
-  { value: "hardware", label: "hardware" },
-];
 
 type Status =
   | { kind: "idle" }
@@ -19,6 +11,7 @@ type Status =
   | { kind: "error"; message: string };
 
 export default function ComparePage() {
+  const { meta, completedCourses } = useApp();
   const [courseA, setCourseA] = useState("ECE 408");
   const [courseB, setCourseB] = useState("CS 433");
   const [dimension, setDimension] = useState("ai_infra");
@@ -28,12 +21,12 @@ export default function ComparePage() {
     e.preventDefault();
     const ids = [courseA.trim(), courseB.trim()].filter(Boolean);
     if (ids.length < 2) {
-      setStatus({ kind: "error", message: "Please enter two course IDs." });
+      setStatus({ kind: "error", message: "Enter two course ids, for example ECE 408 and CS 433." });
       return;
     }
     setStatus({ kind: "loading" });
     try {
-      const data = await compareCourses(ids, dimension || null);
+      const data = await compareCourses(ids, dimension || null, completedCourses);
       setStatus({ kind: "ok", data });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -44,18 +37,16 @@ export default function ComparePage() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div className={styles.eyebrow}>Compare</div>
-        <h1 className={styles.title}>Compare two courses side by side</h1>
+        <h1 className={styles.title}>Compare two courses</h1>
         <p className={styles.lead}>
-          Structured comparison over career-direction match, GPA evidence, and
-          prerequisite readiness — powered by the <code>compare_courses</code>
-          <span> </span>tool.
+          Content, average GPA and prerequisites side by side. Add the courses
+          you've completed to see what you still need.
         </p>
       </header>
 
       <form className={styles.form} onSubmit={submit}>
         <label className={styles.field}>
-          <span className={styles.fieldLabel}>Course A</span>
+          <span className={styles.fieldLabel}>First course</span>
           <input
             className={styles.input}
             value={courseA}
@@ -65,7 +56,7 @@ export default function ComparePage() {
           />
         </label>
         <label className={styles.field}>
-          <span className={styles.fieldLabel}>Course B</span>
+          <span className={styles.fieldLabel}>Second course</span>
           <input
             className={styles.input}
             value={courseB}
@@ -75,15 +66,16 @@ export default function ComparePage() {
           />
         </label>
         <label className={styles.field}>
-          <span className={styles.fieldLabel}>Dimension</span>
+          <span className={styles.fieldLabel}>Direction</span>
           <select
             className={styles.select}
             value={dimension}
             onChange={(e) => setDimension(e.target.value)}
             disabled={status.kind === "loading"}
           >
-            {DIMENSIONS.map((d) => (
-              <option key={d.value} value={d.value}>
+            <option value="">Any</option>
+            {meta?.directions.map((d) => (
+              <option key={d.key} value={d.key}>
                 {d.label}
               </option>
             ))}
@@ -99,7 +91,7 @@ export default function ComparePage() {
       </form>
 
       {status.kind === "error" && (
-        <div className={styles.error}>{status.message}</div>
+        <div className={styles.error} role="alert">{status.message}</div>
       )}
 
       {status.kind === "ok" && <Result data={status.data} />}
@@ -108,139 +100,69 @@ export default function ComparePage() {
 }
 
 function Result({ data }: { data: CompareResponse }) {
-  const items = data.comparison.courses;
-  const notes = data.comparison.notes;
+  const { meta } = useApp();
+  const { courses, dimension } = data.comparison;
+  const direction = meta?.directions.find((d) => d.key === dimension)?.label;
 
   return (
-    <section className={styles.result}>
+    <section className={styles.result} aria-live="polite">
       <p className={styles.summary}>{data.summary}</p>
-
-      {items.length === 0 ? (
-        <div className={styles.empty}>
-          <div className={styles.emptyTitle}>No structured data found</div>
-          {notes.length > 0 && (
-            <ul className={styles.noteList}>
-              {notes.map((n, i) => (
-                <li key={i}>{n}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : (
-        <div className={styles.grid}>
-          {items.map((item) => (
-            <CourseCard key={item.course_id} item={item} />
-          ))}
-        </div>
-      )}
-
-      {notes.length > 0 && items.length > 0 && (
-        <ul className={styles.noteList}>
-          {notes.map((n, i) => (
-            <li key={i}>{n}</li>
-          ))}
-        </ul>
-      )}
-
-      {data.citations.length > 0 && (
-        <div className={styles.citations}>
-          <h2 className={styles.sectionTitle}>Citations</h2>
-          <CitationList citations={data.citations} />
-        </div>
-      )}
+      <div className={styles.grid}>
+        {courses.map((item) => (
+          <CourseCard key={item.course_id} item={item} direction={direction} />
+        ))}
+      </div>
     </section>
   );
 }
 
-function CourseCard({ item }: { item: ComparisonCourseItem }) {
+const READINESS: Record<string, string> = {
+  likely_ready: "You meet the listed prerequisites",
+  missing_prerequisites: "You still need some",
+  unknown: "Ask an advisor",
+};
+
+function CourseCard({ item, direction }: { item: ComparisonCourseItem; direction?: string }) {
+  const readiness = READINESS[item.prerequisite_readiness];
   return (
-    <div className={styles.card}>
+    <article className={styles.card}>
       <div className={styles.cardHeader}>
-        <span className={styles.courseId}>{item.course_id}</span>
+        <h2 className={styles.courseId}>{item.course_id}</h2>
         {item.title && <span className={styles.courseTitle}>{item.title}</span>}
       </div>
-
-      <Row label="Direction match" value={<MatchBadge status={item.direction_match} />} />
-      <Row
-        label="Average GPA"
-        value={
-          item.average_gpa != null ? (
-            <span className={styles.value}>{item.average_gpa.toFixed(2)}</span>
-          ) : (
-            <span className={styles.valueDim}>no evidence</span>
-          )
-        }
-      />
-      <Row
-        label="Prereq readiness"
-        value={<ReadinessBadge readiness={item.prerequisite_readiness} />}
-      />
-      {item.missing_prerequisites.length > 0 && (
-        <Row
-          label="Missing"
-          value={
-            <span className={styles.value}>
-              {item.missing_prerequisites.join(", ")}
-            </span>
-          }
-        />
+      {item.description && <p className={styles.description}>{item.description}</p>}
+      <dl className={styles.facts}>
+        {direction && (
+          <Fact label={`Fits ${direction}`}>
+            {item.direction_match === "match" ? "Yes" : "Not tagged for it"}
+          </Fact>
+        )}
+        <Fact label="Average GPA">
+          {item.average_gpa !== null ? item.average_gpa.toFixed(2) : "No published data"}
+        </Fact>
+        {item.credit_hours && <Fact label="Credit">{item.credit_hours}</Fact>}
+        <Fact label="Prerequisites">
+          {item.requirements.length > 0 ? item.requirements.join("; ") : "No specific courses listed"}
+        </Fact>
+        {readiness && <Fact label="Your status">{readiness}</Fact>}
+        {item.missing_prerequisites.length > 0 && (
+          <Fact label="Still needed">{item.missing_prerequisites.join("; ")}</Fact>
+        )}
+      </dl>
+      {item.source_url && (
+        <a className={styles.link} href={item.source_url} target="_blank" rel="noreferrer noopener">
+          {item.course_id} in Course Explorer
+        </a>
       )}
-      {item.career_tags.length > 0 && (
-        <Row
-          label="Tags"
-          value={
-            <span className={styles.tags}>
-              {item.career_tags.map((t) => (
-                <span key={t} className={styles.tag}>
-                  {t}
-                </span>
-              ))}
-            </span>
-          }
-        />
-      )}
-      {item.notes.length > 0 && (
-        <ul className={styles.noteListInline}>
-          {item.notes.map((n, i) => (
-            <li key={i}>{n}</li>
-          ))}
-        </ul>
-      )}
-    </div>
+    </article>
   );
 }
 
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className={styles.row}>
-      <span className={styles.rowLabel}>{label}</span>
-      <span className={styles.rowValue}>{value}</span>
+      <dt className={styles.rowLabel}>{label}</dt>
+      <dd className={styles.rowValue}>{children}</dd>
     </div>
   );
-}
-
-function MatchBadge({ status }: { status: ComparisonCourseItem["direction_match"] }) {
-  const cls =
-    status === "match"
-      ? `${styles.badge} ${styles.badgeMatch}`
-      : status === "no_match"
-        ? `${styles.badge} ${styles.badgeNoMatch}`
-        : `${styles.badge} ${styles.badgeNeutral}`;
-  const label =
-    status === "match"
-      ? "match"
-      : status === "no_match"
-        ? "no match"
-        : "not requested";
-  return <span className={cls}>{label}</span>;
-}
-
-function ReadinessBadge({ readiness }: { readiness: string }) {
-  const cls =
-    readiness === "likely_ready"
-      ? `${styles.badge} ${styles.badgeMatch}`
-      : readiness === "missing_prerequisites"
-        ? `${styles.badge} ${styles.badgeNoMatch}`
-        : `${styles.badge} ${styles.badgeNeutral}`;
-  return <span className={cls}>{readiness.replace(/_/g, " ")}</span>;
 }
