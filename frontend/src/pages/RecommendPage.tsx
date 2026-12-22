@@ -1,18 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import CitationList from "../components/CitationList";
 import { recommendCourses } from "../lib/api";
+import { useApp } from "../lib/AppContext";
 import type {
   RecommendDebugScore,
   RecommendResponse,
   Recommendation,
 } from "../lib/types";
 import styles from "./RecommendPage.module.css";
-
-const DIRECTIONS = [
-  { value: "ai_infra", label: "AI infrastructure" },
-  { value: "systems", label: "Systems" },
-  { value: "software", label: "Software" },
-  { value: "hardware", label: "Hardware" },
-];
 
 type Status =
   | { kind: "idle" }
@@ -21,105 +16,61 @@ type Status =
   | { kind: "error"; message: string };
 
 export default function RecommendPage() {
-  const [direction, setDirection] = useState("ai_infra");
-  const [completedText, setCompletedText] = useState("ECE 220, ECE 391");
-  const [maxResults, setMaxResults] = useState(5);
+  const { meta, metaError, completedCourses, debug } = useApp();
+  const [direction, setDirection] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const latestRequest = useRef(0);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const completed = completedText
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+  const choose = async (key: string) => {
+    const requestId = ++latestRequest.current;
+    setDirection(key);
     setStatus({ kind: "loading" });
+    let next: Status;
     try {
-      const data = await recommendCourses(direction, completed, maxResults);
-      setStatus({ kind: "ok", data });
+      next = { kind: "ok", data: await recommendCourses(key, completedCourses, debug) };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setStatus({ kind: "error", message: msg });
+      next = { kind: "error", message: err instanceof Error ? err.message : String(err) };
     }
+    // A slow earlier reply must not replace the current direction's result.
+    if (requestId === latestRequest.current) setStatus(next);
   };
+
+  // Keep the visible list in step with the completed courses.
+  useEffect(() => {
+    if (direction) void choose(direction);
+  }, [completedCourses]);
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div className={styles.eyebrow}>Recommend</div>
-        <h1 className={styles.title}>Recommend courses by career direction</h1>
+        <h1 className={styles.title}>Find courses for a direction</h1>
         <p className={styles.lead}>
-          Rule-based recommender weighing direction match, prerequisite
-          readiness, course-level progression, and GPA risk — powered by the
-          <span> </span>
-          <code>recommend_courses</code> tool.
+          Ranked by fit, prerequisites, course level and average GPA. Courses
+          you've completed are left out.
         </p>
       </header>
 
-      <form className={styles.form} onSubmit={submit}>
-        <div className={styles.chipRow}>
-          <span className={styles.chipRowLabel}>Direction</span>
-          <div className={styles.chips}>
-            {DIRECTIONS.map((d) => (
-              <button
-                key={d.value}
-                type="button"
-                className={
-                  direction === d.value
-                    ? `${styles.chip} ${styles.chipActive}`
-                    : styles.chip
-                }
-                onClick={() => setDirection(d.value)}
-                disabled={status.kind === "loading"}
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Completed courses</span>
-          <input
-            className={styles.input}
-            value={completedText}
-            onChange={(e) => setCompletedText(e.target.value)}
-            placeholder="ECE 220, ECE 391"
-            disabled={status.kind === "loading"}
-          />
-          <span className={styles.fieldHint}>
-            comma-separated course IDs; leave empty to see all candidates
-          </span>
-        </label>
-
-        <div className={styles.controls}>
-          <label className={styles.fieldInline}>
-            <span className={styles.fieldLabel}>Max results</span>
-            <input
-              className={styles.number}
-              type="number"
-              min={1}
-              max={10}
-              value={maxResults}
-              onChange={(e) =>
-                setMaxResults(Math.max(1, Math.min(10, Number(e.target.value))))
-              }
-              disabled={status.kind === "loading"}
-            />
-          </label>
+      <div className={styles.chips} role="group" aria-label="Direction">
+        {meta?.directions.map((d) => (
           <button
-            type="submit"
-            className={styles.submit}
-            disabled={status.kind === "loading"}
+            key={d.key}
+            type="button"
+            className={direction === d.key ? `${styles.chip} ${styles.chipActive}` : styles.chip}
+            aria-pressed={direction === d.key}
+            onClick={() => void choose(d.key)}
           >
-            {status.kind === "loading" ? "Scoring…" : "Recommend"}
+            {d.label}
           </button>
-        </div>
-      </form>
+        ))}
+      </div>
 
+      {metaError && <div className={styles.error} role="alert">{metaError}</div>}
       {status.kind === "error" && (
-        <div className={styles.error}>{status.message}</div>
+        <div className={styles.error} role="alert">
+          {status.message}
+        </div>
       )}
-
+      {status.kind === "loading" && <p className={styles.lead}>Finding courses…</p>}
       {status.kind === "ok" && <Result data={status.data} />}
     </div>
   );
@@ -133,24 +84,18 @@ function Result({ data }: { data: RecommendResponse }) {
 
   if (data.recommendations.length === 0) {
     return (
-      <div className={styles.empty}>
-        <div className={styles.emptyTitle}>No candidates</div>
-        <p className={styles.emptyBody}>
-          The recommender found no courses matching this direction with
-          positive scores. Either the DB has no career-tagged courses, or all
-          candidates were already in your completed list.
-        </p>
-      </div>
+      <p className={styles.lead}>
+        You've already completed every course we have for this direction.
+      </p>
     );
   }
 
   return (
-    <section className={styles.result}>
+    <section aria-live="polite">
       <div className={styles.list}>
-        {data.recommendations.map((rec, i) => (
+        {data.recommendations.map((rec) => (
           <RecommendationCard
             key={rec.course_id}
-            rank={i + 1}
             rec={rec}
             debug={debugMap.get(rec.course_id)}
           />
@@ -161,20 +106,17 @@ function Result({ data }: { data: RecommendResponse }) {
 }
 
 function RecommendationCard({
-  rank,
   rec,
   debug,
 }: {
-  rank: number;
   rec: Recommendation;
   debug?: RecommendDebugScore;
 }) {
   return (
     <div className={styles.card}>
       <div className={styles.cardHeader}>
-        <span className={styles.rank}>#{rank}</span>
         <div className={styles.cardTitle}>
-          <span className={styles.courseId}>{rec.course_id}</span>
+          <h2 className={styles.courseId}>{rec.course_id}</h2>
           <span className={styles.courseTitle}>{rec.title}</span>
         </div>
         {debug && (
@@ -184,7 +126,12 @@ function RecommendationCard({
         )}
       </div>
 
-      <p className={styles.reason}>{rec.reason}</p>
+      {rec.description && <p className={styles.description}>{rec.description}</p>}
+      <p className={styles.reason}>
+        {rec.reason}
+        {rec.average_gpa !== null && ` Average GPA ${rec.average_gpa.toFixed(2)}.`}
+      </p>
+      <CitationList citations={rec.citations.slice(0, 1)} compact />
 
       {debug && <ScoreBreakdown breakdown={debug.score_breakdown} />}
     </div>

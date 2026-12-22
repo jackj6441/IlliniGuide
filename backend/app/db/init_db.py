@@ -5,12 +5,17 @@ from app.db.session import create_db_engine
 
 
 HNSW_INDEX_NAME = "course_chunks_embedding_hnsw"
+_SCHEMA_LOCK_KEY = 4_110_390
 
 
 def init_database(engine: Engine | None = None) -> None:
     db_engine = engine or create_db_engine()
 
     with db_engine.begin() as connection:
+        # "IF NOT EXISTS" is not race-free in PostgreSQL: two replicas starting
+        # together can both miss the object and one then fails on the catalog's
+        # unique index. The lock is released when this transaction ends.
+        connection.execute(text(f"SELECT pg_advisory_xact_lock({_SCHEMA_LOCK_KEY})"))
         connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         Base.metadata.create_all(bind=connection)
         ensure_embedding_dimension(connection, EMBEDDING_DIMENSION)

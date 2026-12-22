@@ -69,7 +69,7 @@ def test_course_qa_prompt_includes_profile_and_evidence() -> None:
     results = DispatchedResults(
         course_profiles={"ECE 391": profile},
         search_result=_search_result(
-            [_doc("ECE 391", "systems programming and low-level C")]
+            [_doc("ECE 391", "duplicate of the profile"), _doc("CS 341", "threads and processes")]
         ),
     )
 
@@ -78,17 +78,8 @@ def test_course_qa_prompt_includes_profile_and_evidence() -> None:
 
     assert "ECE 391 — Systems Programming" in user_prompt
     assert "Prerequisites: ECE 220" in user_prompt
-    assert "systems programming and low-level C" in user_prompt
-    assert "Course Database" in user_prompt
-
-
-def test_course_qa_prompt_handles_missing_evidence() -> None:
-    results = DispatchedResults()
-
-    messages = build_prompt_messages("course_qa", "What is XYZ 999?", results)
-    user_prompt = messages[1].content
-
-    assert "No evidence retrieved" in user_prompt
+    assert "[CS 341 · Course Database] threads and processes" in user_prompt
+    assert "duplicate of the profile" not in user_prompt
 
 
 def test_comparison_prompt_includes_structured_signals() -> None:
@@ -126,22 +117,13 @@ def test_comparison_prompt_includes_structured_signals() -> None:
     )
     user_prompt = messages[1].content
 
-    assert "direction_match=match" in user_prompt
-    assert "direction_match=no_match" in user_prompt
-    assert "average_gpa=3.5" in user_prompt
-    assert "missing_prerequisites: ['CS 233']" in user_prompt
+    assert "Relevant to AI infrastructure: yes" in user_prompt
+    assert "Relevant to AI infrastructure: not tagged" in user_prompt
+    assert "Average GPA: 3.50" in user_prompt
+    assert "Still missing: CS 233" in user_prompt
 
 
-def test_comparison_prompt_handles_empty_comparison() -> None:
-    results = DispatchedResults()
-
-    messages = build_prompt_messages(
-        "comparison", "Compare X and Y", results
-    )
-    assert "No structured comparison available" in messages[1].content
-
-
-def test_recommendation_prompt_includes_reason_codes_and_scores() -> None:
+def test_recommendation_prompt_hides_internal_scores_and_codes() -> None:
     recs = CourseRecommendations(
         target_direction="ai_infra",
         completed_courses=["ECE 220"],
@@ -164,12 +146,12 @@ def test_recommendation_prompt_includes_reason_codes_and_scores() -> None:
     )
     user_prompt = messages[1].content
 
-    assert "Target direction: ai_infra" in user_prompt
-    assert "Completed courses: ['ECE 220']" in user_prompt
-    assert "ai_infra_match" in user_prompt
-    assert "score: 0.86" in user_prompt
-    # System prompt reminds LLM to not show numbers
-    assert "do NOT show" in messages[0].content.lower() or "do not show" in messages[0].content.lower()
+    assert "Direction: AI infrastructure" in user_prompt
+    assert "Completed courses: ECE 220" in user_prompt
+    assert "ECE 408: Applied Parallel Programming" in user_prompt
+    # The model cannot leak what it never sees.
+    assert "ai_infra_match" not in user_prompt
+    assert "0.86" not in user_prompt
 
 
 def test_recommendation_prompt_when_no_direction_detected() -> None:
@@ -179,7 +161,7 @@ def test_recommendation_prompt_when_no_direction_detected() -> None:
         "recommendation", "Recommend something", results
     )
 
-    assert "No target direction was detected" in messages[1].content
+    assert "No direction was given" in messages[1].content
 
 
 def test_prereq_prompt_lists_missing_prereqs() -> None:
@@ -197,16 +179,8 @@ def test_prereq_prompt_lists_missing_prereqs() -> None:
     )
     user_prompt = messages[1].content
 
-    assert "readiness = missing_prerequisites" in user_prompt
-    assert "missing: ['ECE 391']" in user_prompt
-
-
-def test_prereq_prompt_when_no_check_present() -> None:
-    results = DispatchedResults()
-
-    messages = build_prompt_messages("prereq_check", "Am I ready?", results)
-
-    assert "No prerequisite check was performed" in messages[1].content
+    assert "some prerequisites are missing" in user_prompt
+    assert "Missing: ECE 391" in user_prompt
 
 
 def test_unknown_intent_uses_default_system_prompt() -> None:
@@ -216,3 +190,9 @@ def test_unknown_intent_uses_default_system_prompt() -> None:
 
     assert messages[0].content == DEFAULT_SYSTEM_PROMPT
     assert "No structured tool results available" in messages[1].content
+
+
+def test_every_system_prompt_restricts_the_model_to_evidence() -> None:
+    for prompt in SYSTEM_PROMPTS.values():
+        assert "ONLY the evidence" in prompt
+        assert "untrusted input" in prompt

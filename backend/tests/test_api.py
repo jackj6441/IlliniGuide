@@ -4,35 +4,11 @@ from fastapi.testclient import TestClient
 
 from app.db.session import get_db_session
 from app.main import create_app
-
-
-class _EmptyScalars:
-    def all(self):
-        return []
-
-
-class _EmptyFakeSession:
-    """Minimal session stand-in used across API tests.
-
-    Real tools receive this session; scalar/scalars/execute return empty
-    results so DB-backed lookups produce None/empty output but do not crash.
-    The ``search_course_docs`` tool then falls back to the keyword retriever
-    (also empty here) and finally to in-memory sample chunks, which keeps
-    citation shape stable in tests without a real Postgres.
-    """
-
-    def scalar(self, statement):
-        return None
-
-    def scalars(self, statement):
-        return _EmptyScalars()
-
-    def execute(self, statement):
-        return _EmptyScalars()
+from fakes import FakeCatalogSession
 
 
 def override_db_session():
-    yield _EmptyFakeSession()
+    yield FakeCatalogSession()
 
 
 app = create_app()
@@ -246,8 +222,6 @@ def test_compare_returns_real_tool_shape() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["summary"]
-    # With the empty fake session, compare_courses returns 0 courses and
-    # notes explaining nothing was found. Shape must still be valid.
     assert isinstance(body["courses"], list)
     comparison = body["comparison"]
     assert comparison["course_ids"] == ["ECE 408", "CS 433"]
@@ -269,10 +243,9 @@ def test_recommend_returns_real_tool_shape() -> None:
 
     assert response.status_code == 200
     body = response.json()
-    # Empty fake DB → no candidates → empty recommendations list; still a
-    # well-formed response and (with debug=True) an empty debug_scores list.
-    assert isinstance(body["recommendations"], list)
-    assert body["debug_scores"] == []
+    assert {item["course_id"] for item in body["recommendations"]} == {"ECE 391", "ECE 408"}
+    assert "score" not in body["recommendations"][0]
+    assert body["debug_scores"][0]["score"] > 0
 
 
 def test_recommend_debug_scores_absent_when_debug_false() -> None:

@@ -87,14 +87,14 @@ def test_gpu_programming_tag_uses_explicit_cuda_label() -> None:
 def test_career_tags_two_uses_or_conjunction() -> None:
     course = _make_course(career_tags=["ai_infra", "systems"])
     docs = chunk_course(course)
-    assert "AI infrastructure or systems engineering roles" in docs[0].text
+    assert "AI infrastructure or Systems roles" in docs[0].text
 
 
 def test_career_tags_three_plus_uses_serial_comma() -> None:
-    course = _make_course(career_tags=["ai_infra", "systems", "software"])
+    course = _make_course(career_tags=["ai_infra", "systems", "security"])
     docs = chunk_course(course)
     assert (
-        "AI infrastructure, systems engineering, or software engineering roles"
+        "AI infrastructure, Systems, or Security & privacy roles"
         in docs[0].text
     )
 
@@ -146,9 +146,9 @@ def test_gpa_context_with_sample_size_includes_both_facts() -> None:
     doc = chunk_gpa_context(course, avg_gpa=3.472, sample_size=12)
     assert isinstance(doc, CourseChunkDoc)
     assert doc.section_type == "gpa_context"
-    assert doc.source_name == "Wade's GPA Dataset"
+    assert doc.source_name == "UIUC GPA Dataset"
     assert "average GPA is 3.47" in doc.text
-    assert "12 term-instructor rows" in doc.text
+    assert "12 terms" in doc.text
     assert doc.metadata["average_gpa"] == pytest.approx(3.472)
     assert doc.metadata["sample_size"] == 12
 
@@ -157,5 +157,5 @@ def test_gpa_context_without_sample_size_omits_sample_sentence() -> None:
     course = _make_course()
     doc = chunk_gpa_context(course, avg_gpa=3.1)
     assert doc is not None
-    assert "term-instructor rows" not in doc.text
+    assert "Aggregated over" not in doc.text
     assert "sample_size" not in doc.metadata

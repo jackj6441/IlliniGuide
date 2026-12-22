@@ -127,6 +127,7 @@ async def _one_stream_request(
     started_at = perf_counter()
     ttft_ms: int | None = None
     completion_tokens: int | None = None
+    finished = False
 
     try:
         async with client.stream(
@@ -142,6 +143,7 @@ async def _one_stream_request(
                     continue
                 payload = line[len("data:") :].strip()
                 if payload == "[DONE]":
+                    finished = True
                     break
                 try:
                     event = json.loads(payload)
@@ -162,6 +164,11 @@ async def _one_stream_request(
                             ) or summary.get("chunks_yielded", completion_tokens)
     except httpx.HTTPError as exc:
         result.error = f"{type(exc).__name__}: {exc}"
+        return result
+
+    if not finished or ttft_ms is None:
+        # A stream that stops early still has status 200.
+        result.error = "stream ended without content and [DONE]"
         return result
 
     result.ttft_ms = ttft_ms

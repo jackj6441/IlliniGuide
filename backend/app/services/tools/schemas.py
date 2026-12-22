@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -27,6 +27,10 @@ class GPAStats:
     course_id: str
     average_gpa: float | None
     instructor_stats: list[InstructorGPAStat]
+    student_count: int | None = None
+    first_term: str | None = None
+    last_term: str | None = None
+    source_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -36,6 +40,9 @@ class PrerequisiteCheck:
     missing_prerequisites: list[str]
     readiness: str
     notes: list[str]
+    # Human-readable AND-ed requirements, each possibly "A or B".
+    requirements: list[str] = field(default_factory=list)
+    source_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +55,10 @@ class CourseComparisonItem:
     prerequisite_readiness: str
     missing_prerequisites: list[str]
     notes: list[str]
+    description: str | None = None
+    credit_hours: str | None = None
+    requirements: list[str] = field(default_factory=list)
+    source_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +77,9 @@ class CourseRecommendation:
     score_breakdown: dict[str, float]
     reason_codes: list[str]
     notes: list[str]
+    description: str | None = None
+    average_gpa: float | None = None
+    source_url: str | None = None
 
 
 @dataclass(frozen=True)

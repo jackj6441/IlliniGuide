@@ -1,0 +1,58 @@
+# Rendered at container start: ${BACKEND_HOST} and ${NGINX_LOCAL_RESOLVERS}.
+
+# Each chat costs embedding and GPU time, so it gets a stricter budget.
+limit_req_zone $binary_remote_addr zone=chat:10m rate=20r/m;
+limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
+limit_req_status 429;
+
+server {
+    listen       8080;
+    server_name  _;
+    root         /usr/share/nginx/html;
+    server_tokens off;
+    client_max_body_size 64k;
+
+    # The port is meant to sit behind a TLS proxy on a private network. Only
+    # such peers may say who the real client is.
+    set_real_ip_from 10.0.0.0/8;
+    set_real_ip_from 172.16.0.0/12;
+    set_real_ip_from 192.168.0.0/16;
+    real_ip_header   X-Forwarded-For;
+
+    # Look the backend up again after it restarts with a new address, instead
+    # of returning 502 until nginx itself restarts.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    set $backend http://${BACKEND_HOST};
+
+    # Defined once: an add_header inside a location would drop all of these.
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    gzip on;
+    gzip_types text/css application/javascript;
+
+    # Vite puts a content hash in these names, so they never change.
+    location /assets/ {
+        try_files $uri =404;
+        expires   30d;
+    }
+
+    location /api/ {
+        limit_req zone=api burst=20 nodelay;
+        proxy_pass $backend;
+        include /etc/nginx/proxy_api.conf;
+    }
+
+    location /api/chat {
+        limit_req zone=chat burst=10 nodelay;
+        proxy_pass $backend;
+        include /etc/nginx/proxy_api.conf;
+    }
+
+    # SPA fallback. index.html names the current assets, so always revalidate.
+    location / {
+        try_files $uri /index.html;
+        expires   -1;
+    }
+}

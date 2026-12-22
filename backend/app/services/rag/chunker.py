@@ -16,21 +16,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.db.models import Course
+from app.services.tools.directions import direction_label
 
-_CAREER_TAG_LABELS: dict[str, str] = {
-    "ai_infra": "AI infrastructure",
-    "gpu_programming": "GPU programming and CUDA",
-    "systems": "systems engineering",
-    "software": "software engineering",
-    "hardware": "hardware engineering",
-    "ml": "machine learning",
-    "security": "security",
-    "networking": "networking",
-    "data": "data engineering",
-}
+_EXTRA_TAG_LABELS = {"gpu_programming": "GPU programming and CUDA"}
 
 DEFAULT_CATALOG_SOURCE = "UIUC Course Catalog"
-DEFAULT_GPA_SOURCE = "Wade's GPA Dataset"
+DEFAULT_GPA_SOURCE = "UIUC GPA Dataset"
+DEFAULT_GPA_SOURCE_URL = "https://github.com/wadefagen/datasets/tree/main/gpa"
 
 
 @dataclass(frozen=True)
@@ -46,7 +38,7 @@ class CourseChunkDoc:
 
 
 def _career_phrase(tags: list[str]) -> str:
-    labels = [_CAREER_TAG_LABELS.get(t, t.replace("_", " ")) for t in tags]
+    labels = [_EXTRA_TAG_LABELS.get(tag) or direction_label(tag) for tag in tags]
     if len(labels) == 1:
         return labels[0]
     if len(labels) == 2:
@@ -133,9 +125,9 @@ def chunk_gpa_context(
     title = (course.title or "").strip()
     anchor = f"{course_id} — {title}".rstrip(" —") if title else course_id
 
-    body = f"GPA context: recent average GPA is {avg_gpa:.2f} on a 4.0 scale."
+    body = f"GPA context: the average GPA is {avg_gpa:.2f} on a 4.0 scale."
     if sample_size is not None:
-        body += f" Aggregated over {sample_size} term-instructor rows."
+        body += f" Aggregated over {sample_size} terms."
 
     metadata: dict[str, Any] = {
         "course_id": course_id,
@@ -151,7 +143,7 @@ def chunk_gpa_context(
         section_type="gpa_context",
         text=f"{anchor}\n\n{body}",
         source_name=source_name,
-        source_url=None,
+        source_url=DEFAULT_GPA_SOURCE_URL,
         metadata=metadata,
     )
 

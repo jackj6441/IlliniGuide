@@ -10,7 +10,7 @@ export type Citation = {
 export type ToolCall = {
   tool_name: string;
   arguments: Record<string, unknown>;
-  status: "ok" | "error" | "empty";
+  status: "success" | "error" | "skipped";
   latency_ms: number;
   result_summary?: Record<string, unknown> | null;
   error?: string | null;
@@ -21,9 +21,15 @@ export type DebugTrace = {
   tool_calls: ToolCall[];
   retrieved_chunks: Array<Record<string, unknown>>;
   recommendation_scores: Array<Record<string, unknown>>;
+  notes: string[];
 };
 
+// How the text was produced. The UI must never present a cut-off or
+// template answer as a complete model answer.
+export type AnswerMode = "llm" | "evidence_only" | "llm_truncated";
+
 export type ChatMessageMeta = {
+  answer_mode: AnswerMode;
   citations: Citation[];
   used_tools: string[];
   latency_ms: number;
@@ -36,6 +42,7 @@ export type ChatMessage = {
   content: string;
   meta?: ChatMessageMeta;
   streaming?: boolean;
+  stopped?: boolean;
   error?: string;
 };
 
@@ -43,6 +50,16 @@ export type ChatMessage = {
 export type ChatStreamEvent =
   | { type: "content"; delta: string }
   | ({ type: "metadata" } & ChatMessageMeta);
+
+// GET /api/meta
+export type Direction = { key: string; label: string };
+
+export type Meta = {
+  catalog_term: string | null;
+  course_count: number;
+  directions: Direction[];
+  debug_available: boolean;
+};
 
 // POST /api/compare
 export type ComparisonCourseItem = {
@@ -53,21 +70,20 @@ export type ComparisonCourseItem = {
   average_gpa: number | null;
   prerequisite_readiness: string;
   missing_prerequisites: string[];
+  requirements: string[];
   notes: string[];
-};
-
-export type ComparisonDetail = {
-  course_ids: string[];
-  dimension: string | null;
-  courses: ComparisonCourseItem[];
-  notes: string[];
+  description: string | null;
+  credit_hours: string | null;
+  source_url: string | null;
 };
 
 export type CompareResponse = {
   summary: string;
-  courses: Array<{ course_id: string; title: string; notes: string[] }>;
-  comparison: ComparisonDetail;
-  citations: Citation[];
+  comparison: {
+    course_ids: string[];
+    dimension: string | null;
+    courses: ComparisonCourseItem[];
+  };
 };
 
 // POST /api/recommend
@@ -75,17 +91,15 @@ export type Recommendation = {
   course_id: string;
   title: string;
   reason: string;
+  description: string | null;
+  average_gpa: number | null;
   citations: Citation[];
 };
 
 export type RecommendDebugScore = {
   course_id: string;
-  title: string;
   score: number;
   score_breakdown: Record<string, number>;
-  reason_codes: string[];
-  target_direction: string;
-  completed_courses: string[];
 };
 
 export type RecommendResponse = {

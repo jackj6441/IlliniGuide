@@ -16,7 +16,21 @@ def get_database_url() -> str:
 
 
 def create_db_engine(database_url: str | None = None) -> Engine:
-    return create_engine(database_url or get_database_url(), pool_pre_ping=True)
+    """Create the process-wide engine.
+
+    A connection is held only while tools run (tens of milliseconds), so a
+    small pool serves far more concurrent chats than its size. ``pool_timeout``
+    is short: a request that cannot get a connection should fail visibly
+    instead of hanging for SQLAlchemy's default 30 seconds.
+    """
+    return create_engine(
+        database_url or get_database_url(),
+        pool_pre_ping=True,
+        pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
+        max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "10")),
+        pool_timeout=float(os.getenv("DB_POOL_TIMEOUT_S", "5")),
+        connect_args={"connect_timeout": 5},
+    )
 
 
 engine = create_db_engine()

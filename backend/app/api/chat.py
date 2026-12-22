@@ -6,10 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db_session
 from app.schemas import ChatRequest, ChatResponse
-from app.services.advising_service import (
-    build_chat_response,
-    build_chat_response_stream,
-)
+from app.services.advising_service import build_chat_response, open_chat_stream
 
 router = APIRouter(prefix="/api", tags=["chat"])
 
@@ -34,10 +31,17 @@ async def chat_stream(
     # Acquire before the response starts so overload can still be a 503;
     # the slot is held until the stream ends or the client disconnects.
     await admission.acquire()
+    try:
+        # Tools also run before the first byte, for the same reason: once a
+        # 200 is on the wire, a database outage can no longer be a 503.
+        events = await open_chat_stream(request, db_session)
+    except BaseException:
+        admission.release()
+        raise
 
     async def guarded() -> AsyncIterator[str]:
         try:
-            async for event in build_chat_response_stream(request, db_session):
+            async for event in events:
                 yield event
         finally:
             admission.release()

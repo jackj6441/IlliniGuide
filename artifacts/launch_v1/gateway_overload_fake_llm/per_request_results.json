@@ -1,0 +1,3242 @@
+[
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 666,
+    "total_latency_ms": 2757,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 484,
+    "total_latency_ms": 2514,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 414,
+    "total_latency_ms": 2454,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 360,
+    "total_latency_ms": 2397,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 576,
+    "total_latency_ms": 2672,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 938,
+    "total_latency_ms": 3124,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 943,
+    "total_latency_ms": 3138,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 819,
+    "total_latency_ms": 2931,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 922,
+    "total_latency_ms": 3122,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 510,
+    "total_latency_ms": 2555,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 377,
+    "total_latency_ms": 2411,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 523,
+    "total_latency_ms": 2573,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 727,
+    "total_latency_ms": 2825,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 756,
+    "total_latency_ms": 2846,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 898,
+    "total_latency_ms": 3029,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 933,
+    "total_latency_ms": 3119,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 941,
+    "total_latency_ms": 3136,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 712,
+    "total_latency_ms": 2804,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 695,
+    "total_latency_ms": 2785,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 618,
+    "total_latency_ms": 2720,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 914,
+    "total_latency_ms": 3040,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 809,
+    "total_latency_ms": 2912,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 858,
+    "total_latency_ms": 2976,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 922,
+    "total_latency_ms": 3110,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 940,
+    "total_latency_ms": 3132,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 879,
+    "total_latency_ms": 3021,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 907,
+    "total_latency_ms": 3033,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 845,
+    "total_latency_ms": 2957,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 799,
+    "total_latency_ms": 2909,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 854,
+    "total_latency_ms": 2959,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 556,
+    "total_latency_ms": 2651,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 938,
+    "total_latency_ms": 3132,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 922,
+    "total_latency_ms": 3117,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 939,
+    "total_latency_ms": 3132,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 898,
+    "total_latency_ms": 3030,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 580,
+    "total_latency_ms": 2690,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 635,
+    "total_latency_ms": 2722,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 593,
+    "total_latency_ms": 2704,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 922,
+    "total_latency_ms": 3118,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 881,
+    "total_latency_ms": 3020,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 874,
+    "total_latency_ms": 2974,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 862,
+    "total_latency_ms": 2972,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 830,
+    "total_latency_ms": 2928,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 768,
+    "total_latency_ms": 2862,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 908,
+    "total_latency_ms": 3037,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 902,
+    "total_latency_ms": 3029,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 674,
+    "total_latency_ms": 2759,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 789,
+    "total_latency_ms": 2883,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 932,
+    "total_latency_ms": 3111,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 912,
+    "total_latency_ms": 3066,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 898,
+    "total_latency_ms": 3028,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 776,
+    "total_latency_ms": 2881,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 929,
+    "total_latency_ms": 3112,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 930,
+    "total_latency_ms": 3107,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 936,
+    "total_latency_ms": 3127,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 887,
+    "total_latency_ms": 3016,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 924,
+    "total_latency_ms": 3114,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 934,
+    "total_latency_ms": 3128,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 818,
+    "total_latency_ms": 2933,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 865,
+    "total_latency_ms": 2967,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 912,
+    "total_latency_ms": 3070,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 929,
+    "total_latency_ms": 3112,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 883,
+    "total_latency_ms": 3011,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2635,
+    "total_latency_ms": 4655,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2686,
+    "total_latency_ms": 4723,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 832,
+    "total_latency_ms": 2955,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2846,
+    "total_latency_ms": 4906,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2845,
+    "total_latency_ms": 4910,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2662,
+    "total_latency_ms": 4696,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2737,
+    "total_latency_ms": 4780,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2864,
+    "total_latency_ms": 4925,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2880,
+    "total_latency_ms": 4943,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2862,
+    "total_latency_ms": 4925,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2894,
+    "total_latency_ms": 4966,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2903,
+    "total_latency_ms": 4963,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2943,
+    "total_latency_ms": 5001,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2957,
+    "total_latency_ms": 5006,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2994,
+    "total_latency_ms": 5044,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 3001,
+    "total_latency_ms": 5047,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 3015,
+    "total_latency_ms": 5253,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 3057,
+    "total_latency_ms": 5258,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 3114,
+    "total_latency_ms": 5265,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 3119,
+    "total_latency_ms": 5262,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 3129,
+    "total_latency_ms": 5271,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 3243,
+    "total_latency_ms": 5314,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 3308,
+    "total_latency_ms": 5419,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 3129,
+    "total_latency_ms": 5273,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 3235,
+    "total_latency_ms": 5290,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 3194,
+    "total_latency_ms": 5273,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 3327,
+    "total_latency_ms": 5429,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 3240,
+    "total_latency_ms": 5320,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 3240,
+    "total_latency_ms": 5293,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 3239,
+    "total_latency_ms": 5320,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 1232,
+    "total_latency_ms": 3354,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 871,
+    "total_latency_ms": 2989,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 1100,
+    "total_latency_ms": 3197,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 769,
+    "total_latency_ms": 2876,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 891,
+    "total_latency_ms": 2971,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1022,
+    "total_latency_ms": 3123,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 979,
+    "total_latency_ms": 3117,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 810,
+    "total_latency_ms": 2891,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 833,
+    "total_latency_ms": 2912,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 914,
+    "total_latency_ms": 2996,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 958,
+    "total_latency_ms": 3097,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 907,
+    "total_latency_ms": 2991,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 947,
+    "total_latency_ms": 3069,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 956,
+    "total_latency_ms": 3077,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 959,
+    "total_latency_ms": 3095,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 857,
+    "total_latency_ms": 2953,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 817,
+    "total_latency_ms": 2905,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 844,
+    "total_latency_ms": 2928,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 926,
+    "total_latency_ms": 3015,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 943,
+    "total_latency_ms": 3071,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 949,
+    "total_latency_ms": 3071,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 934,
+    "total_latency_ms": 3065,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 877,
+    "total_latency_ms": 2967,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 856,
+    "total_latency_ms": 2940,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 945,
+    "total_latency_ms": 3079,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 921,
+    "total_latency_ms": 3007,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 885,
+    "total_latency_ms": 2983,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 918,
+    "total_latency_ms": 3042,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 812,
+    "total_latency_ms": 2900,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 899,
+    "total_latency_ms": 2993,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 931,
+    "total_latency_ms": 3064,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 882,
+    "total_latency_ms": 2979,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 916,
+    "total_latency_ms": 3042,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 901,
+    "total_latency_ms": 3028,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 854,
+    "total_latency_ms": 2938,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2159,
+    "total_latency_ms": 4223,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2260,
+    "total_latency_ms": 4326,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2542,
+    "total_latency_ms": 4488,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2231,
+    "total_latency_ms": 4293,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2245,
+    "total_latency_ms": 4311,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2498,
+    "total_latency_ms": 4441,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2477,
+    "total_latency_ms": 4445,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2458,
+    "total_latency_ms": 4444,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2438,
+    "total_latency_ms": 4387,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2416,
+    "total_latency_ms": 4425,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2396,
+    "total_latency_ms": 4442,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2593,
+    "total_latency_ms": 4652,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2371,
+    "total_latency_ms": 4362,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2349,
+    "total_latency_ms": 4400,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2671,
+    "total_latency_ms": 4736,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2697,
+    "total_latency_ms": 4764,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2625,
+    "total_latency_ms": 4696,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2667,
+    "total_latency_ms": 4750,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2732,
+    "total_latency_ms": 4807,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2741,
+    "total_latency_ms": 4829,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2639,
+    "total_latency_ms": 4704,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2716,
+    "total_latency_ms": 4792,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2689,
+    "total_latency_ms": 4756,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2708,
+    "total_latency_ms": 4790,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2624,
+    "total_latency_ms": 4693,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2667,
+    "total_latency_ms": 4760,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2620,
+    "total_latency_ms": 4687,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": null,
+    "total_latency_ms": null,
+    "completion_tokens": null,
+    "error": "HTTP 503: {\"detail\":\"chat capacity exhausted; retry later\"}",
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2582,
+    "total_latency_ms": 4669,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2618,
+    "total_latency_ms": 4710,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2592,
+    "total_latency_ms": 4681,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2588,
+    "total_latency_ms": 4678,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2649,
+    "total_latency_ms": 4712,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2718,
+    "total_latency_ms": 4730,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2726,
+    "total_latency_ms": 4772,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2725,
+    "total_latency_ms": 4751,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2723,
+    "total_latency_ms": 4775,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2730,
+    "total_latency_ms": 4774,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2749,
+    "total_latency_ms": 4809,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2736,
+    "total_latency_ms": 4791,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2747,
+    "total_latency_ms": 4811,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2814,
+    "total_latency_ms": 4902,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2749,
+    "total_latency_ms": 4819,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2764,
+    "total_latency_ms": 4840,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2758,
+    "total_latency_ms": 4820,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2945,
+    "total_latency_ms": 5021,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2919,
+    "total_latency_ms": 5003,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2884,
+    "total_latency_ms": 4957,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1438,
+    "total_latency_ms": 3527,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 1333,
+    "total_latency_ms": 3413,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1359,
+    "total_latency_ms": 3432,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 1339,
+    "total_latency_ms": 3452,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1202,
+    "total_latency_ms": 3302,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 1190,
+    "total_latency_ms": 3270,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1131,
+    "total_latency_ms": 3203,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 1182,
+    "total_latency_ms": 3293,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1158,
+    "total_latency_ms": 3264,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 1150,
+    "total_latency_ms": 3262,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1148,
+    "total_latency_ms": 3240,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 1114,
+    "total_latency_ms": 3209,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1110,
+    "total_latency_ms": 3220,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 1059,
+    "total_latency_ms": 3173,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1068,
+    "total_latency_ms": 3171,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 842,
+    "total_latency_ms": 2917,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1868,
+    "total_latency_ms": 3938,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 826,
+    "total_latency_ms": 2903,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1964,
+    "total_latency_ms": 4034,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 1980,
+    "total_latency_ms": 4049,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1976,
+    "total_latency_ms": 4046,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2166,
+    "total_latency_ms": 4302,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2128,
+    "total_latency_ms": 4263,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2121,
+    "total_latency_ms": 4256,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2106,
+    "total_latency_ms": 4224,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2138,
+    "total_latency_ms": 4266,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2121,
+    "total_latency_ms": 4239,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2094,
+    "total_latency_ms": 4217,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2364,
+    "total_latency_ms": 4418,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2124,
+    "total_latency_ms": 4266,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2124,
+    "total_latency_ms": 4264,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2434,
+    "total_latency_ms": 4506,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2427,
+    "total_latency_ms": 4496,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2468,
+    "total_latency_ms": 4530,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2480,
+    "total_latency_ms": 4549,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2537,
+    "total_latency_ms": 4603,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2458,
+    "total_latency_ms": 4522,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2526,
+    "total_latency_ms": 4599,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2490,
+    "total_latency_ms": 4555,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2532,
+    "total_latency_ms": 4590,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2466,
+    "total_latency_ms": 4541,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2482,
+    "total_latency_ms": 4561,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2441,
+    "total_latency_ms": 4501,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2457,
+    "total_latency_ms": 4535,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2428,
+    "total_latency_ms": 4498,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2440,
+    "total_latency_ms": 4513,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2418,
+    "total_latency_ms": 4493,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2412,
+    "total_latency_ms": 4469,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2394,
+    "total_latency_ms": 4470,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2419,
+    "total_latency_ms": 4502,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2470,
+    "total_latency_ms": 4531,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2456,
+    "total_latency_ms": 4518,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2410,
+    "total_latency_ms": 4484,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2463,
+    "total_latency_ms": 4537,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2442,
+    "total_latency_ms": 4520,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2466,
+    "total_latency_ms": 4533,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2454,
+    "total_latency_ms": 4510,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2484,
+    "total_latency_ms": 4547,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2470,
+    "total_latency_ms": 4538,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2475,
+    "total_latency_ms": 4526,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2547,
+    "total_latency_ms": 4563,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2580,
+    "total_latency_ms": 4643,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2587,
+    "total_latency_ms": 4653,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2597,
+    "total_latency_ms": 4661,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2595,
+    "total_latency_ms": 4660,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2661,
+    "total_latency_ms": 4729,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2619,
+    "total_latency_ms": 4684,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2661,
+    "total_latency_ms": 4727,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2649,
+    "total_latency_ms": 4713,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2723,
+    "total_latency_ms": 4782,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2692,
+    "total_latency_ms": 4757,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2753,
+    "total_latency_ms": 4821,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2727,
+    "total_latency_ms": 4796,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 1592,
+    "total_latency_ms": 3656,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1486,
+    "total_latency_ms": 3550,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 1479,
+    "total_latency_ms": 3553,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1452,
+    "total_latency_ms": 3525,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 1320,
+    "total_latency_ms": 3388,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1315,
+    "total_latency_ms": 3385,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 1311,
+    "total_latency_ms": 3383,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1297,
+    "total_latency_ms": 3363,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2331,
+    "total_latency_ms": 4348,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2344,
+    "total_latency_ms": 4346,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2171,
+    "total_latency_ms": 4219,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2271,
+    "total_latency_ms": 4288,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2615,
+    "total_latency_ms": 4682,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2386,
+    "total_latency_ms": 4432,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2288,
+    "total_latency_ms": 4341,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2249,
+    "total_latency_ms": 4300,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2266,
+    "total_latency_ms": 4325,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2241,
+    "total_latency_ms": 4304,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2233,
+    "total_latency_ms": 4279,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2216,
+    "total_latency_ms": 4279,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2230,
+    "total_latency_ms": 4281,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2295,
+    "total_latency_ms": 4361,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2410,
+    "total_latency_ms": 4461,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2384,
+    "total_latency_ms": 4436,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2431,
+    "total_latency_ms": 4475,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2404,
+    "total_latency_ms": 4473,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2422,
+    "total_latency_ms": 4481,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2421,
+    "total_latency_ms": 4479,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2484,
+    "total_latency_ms": 4557,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2477,
+    "total_latency_ms": 4536,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2471,
+    "total_latency_ms": 4535,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2443,
+    "total_latency_ms": 4501,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2511,
+    "total_latency_ms": 4580,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2417,
+    "total_latency_ms": 4496,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2430,
+    "total_latency_ms": 4496,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2446,
+    "total_latency_ms": 4512,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2476,
+    "total_latency_ms": 4550,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2434,
+    "total_latency_ms": 4517,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2416,
+    "total_latency_ms": 4499,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2421,
+    "total_latency_ms": 4496,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2421,
+    "total_latency_ms": 4497,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2456,
+    "total_latency_ms": 4535,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2432,
+    "total_latency_ms": 4496,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2322,
+    "total_latency_ms": 4396,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2349,
+    "total_latency_ms": 4418,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2315,
+    "total_latency_ms": 4397,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2292,
+    "total_latency_ms": 4355,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2292,
+    "total_latency_ms": 4372,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2306,
+    "total_latency_ms": 4375,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2298,
+    "total_latency_ms": 4371,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2298,
+    "total_latency_ms": 4373,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2324,
+    "total_latency_ms": 4389,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2445,
+    "total_latency_ms": 4495,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2449,
+    "total_latency_ms": 4512,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2427,
+    "total_latency_ms": 4509,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2424,
+    "total_latency_ms": 4505,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2440,
+    "total_latency_ms": 4521,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2483,
+    "total_latency_ms": 4563,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2476,
+    "total_latency_ms": 4556,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2474,
+    "total_latency_ms": 4555,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2509,
+    "total_latency_ms": 4593,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2521,
+    "total_latency_ms": 4608,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2548,
+    "total_latency_ms": 4630,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2541,
+    "total_latency_ms": 4629,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 1647,
+    "total_latency_ms": 3741,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1535,
+    "total_latency_ms": 3628,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 1510,
+    "total_latency_ms": 3607,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1509,
+    "total_latency_ms": 3606,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 1305,
+    "total_latency_ms": 3398,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 1280,
+    "total_latency_ms": 3373,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 1278,
+    "total_latency_ms": 3370,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 1271,
+    "total_latency_ms": 3362,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What is ECE 391 about?",
+    "endpoint": "stream",
+    "ttft_ms": 2116,
+    "total_latency_ms": 4221,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Compare ECE 408 and CS 433 for AI infra",
+    "endpoint": "stream",
+    "ttft_ms": 2215,
+    "total_latency_ms": 4311,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "What courses are good for AI infrastructure?",
+    "endpoint": "stream",
+    "ttft_ms": 2211,
+    "total_latency_ms": 4309,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  },
+  {
+    "prompt": "Am I ready for ECE 408?",
+    "endpoint": "stream",
+    "ttft_ms": 2131,
+    "total_latency_ms": 4225,
+    "completion_tokens": null,
+    "error": null,
+    "counted": true
+  }
+]

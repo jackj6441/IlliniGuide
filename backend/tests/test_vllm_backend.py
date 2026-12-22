@@ -388,3 +388,17 @@ async def test_production_clients_share_one_pooled_http_client() -> None:
 
     await vllm_backend.close_shared_clients()
     assert first.is_closed
+
+
+@pytest.mark.anyio
+async def test_generate_does_not_retry_a_read_timeout() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        raise httpx.ReadTimeout("still generating")
+
+    with pytest.raises(httpx.ReadTimeout):
+        await _client(handler).generate(_messages())
+
+    assert calls["n"] == 1

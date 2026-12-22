@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import { AppProvider } from "./lib/AppContext";
 import "./styles/reset.css";
 import "./styles/tokens.css";
 
@@ -11,7 +12,9 @@ if (!rootEl) throw new Error("#root not found");
 createRoot(rootEl).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <AppProvider>
+        <App />
+      </AppProvider>
     </BrowserRouter>
   </StrictMode>,
 );

@@ -13,12 +13,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Iterable
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db.models import Course, CourseChunk, GPAStat
 from app.services.rag.chunker import CourseChunkDoc, chunk_course, chunk_gpa_context
 from app.services.rag.embeddings import EmbeddingClient
+from app.services.tools.gpa_tools import weighted_average_gpa
 
 
 @dataclass(frozen=True)
@@ -52,17 +53,14 @@ def build_chunks_for_course(
 def fetch_gpa_summary(
     session: Session, course_id: str
 ) -> tuple[float | None, int]:
-    """Aggregate GPA across all instructor/term rows for one course."""
-    row = session.execute(
-        select(func.avg(GPAStat.average_gpa), func.count(GPAStat.id)).where(
+    """Student-weighted GPA and number of GPA rows for one course."""
+    rows = session.scalars(
+        select(GPAStat).where(
             GPAStat.course_id == course_id,
             GPAStat.average_gpa.is_not(None),
         )
-    ).one()
-    avg, count = row
-    if avg is None:
-        return None, 0
-    return float(avg), int(count)
+    ).all()
+    return weighted_average_gpa(rows), len(rows)
 
 
 def persist_course_chunks(
@@ -103,6 +101,7 @@ def ingest_course_embeddings(
     embedding_client: EmbeddingClient,
     *,
     course_ids: Iterable[str] | None = None,
+    commit: bool = True,
 ) -> IngestReport:
     """Chunk, embed, and persist chunks for the given (or all) courses.
 
@@ -134,6 +133,7 @@ def ingest_course_embeddings(
     courses_skipped = 0
     chunks_written = 0
 
+    docs_by_course: list[tuple[str, list[CourseChunkDoc]]] = []
     for course in courses:
         courses_seen += 1
         avg_gpa, sample_size = fetch_gpa_summary(session, course.course_id)
@@ -145,12 +145,17 @@ def ingest_course_embeddings(
         if not docs:
             courses_skipped += 1
             continue
+        docs_by_course.append((course.course_id, docs))
 
-        vectors = embedding_client.embed([d.text for d in docs])
-        persist_course_chunks(session, course.course_id, docs, vectors)
+    # One embed call for the whole corpus lets the model batch across courses.
+    texts = [doc.text for _, docs in docs_by_course for doc in docs]
+    vectors = iter(embedding_client.embed(texts) if texts else [])
+    for course_id, docs in docs_by_course:
+        persist_course_chunks(session, course_id, docs, [next(vectors) for _ in docs])
         chunks_written += len(docs)
 
-    session.commit()
+    if commit:
+        session.commit()
 
     completed_at_utc = datetime.now(UTC)
     return IngestReport(

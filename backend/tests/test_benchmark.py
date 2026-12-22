@@ -1,7 +1,12 @@
+import asyncio
+
+import httpx
+
 from scripts.benchmark import (
     BenchmarkConfig,
     RequestResult,
     _build_summary,
+    _one_stream_request,
     _write_artifacts,
 )
 
@@ -98,3 +103,30 @@ def test_write_artifacts_persists_raw_results_summary_and_manifest(tmp_path) -> 
     manifest = (tmp_path / "run_manifest.json").read_text()
     assert '"schema_version": 1' in manifest
     assert '"per_request_results.json"' in manifest
+
+
+def _stream_result(body: str) -> RequestResult:
+    async def run() -> RequestResult:
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=body))
+        async with httpx.AsyncClient(base_url="http://test", transport=transport) as client:
+            return await _one_stream_request(client, "What is ECE 391?", debug=False)
+
+    return asyncio.run(run())
+
+
+CONTENT = 'data: {"type": "content", "delta": "hi"}\n\n'
+
+
+def test_complete_stream_is_a_success() -> None:
+    result = _stream_result(CONTENT + "data: [DONE]\n\n")
+
+    assert result.error is None
+    assert result.ttft_ms is not None
+
+
+def test_stream_cut_before_done_counts_as_an_error() -> None:
+    assert "[DONE]" in _stream_result(CONTENT).error
+
+
+def test_stream_without_content_counts_as_an_error() -> None:
+    assert _stream_result("data: [DONE]\n\n").error is not None

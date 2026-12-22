@@ -1,149 +1,112 @@
 import pytest
 
 from app.services.tools.recommend_tools import recommend_courses
-from app.services.tools.schemas import GPAStats, PrerequisiteCheck
+from fakes import FakeCatalogSession, make_course, make_gpa
 
 
-class FakeScalars:
-    def __init__(self, rows):
-        self.rows = rows
-
-    def all(self):
-        return self.rows
+def _ids(result) -> list[str]:
+    return [item.course_id for item in result.recommendations]
 
 
-class FakeSession:
-    def __init__(self, courses):
-        self.courses = courses
-
-    def scalars(self, statement):
-        return FakeScalars(self.courses)
-
-
-def make_course(course_id, title, career_tags):
-    department, course_number = course_id.split()
-    return type(
-        "Course",
-        (),
-        {
-            "course_id": course_id,
-            "department": department,
-            "course_number": course_number,
-            "title": title,
-            "career_tags": career_tags,
-        },
-    )()
-
-
-def make_prereq(course_id, readiness="likely_ready", missing=None):
-    return PrerequisiteCheck(
-        target_course=course_id,
-        completed_courses=[],
-        missing_prerequisites=missing or [],
-        readiness=readiness,
-        notes=[],
+def test_only_courses_tagged_for_the_direction_are_candidates() -> None:
+    session = FakeCatalogSession(
+        [
+            make_course("ECE 310", career_tags=["signals"]),
+            make_course("ECE 408", career_tags=["ai_infra"]),
+        ]
     )
 
-
-def make_gpa(course_id, average_gpa):
-    return GPAStats(course_id=course_id, average_gpa=average_gpa, instructor_stats=[])
-
-
-def test_recommend_courses_ranks_direction_matches_first(monkeypatch):
-    courses = [
-        make_course("ECE 408", "Applied Parallel Programming", ["ai_infra"]),
-        make_course("ECE 310", "Digital Signal Processing", ["signals"]),
-    ]
-    monkeypatch.setattr(
-        "app.services.tools.recommend_tools.check_prerequisites",
-        lambda session, course_id, completed_courses=None: make_prereq(course_id),
-    )
-    monkeypatch.setattr(
-        "app.services.tools.recommend_tools.get_gpa_stats",
-        lambda session, course_id: make_gpa(course_id, 3.7),
-    )
-
-    result = recommend_courses(FakeSession(courses), "AI Infra", max_results=2)
+    result = recommend_courses(session, "AI Infra")
 
     assert result.target_direction == "ai_infra"
-    assert result.recommendations[0].course_id == "ECE 408"
-    assert [item.course_id for item in result.recommendations] == ["ECE 408"]
+    assert _ids(result) == ["ECE 408"]
     assert result.recommendations[0].score_breakdown["direction_match"] == 1.0
     assert "ai_infra_match" in result.recommendations[0].reason_codes
 
 
-def test_recommend_courses_excludes_courses_without_direction_match(monkeypatch):
-    courses = [make_course("ECE 310", "Digital Signal Processing", ["signals"])]
-    monkeypatch.setattr(
-        "app.services.tools.recommend_tools.check_prerequisites",
-        lambda session, course_id, completed_courses=None: make_prereq(course_id),
-    )
-    monkeypatch.setattr(
-        "app.services.tools.recommend_tools.get_gpa_stats",
-        lambda session, course_id: make_gpa(course_id, 3.9),
+def test_missing_prerequisites_rank_below_met_ones() -> None:
+    session = FakeCatalogSession(
+        [
+            make_course("ECE 401", career_tags=["ai_infra"], prerequisites="CS 225."),
+            make_course("ECE 408", career_tags=["ai_infra"], prerequisites="ECE 220."),
+        ]
     )
 
-    result = recommend_courses(FakeSession(courses), "ai_infra")
+    result = recommend_courses(session, "ai_infra", completed_courses=["ece220"])
 
-    assert result.recommendations == []
+    assert _ids(result) == ["ECE 408", "ECE 401"]
+    blocked = result.recommendations[1]
+    assert blocked.score_breakdown["prerequisite_readiness"] == 0.0
+    assert "missing_prerequisites" in blocked.reason_codes
+    assert "Missing prerequisites: CS 225" in blocked.notes
 
 
-def test_recommend_courses_penalizes_missing_prerequisites(monkeypatch):
-    courses = [make_course("ECE 408", "Applied Parallel Programming", ["ai_infra"])]
-    monkeypatch.setattr(
-        "app.services.tools.recommend_tools.check_prerequisites",
-        lambda session, course_id, completed_courses=None: make_prereq(
-            course_id,
-            readiness="missing_prerequisites",
-            missing=["ECE 220"],
-        ),
-    )
-    monkeypatch.setattr(
-        "app.services.tools.recommend_tools.get_gpa_stats",
-        lambda session, course_id: make_gpa(course_id, 3.7),
+def test_without_completed_courses_nothing_is_called_missing() -> None:
+    session = FakeCatalogSession(
+        [make_course("ECE 408", career_tags=["ai_infra"], prerequisites="ECE 220.")]
     )
 
-    result = recommend_courses(FakeSession(courses), "ai_infra")
+    item = recommend_courses(session, "ai_infra").recommendations[0]
 
-    recommendation = result.recommendations[0]
-    assert recommendation.score_breakdown["prerequisite_readiness"] == 0.0
-    assert "missing_prerequisites" in recommendation.reason_codes
-    assert recommendation.notes == ["Missing prerequisites: ECE 220"]
+    assert "missing_prerequisites" not in item.reason_codes
+    assert "Prerequisites: ECE 220" in item.notes
 
 
-def test_recommend_courses_skips_completed_courses(monkeypatch):
-    courses = [make_course("ECE 408", "Applied Parallel Programming", ["ai_infra"])]
-    monkeypatch.setattr(
-        "app.services.tools.recommend_tools.check_prerequisites",
-        lambda session, course_id, completed_courses=None: make_prereq(course_id),
-    )
-    monkeypatch.setattr(
-        "app.services.tools.recommend_tools.get_gpa_stats",
-        lambda session, course_id: make_gpa(course_id, 3.7),
+def test_completed_course_and_its_cross_listing_are_skipped() -> None:
+    session = FakeCatalogSession(
+        [
+            make_course("CS 483", career_tags=["ai_infra"], description="GPUs. Same as ECE 408."),
+            make_course("ECE 408", career_tags=["ai_infra"], description="GPUs. Same as CS 483."),
+        ]
     )
 
-    result = recommend_courses(
-        FakeSession(courses),
-        "ai_infra",
-        completed_courses=["ece408"],
-    )
+    result = recommend_courses(session, "ai_infra", completed_courses=["ece408"])
 
     assert result.completed_courses == ["ECE 408"]
     assert result.recommendations == []
 
 
-def test_recommend_courses_returns_empty_results_for_empty_candidate_set():
-    result = recommend_courses(FakeSession([]), "systems")
+def test_cross_listed_class_is_recommended_once() -> None:
+    session = FakeCatalogSession(
+        [
+            make_course("CS 483", career_tags=["ai_infra"], description="GPUs. Same as ECE 408."),
+            make_course("ECE 408", career_tags=["ai_infra"], description="GPUs. Same as CS 483."),
+        ]
+    )
+
+    result = recommend_courses(session, "ai_infra")
+
+    assert _ids(result) == ["CS 483"]
+    assert result.recommendations[0].notes[0] == "Same class as ECE 408"
+
+
+def test_query_count_does_not_grow_with_the_catalog() -> None:
+    courses = [
+        make_course(f"ECE {number}", career_tags=["systems"], prerequisites="ECE 220.")
+        for number in range(400, 460)
+    ]
+    session = FakeCatalogSession(courses, gpa=[make_gpa("ECE 400", 3.6)])
+
+    result = recommend_courses(session, "systems", completed_courses=["ECE 220"])
+
+    assert result.recommendations[0].course_id == "ECE 400"  # the only GPA evidence
+    assert session.queries == 3
+
+
+def test_empty_catalog_gives_no_recommendations() -> None:
+    result = recommend_courses(FakeCatalogSession([]), "systems")
 
     assert result.recommendations == []
     assert "internal debug signals" in result.notes[0]
 
 
-def test_recommend_courses_rejects_empty_direction():
-    with pytest.raises(ValueError, match="target_direction"):
-        recommend_courses(FakeSession([]), " ")
-
-
-def test_recommend_courses_rejects_invalid_max_results():
-    with pytest.raises(ValueError, match="max_results"):
-        recommend_courses(FakeSession([]), "systems", max_results=0)
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"target_direction": " "}, "target_direction"),
+        ({"target_direction": "systems", "max_results": 0}, "max_results"),
+    ],
+)
+def test_invalid_input_is_rejected(kwargs, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        recommend_courses(FakeCatalogSession([]), **kwargs)

@@ -167,17 +167,14 @@ def test_invalid_course_id_raises() -> None:
         )
 
 
-def test_falls_back_to_sample_chunks_when_db_empty() -> None:
+def test_empty_database_never_produces_sample_evidence() -> None:
     session = FakeSession([])
     request = SearchCourseDocsRequest(query="What is ECE 391 about?", top_k=3)
 
     result = search_course_docs(session, request)
 
-    assert result.docs
-    assert result.docs[0].source_name == "Mock Course Dataset"
-    assert result.notes == [
-        "Fell back to sample chunks; course database has no matching evidence.",
-    ]
+    assert result.docs == []
+    assert "No evidence found for requested course ID(s): ECE 391" in result.notes[0]
 
 
 def test_no_match_returns_empty_docs_with_note() -> None:
@@ -191,7 +188,7 @@ def test_no_match_returns_empty_docs_with_note() -> None:
 
     assert result.docs == []
     assert result.notes == [
-        "No evidence found in course database or sample chunks.",
+        "No evidence found in the course database.",
     ]
 
 
@@ -249,7 +246,7 @@ def test_scope_guard_returns_no_evidence_for_unrelated_query() -> None:
     )
 
     assert result.docs == []
-    assert result.notes == ["No evidence found in course database or sample chunks."]
+    assert result.notes == ["No evidence found in the course database."]
 
 
 def test_semantic_empty_falls_back_to_keyword_silently() -> None:

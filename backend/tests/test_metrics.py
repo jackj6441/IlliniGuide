@@ -1,10 +1,18 @@
 from fastapi.testclient import TestClient
 
+from app.db.session import get_db_session
 from app.main import create_app
+from fakes import FakeCatalogSession
+
+
+def _client() -> TestClient:
+    app = create_app()
+    app.dependency_overrides[get_db_session] = lambda: FakeCatalogSession()
+    return TestClient(app)
 
 
 def test_metrics_endpoint_exposes_http_request_families() -> None:
-    client = TestClient(create_app())
+    client = _client()
 
     response = client.get("/health")
     assert response.status_code == 200
@@ -18,7 +26,7 @@ def test_metrics_endpoint_exposes_http_request_families() -> None:
 
 
 def test_metrics_record_client_errors() -> None:
-    client = TestClient(create_app())
+    client = _client()
 
     response = client.get("/route-that-does-not-exist")
     assert response.status_code == 404
@@ -27,10 +35,13 @@ def test_metrics_record_client_errors() -> None:
     assert "illiniguideserve_http_request_errors_total" in body
     assert 'method="GET"' in body
     assert 'status="404"' in body
+    # Raw paths are never labels: a URL scanner would create endless series.
+    assert "route-that-does-not-exist" not in body
+    assert 'path="unmatched"' in body
 
 
 def test_metrics_record_chat_tool_status_and_latency() -> None:
-    client = TestClient(create_app())
+    client = _client()
 
     response = client.post(
         "/api/chat",
@@ -48,7 +59,7 @@ def test_metrics_record_chat_tool_status_and_latency() -> None:
 
 
 def test_metrics_record_streaming_time_to_first_token() -> None:
-    client = TestClient(create_app())
+    client = _client()
 
     with client.stream(
         "POST",

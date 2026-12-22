@@ -1,0 +1,29 @@
+# kubectl apply -k infra/k8s   (see docs/deployment.md for the secret first)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: illiniguide
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - backend.yaml
+  - frontend.yaml
+configMapGenerator:
+  # The generated name contains a content hash, so changing a value here
+  # triggers a rolling update; a plain ConfigMap edit would not.
+  - name: backend-config
+    literals:
+      - APP_ENV=production
+      - EMBEDDING_BACKEND=sentence_transformer
+      # Switch to vllm_remote and fill in the next two to use a vLLM server.
+      - LLM_BACKEND=evidence_only
+      - VLLM_BASE_URL=
+      - MODEL_NAME=
+      # Per pod: the vLLM server sees replicas x this value.
+      - CHAT_MAX_INFLIGHT=32
+      - CHAT_QUEUE_TIMEOUT_S=2
+images:
+  # Point these at your registry.
+  - name: illiniguide-backend
+    newTag: local
+  - name: illiniguide-frontend
+    newTag: local

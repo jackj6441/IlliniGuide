@@ -1,0 +1,262 @@
+{
+  "case_set_id": "advising_cases.v1",
+  "passed": 36,
+  "total": 36,
+  "answer_modes": {
+    "evidence_only": 36
+  },
+  "results": [
+    {
+      "id": "pre-01",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 391**: your completed courses cover the listed prerequisites.\nCatalog text: ECE 220 or CS 233.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-02",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 391**: your completed courses cover the listed prerequisites.\nCatalog text: ECE 220 or CS 233.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-03",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 391**: you're still missing:\n- ECE 220 or CS 233\nCatalog text: ECE 220 or CS 233.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-04",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 411**: your completed courses cover the listed prerequisites.\nCatalog text: ECE 385 and either ECE 391 or CS 341.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-05",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 411**: you're still missing:\n- ECE 385\nCatalog text: ECE 385 and either ECE 391 or CS 341.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-06",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 411**: your completed courses cover the listed prerequisites.\nCatalog text: ECE 385 and either ECE 391 or CS 341.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-07",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**CS 341**: you're still missing:\n- CS 233\nCatalog text: CS 225 and CS 233.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-08",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 461**: you're still missing:\n- ECE 313\nCatalog text: ECE 210 and ECE 313.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-09",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 461**: your completed courses cover the listed prerequisites.\nCatalog text: ECE 210 and ECE 313.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-10",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**CS 446**: your completed courses cover the listed prerequisites.\nCatalog text: CS 225; One of MATH 225, MATH 257, MATH 415, MATH 416, ASRM 406 or BIOE 210; one of CS 361, STAT 361, ECE 313, MATH 362, MATH 461, MATH 463, STAT 400 or BIOE 310.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-11",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**CS 446**: you're still missing:\n- MATH 225 or MATH 257 or MATH 415 or MATH 416 or ASRM 406 or BIOE 210\nCatalog text: CS 225; One of MATH 225, MATH 257, MATH 415, MATH 416, ASRM 406 or BIOE 210; one of CS 361, STAT 361, ECE 313, MATH 362, MATH 461, MATH 463, STAT 400 or BIOE 310.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-12",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**CS 483** requires all of:\n- ECE 220 or CS 225\nTell me which courses you've completed and I can check them for you.\nCatalog text: ECE 220 or CS 225.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-13",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 463**: your completed courses cover the listed prerequisites.\nCatalog text: ECE 461 or ECE 459.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-14",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**CS 433**: you're still missing:\n- CS 233\nCatalog text: CS 233.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-15",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 464**: your completed courses cover the listed prerequisites.\nCatalog text: ECE 342.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-16",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 340**: you're still missing:\n- PHYS 214\nCatalog text: (ECE 205 or ECE 210) and PHYS 214.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-17",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 340**: your completed courses cover the listed prerequisites.\nCatalog text: (ECE 205 or ECE 210) and PHYS 214.\nConfirm with an advisor."
+    },
+    {
+      "id": "pre-18",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**CS 421** requires all of:\n- CS 233 or CS 240 or CS 340 or ECE 391\n- CS 374 or ECE 374\n- MATH 225 or MATH 257 or MATH 415 or MATH 416 or ASRM 406 or BIOE 210\nTell me which courses you've completed and I can check them for you.\nCatalog text: One of CS 233, CS 240, CS 340 or ECE 391; CS 374 or ECE 374; one of MATH 225, MATH 257, MATH 415, MATH 416, ASRM 406, or BIOE 210.\nConfirm with an advisor."
+    },
+    {
+      "id": "qa-01",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 391: Computer Systems Engineering**\nConcepts and abstractions central to the development of modern computing systems, with an emphasis on the systems software that controls interaction between devices and other hardware and application programs. Input-output semantics; synchronization; interrupts; multitasking; virtualization of abstractions. Term-based projects. Credit is not given for both ECE 391 and either CS 341 or CS 241.\n- Credit: 4 hours\n- Prerequisites: ECE 220 or CS 233."
+    },
+    {
+      "id": "qa-02",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**CS 446: Machine Learning**\nPrinciples and applications of machine learning. Main paradigms and techniques, including discriminative and generative methods, reinforcement learning: linear regression, logistic regression, support vector machines, deep nets, structured methods, dimensionality reduction, k-means, Gaussian mixtures, expectation maximization, Markov decision processes, and Q-learning. Application areas such as natural language and text understanding, speech recognition, computer vision, data mining, and adaptive computer systems, among others. Same as ECE 449. 3 undergraduate hours. 3 or 4 graduate hours.\n- Credit: 3 OR 4 hours\n- Prerequisites: CS 225; One of MATH 225, MATH 257, MATH 415, MATH 416, ASRM 406 or BIOE 210; one of CS 361, STAT 361, ECE 313, MATH 362, MATH 461, MATH 463, STAT 400 or BIOE 310."
+    },
+    {
+      "id": "qa-03",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 385: Digital Systems Laboratory**\nDesign, build, and test digital systems using transistor-transistor logic (TTL), SystemVerilog, and field-programmable gate arrays (FPGAs). Topics include combinational and sequential logic, storage elements, input/output and display, timing analysis, design tradeoffs, synchronous and asynchronous design methods, datapath and controller, microprocessor design, software/hardware co-design, and system-on-a-chip.\n- Credit: 3 hours\n- Prerequisites: ECE 110 and ECE 220."
+    },
+    {
+      "id": "qa-04",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 391: Computer Systems Engineering**\nAverage GPA: 2.82 (2,680 students, Spring 2021 to Summer 2026).\nConcepts and abstractions central to the development of modern computing systems, with an emphasis on the systems software that controls interaction between devices and other hardware and application programs. Input-output semantics; synchronization; interrupts; multitasking; virtualization of abstractions. Term-based projects. Credit is not given for both ECE 391 and either CS 341 or CS 241.\n- Credit: 4 hours\n- Prerequisites: ECE 220 or CS 233."
+    },
+    {
+      "id": "qa-05",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**CS 374: Introduction to Algorithms & Models of Computation**\nAverage GPA: 3.07 (6,711 students, Spring 2021 to Summer 2026).\nAnalysis of algorithms, major paradigms of algorithm design including recursive algorithms, divide-and-conquer algorithms, dynamic programming, greedy algorithms, and graph algorithms. Formal models of computation including finite automata and Turing machines. Limitations of computation arising from fundamental notions of algorithm and from complexity-theoretic constraints. Reductions, undecidability and NP-completeness. Same as ECE 374.\n- Credit: 4 hours\n- Prerequisites: One of CS 173, MATH 213; CS 225."
+    },
+    {
+      "id": "qa-06",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 437: Sensors and Instrumentation**\nHands-on exposure to fundamental technology and practical application of sensors. Capacitive, inductive, optical, electromagnetic, and other sensing methods are examined. Instrumentation techniques incorporating computer control, sampling, and data collection and analysis are reviewed in the context of real-world scenarios. 3 undergraduate hours. 3 graduate hours.\n- Credit: 3 hours\n- Prerequisites: ECE 329."
+    },
+    {
+      "id": "cmp-01",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 408: Applied Parallel Programming**\nParallel programming with emphasis on developing applications for processors with many computation cores.\n- Average GPA: 3.03\n- Credit: 4 hours\n- Prerequisites: ECE 220 or CS 225\n\n**CS 433: Computer System Organization**\nComputer hardware design and analysis and interface with software.\n- Average GPA: 3.37\n- Credit: 3 OR 4 hours\n- Prerequisites: CS 233"
+    },
+    {
+      "id": "cmp-02",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**ECE 428: Distributed Systems**\nProtocols, specification techniques, global states and their determination, reliable broadcast, transactions and commitment, security, and real-time systems.\n- Fits Networking: not tagged for it\n- Average GPA: 3.40\n- Credit: 3 OR 4 hours\n- Prerequisites: CS 240 or CS 241 or CS 340 or CS 341 or ECE 391 (concurrent enrollment allowed)\n\n**ECE 438: Computer Networks**\nLayered architectures and the OSI Reference Model; design issues and protocols in the transport, network, and data link layers; architectures and control algorithms of local-area, point-to-point, and satellite networks; standards in networks access protocols; models of network interconnection; overview of networking and communication software.\n- Fits Networking: yes\n- Average GPA: 3.53\n- Credit: 3 OR 4 hours\n- Prerequisites: CS 241 or CS 341 or ECE 391"
+    },
+    {
+      "id": "cmp-03",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "**CS 440: Artificial Intelligence**\nMajor topics in and directions of research in artificial intelligence: basic problem solving techniques, knowledge representation and computer inference, machine learning, natural language understanding, computer vision, robotics, and societal impacts.\n- Average GPA: 3.50\n- Credit: 3 OR 4 hours\n- Prerequisites: CS 225; CS 361 or STAT 361 or ECE 313 or MATH 362 or MATH 461 or MATH 463 or STAT 400 or BIOE 310\n\n**CS 446: Machine Learning**\nPrinciples and applications of machine learning.\n- Average GPA: 3.50\n- Credit: 3 OR 4 hours\n- Prerequisites: CS 225; MATH 225 or MATH 257 or MATH 415 or MATH 416 or ASRM 406 or BIOE 210; CS 361 or STAT 361 or ECE 313 or MATH 362 or MATH 461 or MATH 463 or STAT 400 or BIOE 310"
+    },
+    {
+      "id": "rec-01",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "Courses to consider for **AI infrastructure**:\n- **CS 420: Parallel Progrmg: Sci & Engrg** \u2014 Same class as ECE 492. Prerequisites: CS 225. Average GPA 3.61.\n- **CS 425: Distributed Systems** \u2014 Same class as ECE 428. Prerequisites: CS 240 or CS 241 or CS 340 or CS 341 or ECE 391 (concurrent enrollment allowed). Average GPA 3.40.\n- **CS 433: Computer System Organization** \u2014 Prerequisites: CS 233. Average GPA 3.37.\n- **CS 483: Applied Parallel Programming** \u2014 Same class as ECE 408. Prerequisites: ECE 220 or CS 225. Average GPA 3.03.\n- **CS 484: Parallel Programming** \u2014 Prerequisites: CS 241 or CS 341. Average GPA 3.44.\n\nTell me which courses you've completed and I can check prerequisites."
+    },
+    {
+      "id": "rec-02",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "Courses to consider for **Security & privacy**:\n- **CS 460: Security Laboratory** \u2014 No unmet prerequisites found. Same class as ECE 419. Average GPA 3.95.\n- **CS 563: Advanced Computer Security** \u2014 No unmet prerequisites found. Same class as ECE 524. Average GPA 3.81.\n- **CS 463: Computer Security II** \u2014 Same class as ECE 424. Missing prerequisites: CS 225; CS 361 or STAT 361 or ECE 313 or MATH 362 or MATH 461 or MATH 463 or STAT 400. Average GPA 3.73.\n- **CS 507: Topics in Cryptography** \u2014 Prerequisite text does not contain parseable course IDs. Catalog text: Offerings in separate semesters may specify additional prerequisites each term, depending on the specific topic offered. See section information for additional details. No GPA evidence is currently available.\n- **CS 407: Cryptography** \u2014 Same class as ECE 407. Missing prerequisites: CS 225. Average GPA 3.33."
+    },
+    {
+      "id": "rec-03",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "Courses to consider for **Robotics & computer vision**:\n- **CS 444: Deep Learning for Computer Vision** \u2014 Same class as ECE 494. Prerequisites: MATH 241; MATH 225 or MATH 257 or MATH 415 or MATH 416 or ASRM 406 or BIOE 210; CS 225; CS 361 or STAT 361 or ECE 313 or MATH 362 or MATH 461 or MATH 463 or STAT 400. Average GPA 3.68.\n- **CS 445: Computational Photography** \u2014 Prerequisites: CS 225; MATH 225; MATH 231. Average GPA 3.59.\n- **ECE 484: Principles of Safe Autonomy** \u2014 Prerequisites: CS 124 or ECE 220; ECE 313 or IE 300 or STAT 400. Average GPA 3.56.\n- **ECE 489: Robot Dynamics and Control** \u2014 Prerequisites: SE 320. Average GPA 3.68.\n- **ECE 470: Introduction to Robotics** \u2014 Prerequisites: MATH 225 or MATH 257 or MATH 418. Average GPA 3.49.\n\nTell me which courses you've completed and I can check prerequisites."
+    },
+    {
+      "id": "rec-04",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "Courses to consider for **Circuits & chip design**:\n- **ECE 343: Electronic Circuits Laboratory** \u2014 No unmet prerequisites found. Average GPA 3.88.\n- **ECE 482: Digital IC Design** \u2014 No unmet prerequisites found. Average GPA 3.04.\n- **ECE 483: Analog IC Design** \u2014 No unmet prerequisites found. Average GPA 3.33.\n- **ECE 519: Hardware Verification** \u2014 No unmet prerequisites found. Same class as CS 585. No GPA evidence is currently available.\n- **CS 431: Embedded Systems** \u2014 Missing prerequisites: CS 241 or CS 341 or ECE 391. Average GPA 3.60."
+    },
+    {
+      "id": "no-01",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "I couldn't find ECE 999 in the current UIUC ECE/CS catalog data, so I can't say anything reliable about it."
+    },
+    {
+      "id": "no-02",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "I couldn't find CS 999 in the current UIUC ECE/CS catalog data, so I can't say anything reliable about it."
+    },
+    {
+      "id": "no-03",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "I couldn't find anything about that in the UIUC ECE/CS course data, so I won't guess. I can describe a course, check prerequisites, compare courses, or suggest courses for a direction such as AI infrastructure or security."
+    },
+    {
+      "id": "no-04",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "I couldn't find anything about that in the UIUC ECE/CS course data, so I won't guess. I can describe a course, check prerequisites, compare courses, or suggest courses for a direction such as AI infrastructure or security."
+    },
+    {
+      "id": "no-05",
+      "passed": true,
+      "problems": [],
+      "answer_mode": "evidence_only",
+      "answer": "I couldn't find anything about that in the UIUC ECE/CS course data, so I won't guess. I can describe a course, check prerequisites, compare courses, or suggest courses for a direction such as AI infrastructure or security."
+    }
+  ]
+}

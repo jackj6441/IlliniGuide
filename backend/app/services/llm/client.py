@@ -11,8 +11,12 @@ from app.services.llm.schemas import LLMMessage, LLMResponse
 BACKEND_MOCK = "mock"
 BACKEND_VLLM_REMOTE = "vllm_remote"
 BACKEND_EXTERNAL_DEBUG = "external_debug"
+# No LLM at all: answers are rendered from tool results.
+BACKEND_EVIDENCE_ONLY = "evidence_only"
 
-KNOWN_BACKENDS = frozenset({BACKEND_MOCK, BACKEND_VLLM_REMOTE, BACKEND_EXTERNAL_DEBUG})
+KNOWN_BACKENDS = frozenset(
+    {BACKEND_MOCK, BACKEND_VLLM_REMOTE, BACKEND_EXTERNAL_DEBUG, BACKEND_EVIDENCE_ONLY}
+)
 
 DEFAULT_TEMPERATURE = 0.2
 DEFAULT_MAX_TOKENS = 512
@@ -81,7 +85,7 @@ class MockLLMClient:
             f"[mock backend={self.backend_name} model={self.model_name}] "
             f"Received {len(messages)} messages. "
             f"Last user turn: {last_user!r}. "
-            "TODO: replace with vLLM-generated answer in Task C3."
+            "Mock output: set LLM_BACKEND=vllm_remote for real answers."
         )
         latency_ms = max(0, int((perf_counter() - start) * 1000))
 
@@ -110,7 +114,7 @@ class MockLLMClient:
         content = (
             f"[mock stream backend={self.backend_name} model={self.model_name}] "
             f"Echoing last user turn: {last_user!r}. "
-            "TODO: replace with vLLM streamed answer in Task C3."
+            "Mock output: set LLM_BACKEND=vllm_remote for real answers."
         )
         for start in range(0, len(content), MOCK_STREAM_CHUNK_SIZE):
             await asyncio.sleep(MOCK_STREAM_DELAY_SECONDS)
@@ -126,6 +130,24 @@ class MockLLMClient:
             )
 
 
+@dataclass
+class EvidenceOnlyClient:
+    """Marks a deployment without an LLM.
+
+    ``answer_synthesis`` checks ``backend_name`` and never calls these
+    methods; they raise so a new caller cannot get a fake answer by mistake.
+    """
+
+    model_name: str = "none"
+    backend_name: str = BACKEND_EVIDENCE_ONLY
+
+    async def generate(self, messages: list[LLMMessage], **_: Any) -> LLMResponse:
+        raise RuntimeError("LLM_BACKEND=evidence_only has no LLM to call")
+
+    def stream_generate(self, messages: list[LLMMessage], **_: Any) -> AsyncIterator[str]:
+        raise RuntimeError("LLM_BACKEND=evidence_only has no LLM to call")
+
+
 def create_llm_client(
     *,
     backend: str | None = None,
@@ -139,9 +161,7 @@ def create_llm_client(
     2. ``LLM_BACKEND`` / ``MODEL_NAME`` env vars.
     3. Defaults (``mock`` / ``mock-model``).
 
-    Unknown backends raise ``ValueError``. Backends whose implementation is
-    not landed yet raise ``NotImplementedError`` — callers can rely on the
-    factory contract even before C3 lands the real vLLM client.
+    Unknown backends raise ``ValueError``.
     """
     resolved_backend = (backend or os.getenv("LLM_BACKEND", BACKEND_MOCK)).strip().lower()
 
@@ -149,6 +169,8 @@ def create_llm_client(
         return MockLLMClient(
             model_name=model_name or os.getenv("MODEL_NAME", DEFAULT_MOCK_MODEL_NAME)
         )
+    if resolved_backend == BACKEND_EVIDENCE_ONLY:
+        return EvidenceOnlyClient()
     if resolved_backend == BACKEND_VLLM_REMOTE:
         return _build_vllm_remote_client(model_name)
     if resolved_backend == BACKEND_EXTERNAL_DEBUG:

@@ -1,8 +1,6 @@
 # RAG Design
 
-Status: Partial — semantic retrieval, scope safety, and a reproducible local
-quality report are implemented; broader corpus coverage and ICRN validation
-remain pending.
+Status: Implemented; retrieval quality is Partial (see "What the evaluation shows")
 
 IlliniGuide uses a handwritten retrieval pipeline rather than making LangChain the core architecture. Structured facts such as prerequisites and GPA are handled by deterministic tools; course descriptions and advising context can be retrieved from cited `course_chunks` evidence.
 
@@ -12,14 +10,14 @@ IlliniGuide uses a handwritten retrieval pipeline rather than making LangChain t
 |---|---|---|
 | Section-based chunking | Implemented | `services/rag/chunker.py` emits focused overview, prerequisites, credit-hours, career-direction, and optional GPA-context chunks. |
 | Embedding abstraction | Implemented | Deterministic mock embeddings support tests; `SentenceTransformerBackend` supports `sentence-transformers/all-MiniLM-L6-v2` with 384-dimensional normalized vectors. The real backend must be selected explicitly through `EMBEDDING_BACKEND=sentence_transformer`. |
-| Embedding ingestion | Implemented | `ingestion/embed_chunks.py` chunks course rows, embeds them in batches, and replaces each course's persisted `course_chunks` rows idempotently. |
+| Embedding ingestion | Implemented | `scripts.bootstrap` runs it in every deployment and records the model name; `/ready` fails if the running model differs. `ingestion/embed_chunks.py` chunks course rows, embeds them in batches, and replaces each course's persisted `course_chunks` rows idempotently. |
 | pgvector retrieval | Implemented | `services/rag/pgvector_retriever.py` orders by cosine distance, excludes `NULL` vectors, converts distance to a similarity score, and returns top-k evidence. |
 | Course metadata filtering | Implemented | Callers may restrict semantic retrieval to normalized `course_id` values. A separate department filter is not implemented. |
 | Keyword safety net | Implemented | If semantic retrieval returns no rows, the pipeline falls back to the DB-backed keyword retriever. |
 | Low-confidence signaling | Implemented | A top semantic similarity below `0.35` adds an explicit grounding warning. It does not silently promote weak evidence to a correct answer. |
 | Citation conversion | Implemented | Retrieved chunks preserve course, source, section, snippet, and score fields for downstream citations. |
 | Retrieval tests | Implemented | Unit tests cover chunking, embedding behavior, pgvector query construction, filtering, low-confidence notes, empty semantic fallback, and evaluation scoring without requiring a live database. |
-| Live retrieval evaluation | Partial | The frozen 34-case set is evaluated through the production router as 22 RAG evidence cases plus four safety cases. The current local tag-seeded semantic run reports Recall@3 20/22 (90.9%), unfiltered Recall@3 8/10 (80.0%), source correctness 20/22, section correctness 6/8, and safety 4/4. This is not an ICRN/H200 or answer-quality result. |
+| Live retrieval evaluation | Partial | On the v1 corpus (366 courses, 1,513 chunks): Recall@3 16/22 with the original labels and 22/22 with labels extended to the full corpus; safety 4/4. |
 
 ## Current Retrieval Flow
 
@@ -45,18 +43,15 @@ query -> retrieved evidence -> citations -> grounded answer
 
 The LLM does not replace retrieval. It receives the selected evidence after the retriever and structured tools have run.
 
-## Why the Overall Status Is Partial
+## What the evaluation shows
 
-There are three different evidence levels:
+The original labels were written for an ECE-centred corpus and list one or two accepted courses per question. With the full
+ECE and CS catalog, retrieval often returns another suitable course: for GPU programming it returns CS 483, the CS listing of
+ECE 408, which the old label counts as a miss. The extended labels accept every course hand-tagged for the topic.
 
-1. **Implemented code:** section chunking, MiniLM adapter, pgvector persistence/search, filtering, fallback, and tests exist.
-2. **Live execution:** real MiniLM ingestion must be run against the approved PostgreSQL corpus instead of the default mock embedding backend.
-3. **Measured quality:** a frozen advisor query set must be run and its per-query and aggregate results saved.
-
-The repository now satisfies the first two levels and has a reproducible local
-retrieval report. It still does not support claims such as “92% answer
-relevance”: the report measures retrieved evidence, not generated answer
-quality, and the corpus is not an ICRN/H200 validation run.
+Neither number is a clean quality measure. The extended labels were written after seeing results, some accept dozens of courses,
+and the tags are part of the indexed text. A trustworthy figure needs labels written blind; that is still to do. Semantic
+search did beat keyword search on the same labels (22 against 20 of 22, and top-1 22 against 17).
 
 ## Next Validation Gate
 

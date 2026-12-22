@@ -1,6 +1,8 @@
 from unittest.mock import patch
 
-from app.services.tools.dispatcher import execute_plan
+import pytest
+
+from app.services.tools.dispatcher import ToolsUnavailableError, execute_plan
 from app.services.tools.schemas import (
     CourseComparison,
     CourseComparisonItem,
@@ -18,7 +20,13 @@ from app.services.tools.trace import ToolTraceCollector
 
 
 class DummySession:
-    """Marker object; dispatcher passes it through, patched tools ignore it."""
+    """Patched tools ignore it; the dispatcher only resets failed transactions."""
+
+    def __init__(self) -> None:
+        self.rollbacks = 0
+
+    def rollback(self) -> None:
+        self.rollbacks += 1
 
 
 def _plan(intent: str, tool_calls: list[ToolCall], notes: list[str] | None = None) -> ToolPlan:
@@ -180,14 +188,14 @@ def test_dispatches_search_records_chunks() -> None:
         docs=[
             RetrievedDoc(
                 course_id="ECE 391",
-                source_name="Mock Course Dataset",
+                source_name="UIUC Course Catalog",
                 source_url="https://example.com/courses/ece-391",
                 section_type="course_description",
                 snippet="ECE 391 is a systems programming course.",
                 score=0.42,
             )
         ],
-        notes=["Fell back to sample chunks."],
+        notes=["Retrieval confidence low."],
     )
     plan = _plan(
         "course_qa",
@@ -210,7 +218,7 @@ def test_dispatches_search_records_chunks() -> None:
     trace = collector.to_debug_trace()
     assert trace.retrieved_chunks[0]["course_id"] == "ECE 391"
     # notes from search_result are surfaced into collector notes
-    assert "Fell back to sample chunks." in collector.notes()
+    assert "Retrieval confidence low." in collector.notes()
 
 
 def test_tool_error_is_isolated_and_pipeline_continues() -> None:
@@ -238,8 +246,12 @@ def test_tool_error_is_isolated_and_pipeline_continues() -> None:
         "app.services.tools.dispatcher.get_gpa_stats",
         side_effect=RuntimeError("db down"),
     ):
-        results = execute_plan(DummySession(), plan, collector)
+        session = DummySession()
+        results = execute_plan(session, plan, collector)
 
+    assert results.failed_tools == ["get_gpa_stats"]
+    # Without a rollback PostgreSQL would reject every later query.
+    assert session.rollbacks == 1
     # First tool succeeded, second recorded as error, dispatcher did not abort.
     assert results.course_profiles["ECE 391"] is fake_profile
     trace = collector.to_debug_trace()
@@ -290,3 +302,13 @@ def test_plan_notes_are_carried_to_collector() -> None:
     execute_plan(DummySession(), plan, collector)
 
     assert "No target direction detected; ask the user." in collector.notes()
+
+
+def test_all_tools_failing_is_an_outage_not_an_empty_answer() -> None:
+    """"No such course" would be a lie when the database is simply down."""
+    plan = _plan("course_qa", [ToolCall("get_course_profile", {"course_id": "ECE 391"})])
+
+    with patch(
+        "app.services.tools.dispatcher.get_course_profile", side_effect=RuntimeError("db down")
+    ), pytest.raises(ToolsUnavailableError):
+        execute_plan(DummySession(), plan, ToolTraceCollector())

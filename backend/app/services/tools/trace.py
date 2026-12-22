@@ -32,6 +32,8 @@ class ToolTraceCollector:
         self._retrieved_chunks: list[dict[str, Any]] = []
         self._recommendation_scores: list[dict[str, Any]] = []
         self._notes: list[str] = []
+        # Set by answer synthesis; see answer_synthesis.MODE_*.
+        self.answer_mode: str = "evidence_only"
 
     def set_intent(self, intent: str) -> None:
         self._intent = intent
@@ -141,6 +143,7 @@ class ToolTraceCollector:
             ],
             retrieved_chunks=list(self._retrieved_chunks),
             recommendation_scores=list(self._recommendation_scores),
+            notes=list(self._notes),
         )
 
     def _append_tool(

@@ -55,11 +55,17 @@
 
 .link {
   align-self: flex-start;
-  font-size: var(--fs-xs);
-  color: var(--accent);
+  font-size: var(--fs-sm);
+  color: var(--accent-hover);
+  text-decoration: underline;
   transition: color 120ms ease;
 }
 
 .link:hover {
-  color: var(--accent-hover);
+  color: var(--text);
+}
+
+.links {
+  display: flex;
+  gap: var(--sp-3);
 }

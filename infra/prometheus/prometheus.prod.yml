@@ -1,0 +1,15 @@
+# Used by docker-compose.prod.yml (profile: observability).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: illiniguideserve-backend
+    static_configs:
+      - targets: ["backend:8001"]
+        labels: { service: illiniguideserve-backend }
+
+  # Shows as DOWN when no vLLM server runs on the Docker host.
+  - job_name: vllm
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+        labels: { service: vllm }

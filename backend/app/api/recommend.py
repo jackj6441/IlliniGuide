@@ -9,7 +9,7 @@ router = APIRouter(prefix="/api", tags=["recommend"])
 
 
 @router.post("/recommend", response_model=RecommendResponse)
-async def recommend(
+def recommend(
     request: RecommendRequest,
     db_session: Session = Depends(get_db_session),
 ) -> RecommendResponse:

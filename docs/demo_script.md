@@ -1,10 +1,16 @@
 # Demo Script
 
-Status: Partial
+Status: Implemented for the local stack; the vLLM part needs ICRN
 
-The core AI-serving prototype is demonstrable: React UI, FastAPI service orchestration, structured academic tools, citation-oriented retrieval, self-hosted Qwen2.5-7B-Instruct through vLLM, and SSE streaming are implemented. The demo must still describe semantic retrieval quality, observability, Docker, and Kubernetes according to their actual status below.
+**Without a GPU** (about 3 minutes): start the stack from [deployment.md](deployment.md), then
 
-For remaining evidence gates, see [todo_roadmap.md](todo_roadmap.md). For the coordinated delivery sequence, see [multi_agent_delivery_plan.md](multi_agent_delivery_plan.md).
+1. Add `ECE 220` under "Courses you've completed" and ask "Can I take ECE 411?" It names exactly what is missing.
+2. Ask "What about ECE 391?" to show that follow-ups keep their context.
+3. Open Recommend, choose "Security & privacy", and point out the source links.
+4. Ask "What is ECE 999?" to show that it refuses instead of inventing.
+
+Say that this mode uses no language model. **With vLLM**, use the flow below, then stop vLLM and ask again: the answer is
+still correct, and its label changes.
 
 ## Before the Demo
 

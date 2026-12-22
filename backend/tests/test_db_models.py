@@ -10,6 +10,7 @@ def test_expected_tables_are_registered() -> None:
         "instructors",
         "gpa_stats",
         "course_chunks",
+        "corpus_state",
         "eval_runs",
         "eval_results",
     }

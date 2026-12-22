@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from app.db.models import Course, CourseChunk
+from app.db.models import Course, CourseChunk, GPAStat
 from app.ingestion.embed_chunks import (
     IngestReport,
     build_chunks_for_course,
@@ -18,6 +18,7 @@ from app.ingestion.embed_chunks import (
     persist_course_chunks,
 )
 from app.services.rag.embeddings import MockEmbeddingClient
+from fakes import make_gpa
 
 
 def _make_course(
@@ -48,20 +49,25 @@ class FakeSession:
     def __init__(
         self,
         courses: list[Course],
-        gpa_by_course: dict[str, tuple[float | None, int]] | None = None,
+        gpa_by_course: dict[str, list[GPAStat]] | None = None,
     ) -> None:
         self.courses = courses
         self.gpa_by_course = gpa_by_course or {}
         self.deleted_course_ids: list[str] = []
         self.added_chunks: list[CourseChunk] = []
         self.commits = 0
-        self._current_gpa_course_id: str | None = None
+        self._rows: list[Any] = []
 
-    def scalars(self, statement: Any) -> "FakeSession":  # noqa: ARG002
+    def scalars(self, statement: Any) -> "FakeSession":
+        if statement.column_descriptions[0]["entity"] is GPAStat:
+            course_id = next(iter(statement.compile().params.values()))
+            self._rows = self.gpa_by_course.get(course_id, [])
+        else:
+            self._rows = self.courses
         return self
 
-    def all(self) -> list[Course]:
-        return self.courses
+    def all(self) -> list[Any]:
+        return self._rows
 
     def execute(self, statement: Any) -> "FakeSession":
         stmt_str = str(statement).lower()
@@ -69,16 +75,7 @@ class FakeSession:
             course_id = _extract_course_id_from_delete(statement)
             if course_id is not None:
                 self.deleted_course_ids.append(course_id)
-        elif "avg" in stmt_str and "gpa_stats" in stmt_str:
-            self._current_gpa_course_id = _extract_course_id_from_gpa_query(
-                statement
-            )
         return self
-
-    def one(self) -> tuple[float | None, int]:
-        course_id = self._current_gpa_course_id
-        self._current_gpa_course_id = None
-        return self.gpa_by_course.get(course_id, (None, 0))
 
     def add(self, obj: CourseChunk) -> None:
         self.added_chunks.append(obj)
@@ -94,17 +91,6 @@ def _extract_course_id_from_delete(statement: Any) -> str | None:
     try:
         binds = params.params
     except AttributeError:
-        return None
-    for value in binds.values():
-        if isinstance(value, str):
-            return value
-    return None
-
-
-def _extract_course_id_from_gpa_query(statement: Any) -> str | None:
-    try:
-        binds = statement.compile().params
-    except Exception:  # pragma: no cover - best-effort
         return None
     for value in binds.values():
         if isinstance(value, str):
@@ -200,7 +186,7 @@ class TestIngestCourseEmbeddings:
         course = _make_course(career_tags=["systems"])
         session = FakeSession(
             [course],
-            gpa_by_course={"ECE 391": (3.42, 5)},
+            gpa_by_course={"ECE 391": [make_gpa("ECE 391", 3.0, 300), make_gpa("ECE 391", 4.0, 100)]},
         )
         client = MockEmbeddingClient(dimension=384)
 
@@ -221,6 +207,8 @@ class TestIngestCourseEmbeddings:
             assert isinstance(chunk.embedding, list)
             assert len(chunk.embedding) == 384
 
+        # 300 students at 3.0 and 100 at 4.0: weighted by students, not by row.
+        assert "3.25" in session.added_chunks[-1].chunk_text
         assert session.commits == 1
 
     def test_delete_runs_before_insert_for_idempotency(self) -> None:

@@ -32,18 +32,32 @@ def semantic_search(
     course_ids: list[str] | None = None,
     top_k: int = 5,
 ) -> list[RetrievedChunk]:
-    """Return the top-k chunks most similar to `query`.
+    """Return the top-k chunks most similar to `query`, or [] if out of scope.
 
     Passing `course_ids` restricts retrieval to a fixed set — used by the
     compare/prereq tools where the query already knows which courses matter.
-    Chunks with a NULL embedding (never ingested) are filtered so pgvector's
-    distance operator never sees a NULL operand.
     """
+    candidates = _nearest_chunks(
+        session, query, embedding_client, course_ids=course_ids, top_k=top_k
+    )
+    return candidates if _in_scope(query, candidates, course_ids) else []
+
+
+def _nearest_chunks(
+    session: Session,
+    query: str,
+    embedding_client: EmbeddingClient,
+    *,
+    course_ids: list[str] | None,
+    top_k: int,
+) -> list[RetrievedChunk]:
     if top_k <= 0:
         return []
 
     query_vec = embedding_client.embed([query])[0]
 
+    # Chunks with a NULL embedding (never ingested) are filtered so pgvector's
+    # distance operator never sees a NULL operand.
     distance = CourseChunk.embedding.cosine_distance(query_vec)
     statement = (
         select(CourseChunk, distance.label("distance"))
@@ -54,13 +68,13 @@ def semantic_search(
     if course_ids:
         statement = statement.where(CourseChunk.course_id.in_(course_ids))
 
-    rows = session.execute(statement).all()
+    return [_row_to_chunk(chunk, dist) for chunk, dist in session.execute(statement).all()]
 
-    retrieved = [_row_to_chunk(chunk, dist) for chunk, dist in rows]
-    if retrieved and not (course_ids or extract_course_ids(query)):
-        if not has_catalog_signal(query, retrieved):
-            return []
-    return retrieved
+
+def _in_scope(query: str, chunks: list[RetrievedChunk], course_ids: list[str] | None) -> bool:
+    if course_ids or extract_course_ids(query):
+        return True
+    return has_catalog_signal(query, chunks)
 
 
 def _row_to_chunk(chunk: CourseChunk, distance: float) -> RetrievedChunk:
@@ -86,41 +100,34 @@ def hybrid_search(
     """Semantic-first retrieval with a keyword safety net.
 
     Behaviour:
-    - Run ``semantic_search`` first.
-    - If it returns any chunks and the top similarity is below
-      ``LOW_CONFIDENCE_THRESHOLD``, append an explicit "low confidence" note so
-      the LLM knows not to over-index on the evidence.
-    - If it returns *no* chunks (e.g. the DB has not been ingested yet or the
-      query is far from anything embedded), silently fall back to the legacy
-      keyword retriever so dev environments without a running ingestion job
-      still work. No note is added for the silent fallback because it would
-      be noisy; the caller's normal "no evidence" logic still applies when the
-      keyword path is also empty.
+    - Embedded chunks exist and the question is in scope: return them, with an
+      explicit "low confidence" note below ``LOW_CONFIDENCE_THRESHOLD`` so the
+      LLM knows not to over-index on the evidence.
+    - Embedded chunks exist but the question is out of scope: return nothing.
+      That is a decision, not a failure, so the keyword path must not run and
+      overrule it with incidental word matches.
+    - No embedded chunks at all (ingestion has not run): use the keyword
+      retriever so a development database still works.
     """
-    semantic = semantic_search(
-        session,
-        query,
-        embedding_client,
-        course_ids=course_ids,
-        top_k=top_k,
+    candidates = _nearest_chunks(
+        session, query, embedding_client, course_ids=course_ids, top_k=top_k
     )
-    notes: list[str] = []
-    if semantic:
-        top_score = semantic[0].score
-        if top_score < LOW_CONFIDENCE_THRESHOLD:
-            notes.append(
-                f"Retrieval confidence low (top similarity={top_score:.2f}). "
-                "Response may not be well-grounded in course data."
-            )
-        return semantic, notes
+    if not candidates:
+        keyword = search_course_docs_from_db(
+            session, query, course_ids=course_ids, top_k=top_k
+        )
+        return keyword, []
+    if not _in_scope(query, candidates, course_ids):
+        return [], []
 
-    keyword = search_course_docs_from_db(
-        session,
-        query,
-        course_ids=course_ids,
-        top_k=top_k,
-    )
-    return keyword, notes
+    notes: list[str] = []
+    top_score = candidates[0].score
+    if top_score < LOW_CONFIDENCE_THRESHOLD:
+        notes.append(
+            f"Retrieval confidence low (top similarity={top_score:.2f}). "
+            "Response may not be well-grounded in course data."
+        )
+    return candidates, notes
 
 
 __all__ = ["semantic_search", "hybrid_search", "LOW_CONFIDENCE_THRESHOLD"]
