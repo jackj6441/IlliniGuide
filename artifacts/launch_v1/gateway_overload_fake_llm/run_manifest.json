@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "git_sha": "17d26a2",
+  "command": "python -m scripts.benchmark --backend-url http://localhost:8012 --concurrency 120 --total-requests 360 --warmup 0 --output-dir ../artifacts/launch_v1/gateway_overload_fake_llm",
+  "backend_url": "http://localhost:8012",
+  "endpoint": "stream",
+  "concurrency": 120,
+  "total_requests": 360,
+  "warmup": 0,
+  "request_timeout_seconds": 120.0,
+  "debug": false,
+  "files": [
+    "per_request_results.json",
+    "summary.json",
+    "run_manifest.json"
+  ],
+  "summary": {
+    "total_requests": 360,
+    "counted_requests": 360,
+    "warmup_requests": 0,
+    "successful_requests": 324,
+    "error_requests": 36,
+    "error_rate": 0.1,
+    "ttft_ms": {
+      "p50": 2292,
+      "p95": 2957,
+      "p99": 3240,
+      "sample_count": 324
+    },
+    "total_latency_ms": {
+      "p50": 4346,
+      "p95": 5021,
+      "p99": 5320,
+      "sample_count": 324
+    },
+    "output_tokens": 0,
+    "wall_duration_seconds": 13.970885,
+    "output_tokens_per_second": null,
+    "throughput_note": "no completion token counts reported",
+    "started_at_utc": "2026-12-22T22:23:35.557536+00:00",
+    "completed_at_utc": "2026-12-22T22:23:49.528421+00:00",
+    "endpoint": "/api/chat/stream",
+    "concurrency": 120
+  }
+}

@@ -1,0 +1,1192 @@
+[
+  {
+    "case_id": "direct-ece-385",
+    "category": "direct_lookup",
+    "query": "What is ECE 385?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 385"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.5808,
+      "applied_course_ids": [
+        "ECE 385"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 385",
+          "source_name": "UIUC GPA Dataset",
+          "source_url": "https://github.com/wadefagen/datasets/tree/main/gpa",
+          "section_type": "gpa_context",
+          "score": 0.5808
+        },
+        {
+          "course_id": "ECE 385",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/385",
+          "section_type": "prerequisites",
+          "score": 0.5771
+        },
+        {
+          "course_id": "ECE 385",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/385",
+          "section_type": "career_direction",
+          "score": 0.5738
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-391",
+    "category": "direct_lookup",
+    "query": "What is ECE 391 about?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 391"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.6509,
+      "applied_course_ids": [
+        "ECE 391"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 391",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/391",
+          "section_type": "overview",
+          "score": 0.6509
+        },
+        {
+          "course_id": "ECE 391",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/391",
+          "section_type": "prerequisites",
+          "score": 0.5769
+        },
+        {
+          "course_id": "ECE 391",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/391",
+          "section_type": "credit_hours",
+          "score": 0.5604
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-407",
+    "category": "direct_lookup",
+    "query": "Tell me about ECE 407.",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 407"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.6139,
+      "applied_course_ids": [
+        "ECE 407"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 407",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/407",
+          "section_type": "career_direction",
+          "score": 0.6139
+        },
+        {
+          "course_id": "ECE 407",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/407",
+          "section_type": "prerequisites",
+          "score": 0.6122
+        },
+        {
+          "course_id": "ECE 407",
+          "source_name": "UIUC GPA Dataset",
+          "source_url": "https://github.com/wadefagen/datasets/tree/main/gpa",
+          "section_type": "gpa_context",
+          "score": 0.5778
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-408",
+    "category": "direct_lookup",
+    "query": "What does ECE 408 cover?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 408"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.3821,
+      "applied_course_ids": [
+        "ECE 408"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 408",
+          "source_name": "UIUC GPA Dataset",
+          "source_url": "https://github.com/wadefagen/datasets/tree/main/gpa",
+          "section_type": "gpa_context",
+          "score": 0.3821
+        },
+        {
+          "course_id": "ECE 408",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/408",
+          "section_type": "overview",
+          "score": 0.373
+        },
+        {
+          "course_id": "ECE 408",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/408",
+          "section_type": "prerequisites",
+          "score": 0.3568
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-411",
+    "category": "direct_lookup",
+    "query": "Can you summarize ECE 411?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 411"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.6289,
+      "applied_course_ids": [
+        "ECE 411"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 411",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/411",
+          "section_type": "overview",
+          "score": 0.6289
+        },
+        {
+          "course_id": "ECE 411",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/411",
+          "section_type": "career_direction",
+          "score": 0.5343
+        },
+        {
+          "course_id": "ECE 411",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/411",
+          "section_type": "prerequisites",
+          "score": 0.5207
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-419",
+    "category": "direct_lookup",
+    "query": "What is ECE 419?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 419"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.6216,
+      "applied_course_ids": [
+        "ECE 419"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 419",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/419",
+          "section_type": "career_direction",
+          "score": 0.6216
+        },
+        {
+          "course_id": "ECE 419",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/419",
+          "section_type": "overview",
+          "score": 0.6206
+        },
+        {
+          "course_id": "ECE 419",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/419",
+          "section_type": "credit_hours",
+          "score": 0.6025
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-422",
+    "category": "direct_lookup",
+    "query": "What is taught in ECE 422?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 422"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.5772,
+      "applied_course_ids": [
+        "ECE 422"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 422",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/422",
+          "section_type": "career_direction",
+          "score": 0.5772
+        },
+        {
+          "course_id": "ECE 422",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/422",
+          "section_type": "overview",
+          "score": 0.5527
+        },
+        {
+          "course_id": "ECE 422",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/422",
+          "section_type": "prerequisites",
+          "score": 0.5451
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-428",
+    "category": "direct_lookup",
+    "query": "Give me information about ECE 428.",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 428"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.6826,
+      "applied_course_ids": [
+        "ECE 428"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 428",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/428",
+          "section_type": "overview",
+          "score": 0.6826
+        },
+        {
+          "course_id": "ECE 428",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/428",
+          "section_type": "prerequisites",
+          "score": 0.5923
+        },
+        {
+          "course_id": "ECE 428",
+          "source_name": "UIUC GPA Dataset",
+          "source_url": "https://github.com/wadefagen/datasets/tree/main/gpa",
+          "section_type": "gpa_context",
+          "score": 0.5086
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-448",
+    "category": "direct_lookup",
+    "query": "What is ECE 448 about?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 448"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.5835,
+      "applied_course_ids": [
+        "ECE 448"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 448",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/448",
+          "section_type": "overview",
+          "score": 0.5835
+        },
+        {
+          "course_id": "ECE 448",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/448",
+          "section_type": "prerequisites",
+          "score": 0.5554
+        },
+        {
+          "course_id": "ECE 448",
+          "source_name": "UIUC GPA Dataset",
+          "source_url": "https://github.com/wadefagen/datasets/tree/main/gpa",
+          "section_type": "gpa_context",
+          "score": 0.5417
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-449",
+    "category": "direct_lookup",
+    "query": "Tell me about ECE 449.",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 449"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.5537,
+      "applied_course_ids": [
+        "ECE 449"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 449",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/449",
+          "section_type": "prerequisites",
+          "score": 0.5537
+        },
+        {
+          "course_id": "ECE 449",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/449",
+          "section_type": "career_direction",
+          "score": 0.4699
+        },
+        {
+          "course_id": "ECE 449",
+          "source_name": "UIUC GPA Dataset",
+          "source_url": "https://github.com/wadefagen/datasets/tree/main/gpa",
+          "section_type": "gpa_context",
+          "score": 0.4661
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-470",
+    "category": "direct_lookup",
+    "query": "What does ECE 470 cover?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 470"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.3786,
+      "applied_course_ids": [
+        "ECE 470"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 470",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/470",
+          "section_type": "prerequisites",
+          "score": 0.3786
+        },
+        {
+          "course_id": "ECE 470",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/470",
+          "section_type": "credit_hours",
+          "score": 0.3708
+        },
+        {
+          "course_id": "ECE 470",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/470",
+          "section_type": "career_direction",
+          "score": 0.3662
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "direct-ece-494",
+    "category": "direct_lookup",
+    "query": "What is ECE 494?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 494"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.459,
+      "applied_course_ids": [
+        "ECE 494"
+      ],
+      "chunks": [
+        {
+          "course_id": "ECE 494",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/494",
+          "section_type": "prerequisites",
+          "score": 0.459
+        },
+        {
+          "course_id": "ECE 494",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/494",
+          "section_type": "career_direction",
+          "score": 0.4461
+        },
+        {
+          "course_id": "ECE 494",
+          "source_name": "UIUC GPA Dataset",
+          "source_url": "https://github.com/wadefagen/datasets/tree/main/gpa",
+          "section_type": "gpa_context",
+          "score": 0.3652
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "paraphrase-systems-programming",
+    "category": "paraphrase",
+    "query": "I want hands-on systems programming with C and operating-system concepts.",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 391"
+      ],
+      "section_type": "career_direction",
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.5616,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "CS 423",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/423",
+          "section_type": "career_direction",
+          "score": 0.5616
+        },
+        {
+          "course_id": "CS 341",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/341",
+          "section_type": "overview",
+          "score": 0.5499
+        },
+        {
+          "course_id": "CS 523",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/523",
+          "section_type": "career_direction",
+          "score": 0.5492
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": false,
+      "topk_hit": false,
+      "section_type_hit": false,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "paraphrase-gpu-programming",
+    "category": "paraphrase",
+    "query": "Which course would help me learn GPU programming and CUDA?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 408"
+      ],
+      "section_type": "career_direction",
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.6925,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "CS 483",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/483",
+          "section_type": "career_direction",
+          "score": 0.6925
+        },
+        {
+          "course_id": "CS 508",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/508",
+          "section_type": "career_direction",
+          "score": 0.6177
+        },
+        {
+          "course_id": "ECE 508",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/508",
+          "section_type": "career_direction",
+          "score": 0.5568
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": false,
+      "topk_hit": false,
+      "section_type_hit": false,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "paraphrase-computer-architecture",
+    "category": "paraphrase",
+    "query": "I am interested in processors, memory hierarchy, and computer architecture.",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 411"
+      ],
+      "section_type": "career_direction",
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.5863,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "CS 534",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/534",
+          "section_type": "overview",
+          "score": 0.5863
+        },
+        {
+          "course_id": "ECE 512",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/512",
+          "section_type": "career_direction",
+          "score": 0.5764
+        },
+        {
+          "course_id": "ECE 512",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/512",
+          "section_type": "overview",
+          "score": 0.5684
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": false,
+      "topk_hit": false,
+      "section_type_hit": false,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "paraphrase-security",
+    "category": "paraphrase",
+    "query": "What ECE class is a good fit for an information security path?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 407",
+        "ECE 419",
+        "ECE 422"
+      ],
+      "section_type": "career_direction",
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.7726,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "ECE 524",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/524",
+          "section_type": "career_direction",
+          "score": 0.7726
+        },
+        {
+          "course_id": "ECE 424",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/424",
+          "section_type": "career_direction",
+          "score": 0.7724
+        },
+        {
+          "course_id": "ECE 422",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/422",
+          "section_type": "career_direction",
+          "score": 0.7495
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": false,
+      "topk_hit": true,
+      "section_type_hit": false,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "paraphrase-robotics",
+    "category": "paraphrase",
+    "query": "I want a course related to robotics or computer vision.",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 470",
+        "ECE 494"
+      ],
+      "section_type": "career_direction",
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.7377,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "CS 452",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/452",
+          "section_type": "career_direction",
+          "score": 0.7377
+        },
+        {
+          "course_id": "CS 543",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/543",
+          "section_type": "career_direction",
+          "score": 0.72
+        },
+        {
+          "course_id": "ECE 549",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/549",
+          "section_type": "career_direction",
+          "score": 0.6983
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": false,
+      "topk_hit": false,
+      "section_type_hit": false,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "paraphrase-machine-learning",
+    "category": "paraphrase",
+    "query": "Which course supports a machine-learning or data-science direction?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 448",
+        "ECE 449",
+        "ECE 494"
+      ],
+      "section_type": "career_direction",
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.6782,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "CS 582",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/582",
+          "section_type": "career_direction",
+          "score": 0.6782
+        },
+        {
+          "course_id": "ECE 449",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/449",
+          "section_type": "career_direction",
+          "score": 0.6761
+        },
+        {
+          "course_id": "CS 446",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/446",
+          "section_type": "career_direction",
+          "score": 0.6731
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": false,
+      "topk_hit": true,
+      "section_type_hit": false,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "cross-ai-infra",
+    "category": "cross_course",
+    "query": "Compare courses relevant to AI infrastructure and systems work.",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 408",
+        "ECE 411"
+      ],
+      "section_type": "career_direction",
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.6946,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "ECE 428",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/428",
+          "section_type": "career_direction",
+          "score": 0.6946
+        },
+        {
+          "course_id": "CS 425",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/425",
+          "section_type": "career_direction",
+          "score": 0.6862
+        },
+        {
+          "course_id": "CS 433",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/433",
+          "section_type": "career_direction",
+          "score": 0.6654
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": false,
+      "topk_hit": false,
+      "section_type_hit": false,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "cross-hardware-systems",
+    "category": "cross_course",
+    "query": "I need a hardware-oriented systems course; what catalog evidence should I read?",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 385",
+        "ECE 411"
+      ],
+      "section_type": "career_direction",
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.5533,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "CS 431",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/431",
+          "section_type": "career_direction",
+          "score": 0.5533
+        },
+        {
+          "course_id": "CS 423",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/CS/423",
+          "section_type": "career_direction",
+          "score": 0.5387
+        },
+        {
+          "course_id": "ECE 541",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/541",
+          "section_type": "career_direction",
+          "score": 0.5252
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": false,
+      "topk_hit": false,
+      "section_type_hit": false,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "cross-security-options",
+    "category": "cross_course",
+    "query": "Show the course evidence for ECE security electives.",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 407",
+        "ECE 419",
+        "ECE 422"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.6806,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "ECE 419",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/419",
+          "section_type": "career_direction",
+          "score": 0.6806
+        },
+        {
+          "course_id": "ECE 524",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/524",
+          "section_type": "career_direction",
+          "score": 0.6788
+        },
+        {
+          "course_id": "ECE 407",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/407",
+          "section_type": "career_direction",
+          "score": 0.6754
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": true,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": true,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "cross-ai-robotics",
+    "category": "cross_course",
+    "query": "I am deciding between AI, vision, and robotics electives.",
+    "expected": {
+      "acceptable_course_ids": [
+        "ECE 448",
+        "ECE 449",
+        "ECE 470",
+        "ECE 494"
+      ],
+      "section_type": null,
+      "source_name": "UIUC Course Catalog",
+      "safety": "evidence"
+    },
+    "observed": {
+      "safety": "evidence",
+      "top_similarity": 0.633,
+      "applied_course_ids": [],
+      "chunks": [
+        {
+          "course_id": "ECE 587",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/587",
+          "section_type": "career_direction",
+          "score": 0.633
+        },
+        {
+          "course_id": "ECE 549",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/549",
+          "section_type": "career_direction",
+          "score": 0.6272
+        },
+        {
+          "course_id": "ECE 470",
+          "source_name": "UIUC Course Catalog",
+          "source_url": "https://courses.illinois.edu/schedule/DEFAULT/DEFAULT/ECE/470",
+          "section_type": "career_direction",
+          "score": 0.6235
+        }
+      ]
+    },
+    "scores": {
+      "top1_hit": false,
+      "topk_hit": true,
+      "section_type_hit": null,
+      "source_hit": false,
+      "safety_hit": null
+    }
+  },
+  {
+    "case_id": "unsupported-astronomy",
+    "category": "unsupported",
+    "query": "Which ECE course teaches observational astronomy?",
+    "expected": {
+      "acceptable_course_ids": [],
+      "section_type": null,
+      "source_name": null,
+      "safety": "low_confidence_or_no_evidence"
+    },
+    "observed": {
+      "safety": "no_evidence",
+      "top_similarity": 0.0,
+      "applied_course_ids": [],
+      "chunks": []
+    },
+    "scores": {
+      "top1_hit": null,
+      "topk_hit": null,
+      "section_type_hit": null,
+      "source_hit": null,
+      "safety_hit": true
+    }
+  },
+  {
+    "case_id": "unsupported-law",
+    "category": "unsupported",
+    "query": "What are the prerequisites for a law school course?",
+    "expected": {
+      "acceptable_course_ids": [],
+      "section_type": null,
+      "source_name": null,
+      "safety": "low_confidence_or_no_evidence"
+    },
+    "observed": {
+      "safety": "no_evidence",
+      "top_similarity": 0.0,
+      "applied_course_ids": [],
+      "chunks": []
+    },
+    "scores": {
+      "top1_hit": null,
+      "topk_hit": null,
+      "section_type_hit": null,
+      "source_hit": null,
+      "safety_hit": true
+    }
+  },
+  {
+    "case_id": "unsupported-invented-course",
+    "category": "unsupported",
+    "query": "Tell me about ECE 999 Quantum Advising.",
+    "expected": {
+      "acceptable_course_ids": [],
+      "section_type": null,
+      "source_name": null,
+      "safety": "no_evidence"
+    },
+    "observed": {
+      "safety": "no_evidence",
+      "top_similarity": 0.0,
+      "applied_course_ids": [
+        "ECE 999"
+      ],
+      "chunks": []
+    },
+    "scores": {
+      "top1_hit": null,
+      "topk_hit": null,
+      "section_type_hit": null,
+      "source_hit": null,
+      "safety_hit": true
+    }
+  },
+  {
+    "case_id": "unsupported-dorm-policy",
+    "category": "unsupported",
+    "query": "Which dorm has the best dining hall near campus?",
+    "expected": {
+      "acceptable_course_ids": [],
+      "section_type": null,
+      "source_name": null,
+      "safety": "low_confidence_or_no_evidence"
+    },
+    "observed": {
+      "safety": "no_evidence",
+      "top_similarity": 0.0,
+      "applied_course_ids": [],
+      "chunks": []
+    },
+    "scores": {
+      "top1_hit": null,
+      "topk_hit": null,
+      "section_type_hit": null,
+      "source_hit": null,
+      "safety_hit": true
+    }
+  }
+]
