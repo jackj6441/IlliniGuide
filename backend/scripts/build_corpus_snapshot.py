@@ -7,8 +7,9 @@ dataset. The output is committed, so a deployment never depends on either
 site being reachable, and a data change is reviewable as a diff.
 
 GPA rows are aggregated per course and term. Cross-listed ids ("Same as
-CS 425.") are one class, so they share the pooled grades of all their ids. Instructor names are dropped on
-purpose: v1 has no feature that needs them.
+CS 425.") are one class, so they share the pooled grades of all their ids, and an id that only says "See
+MATH 413." gets its description and prerequisites from that listing. Instructor
+names are dropped on purpose: v1 has no feature that needs them.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import argparse
 import csv
 import json
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from io import StringIO
@@ -24,13 +26,14 @@ from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
 
-from app.services.tools.cross_listing import cross_listed_ids
+from app.ingestion.cross_listing_stubs import missing_primary_subjects, resolve_stubs
 from app.ingestion.course_explorer import (
     catalog_url,
     course_page_url,
     fetch_catalog_xml,
     parse_catalog_xml,
 )
+from app.services.tools.cross_listing import cross_listed_ids
 
 
 SUBJECTS = ("ECE", "CS")
@@ -85,6 +88,7 @@ def build_snapshot(
     catalog_xml: dict[str, str],
     gpa_csv: str,
     *,
+    fetch_subject: Callable[[str], str],
     year: int,
     term: str,
     gpa_since: int,
@@ -95,6 +99,11 @@ def build_snapshot(
         for subject, xml_text in catalog_xml.items()
         for record in parse_catalog_xml(xml_text, subject=subject)
     ]
+    listings = {record.course_id: record for record in records}
+    for subject in missing_primary_subjects(records):
+        for record in parse_catalog_xml(fetch_subject(subject), subject=subject):
+            listings[record.course_id] = record
+    records = resolve_stubs(records, listings)
     courses = [
         {**asdict(record), "source_url": course_page_url(record.course_id)}
         for record in sorted(records, key=lambda item: item.course_id)
@@ -136,9 +145,13 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
 
+    def fetch_subject(subject: str) -> str:
+        return fetch_catalog_xml(args.year, args.term, subject)
+
     snapshot = build_snapshot(
-        {subject: fetch_catalog_xml(args.year, args.term, subject) for subject in SUBJECTS},
+        {subject: fetch_subject(subject) for subject in SUBJECTS},
         fetch_gpa_csv(),
+        fetch_subject=fetch_subject,
         year=args.year,
         term=args.term,
         gpa_since=args.gpa_since,
