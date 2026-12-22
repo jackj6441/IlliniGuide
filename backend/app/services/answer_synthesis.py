@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from time import perf_counter
 
+from app.observability.request_log import log_failure
 from app.services.evidence_answer import no_evidence_answer, render_evidence_answer
 from app.services.llm.client import BACKEND_EVIDENCE_ONLY, LLMClient
 from app.observability.metrics import observe_stream_ttft
@@ -76,6 +77,7 @@ async def build_answer(
         collector.answer_mode = MODE_LLM
         return response.content
     except Exception as exc:
+        log_failure("llm", exc)
         collector.add_note(
             f"LLM call failed ({type(exc).__name__}: {exc}); "
             "falling back to the evidence-only answer."
@@ -134,6 +136,7 @@ async def stream_answer(
         if chunks_yielded == 0:
             stream_error = "LLM stream ended without any content"
     except Exception as exc:
+        log_failure("llm", exc)
         stream_error = f"{type(exc).__name__}: {exc}"
 
     latency_ms = max(0, int((perf_counter() - started_at) * 1000))

@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
+from app.observability.request_log import log_failure
 from app.services.tools.compare_tools import compare_courses
 from app.services.tools.course_tools import get_course_profile
 from app.services.tools.gpa_tools import get_gpa_stats
@@ -53,9 +54,10 @@ def execute_plan(
     for call in plan.tool_calls:
         try:
             _dispatch(session, call, collector, results)
-        except Exception:
-            # Error already captured by collector.time_tool; continue with next tool
-            # so a single tool failure does not abort the whole request.
+        except Exception as exc:
+            # The trace has the error too, but only debug requests return it.
+            # Continue, so one failed tool does not abort the whole request.
+            log_failure(call.tool_name, exc)
             results.failed_tools.append(call.tool_name)
             # PostgreSQL rejects every later statement in a failed transaction,
             # so without this one bad query would take down the other tools.

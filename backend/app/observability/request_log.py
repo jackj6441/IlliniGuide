@@ -1,4 +1,4 @@
-"""One structured log line per HTTP request.
+"""Structured JSON logs: one line per HTTP request, plus failures.
 
 Question text is never logged: it can contain personal academic details.
 """
@@ -47,4 +47,16 @@ def log_request(
                 "duration_ms": round(duration_s * 1000, 1),
             }
         )
+    )
+
+
+def log_failure(where: str, exc: BaseException) -> None:
+    """Say why a request was degraded or refused.
+
+    Only the first line of the message: SQLAlchemy appends the statement and
+    its parameters after it.
+    """
+    message = str(exc).partition("\n")[0][:300]
+    logger.warning(
+        json.dumps({"failure": where, "error": type(exc).__name__, "message": message})
     )

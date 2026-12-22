@@ -13,6 +13,7 @@ from app.observability.metrics import observe_http_request
 from app.observability.request_log import (
     REQUEST_ID_HEADER,
     configure_logging,
+    log_failure,
     log_request,
     request_id_from,
 )
@@ -57,7 +58,8 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(ToolsUnavailableError)
     @app.exception_handler(OperationalError)
-    async def data_unavailable(_request: Request, _exc: Exception) -> JSONResponse:
+    async def data_unavailable(request: Request, exc: Exception) -> JSONResponse:
+        log_failure(request.url.path, exc)
         return JSONResponse(
             status_code=503,
             content={"detail": UNAVAILABLE_DETAIL},

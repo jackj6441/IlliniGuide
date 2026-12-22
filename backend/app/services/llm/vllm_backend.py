@@ -29,6 +29,7 @@ from app.services.llm.client import (
     _validate_generate_kwargs,
 )
 from app.services.llm.schemas import LLMMessage, LLMResponse
+from app.services.llm.thinking_filter import ThinkingFilter, strip_thinking
 
 
 CHAT_COMPLETIONS_PATH = "/v1/chat/completions"
@@ -51,10 +52,11 @@ _SHARED_CLIENTS: dict[tuple[int, str, float], httpx.AsyncClient] = {}
 # One breaker per LLM server, shared by all requests in this process.
 _BREAKERS: dict[str, CircuitBreaker] = {}
 
+# Not ReadTimeout: a server that is too slow is usually overloaded, and a retry
+# makes the user wait again while adding a second generation to its queue.
 _RETRIABLE_HTTPX_ERRORS: tuple[type[Exception], ...] = (
     httpx.ConnectError,
     httpx.ConnectTimeout,
-    httpx.ReadTimeout,
     httpx.RemoteProtocolError,
 )
 
@@ -134,9 +136,15 @@ class VLLMRemoteClient:
         payload["stream"] = True
         payload["stream_options"] = {"include_usage": True}
 
+        thinking = ThinkingFilter()
         with self._guard():
             async for delta in self._stream_deltas(payload, on_usage):
-                yield delta
+                visible = thinking.feed(delta)
+                if visible:
+                    yield visible
+        rest = thinking.finish()
+        if rest:
+            yield rest
 
     async def _stream_deltas(
         self, payload: dict[str, Any], on_usage: UsageCallback | None
@@ -193,7 +201,7 @@ class VLLMRemoteClient:
         temperature: float,
         max_tokens: int,
     ) -> dict[str, Any]:
-        return {
+        payload = {
             "model": self.model_name,
             "messages": [
                 {"role": msg.role, "content": msg.content} for msg in messages
@@ -201,6 +209,11 @@ class VLLMRemoteClient:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if self.backend_name == BACKEND_VLLM_REMOTE:
+            # A vLLM extension; other OpenAI-compatible APIs may reject it.
+            # Chat templates without a thinking mode ignore it.
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        return payload
 
     async def _post_with_retry(self, payload: dict[str, Any]) -> dict[str, Any]:
         last_exc: Exception | None = None
@@ -275,7 +288,7 @@ class VLLMRemoteClient:
 
         usage = raw.get("usage") or {}
         return LLMResponse(
-            content=content,
+            content=strip_thinking(content),
             model=raw.get("model", self.model_name),
             backend=self.backend_name,
             latency_ms=latency_ms,

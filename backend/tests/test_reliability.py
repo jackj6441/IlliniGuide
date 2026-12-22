@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
+from app.observability.request_log import logger as request_logger
 from app.config import ConfigurationError, debug_trace_allowed, validate_runtime_config
 from app.db.models import CorpusState
 from app.db.session import get_db_session
@@ -199,6 +200,16 @@ def test_database_outage_is_a_503_before_any_stream_byte(path) -> None:
     assert response.status_code == 503
     assert response.json()["detail"] == UNAVAILABLE_DETAIL
     assert response.headers["retry-after"] == "5"
+
+
+def test_outage_cause_is_logged_without_the_question(monkeypatch) -> None:
+    lines: list[str] = []
+    monkeypatch.setattr(request_logger, "warning", lines.append)
+
+    _client(_DownSession()).post("/api/chat", json={"message": "What is ECE 391? private"})
+
+    assert any("OperationalError" in line for line in lines)
+    assert not any("private" in line for line in lines)
 
 
 @pytest.mark.parametrize(
