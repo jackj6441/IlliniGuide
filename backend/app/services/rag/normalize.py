@@ -33,13 +33,26 @@ def normalize_course_id(value: str) -> str:
     return f"{department.upper()} {number}"
 
 
+# "CS 440 and 446": the second number takes the subject of the first.
+_SHARED_SUBJECT = re.compile(
+    r"\s*(?:,|/|&|\+|,?\s*(?:and|or|vs\.?|versus|with|to|than))\s*(\d{3})\b(?![- ]?level)",
+    re.IGNORECASE,
+)
+
+
 def find_course_mentions(text: str) -> list[tuple[int, int, str]]:
     """Return ``(start, end, course_id)`` for every mention, in text order."""
-    return [
-        (match.start(), match.end(), f"{match.group(1).upper()} {match.group(2)}")
-        for match in COURSE_ID_PATTERN.finditer(text)
-        if _is_subject(match.group(1))
-    ]
+    mentions = []
+    for match in COURSE_ID_PATTERN.finditer(text):
+        if not _is_subject(match.group(1)):
+            continue
+        subject = match.group(1).upper()
+        mentions.append((match.start(), match.end(), f"{subject} {match.group(2)}"))
+        end = match.end()
+        while following := _SHARED_SUBJECT.match(text, end):
+            mentions.append((following.start(1), following.end(1), f"{subject} {following.group(1)}"))
+            end = following.end()
+    return mentions
 
 
 def extract_course_ids(text: str) -> list[str]:

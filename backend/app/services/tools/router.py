@@ -9,9 +9,18 @@ import re
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from app.services.rag.normalize import normalize_course_id
+from app.services.rag.normalize import extract_course_ids, find_course_mentions, normalize_course_id
 from app.services.tools.course_mentions import classify_course_mentions
 from app.services.tools.directions import find_direction
+from app.services.tools.list_tools import ORDER_ENROLLMENT, ORDER_GPA_HIGH, ORDER_GPA_LOW
+from app.services.tools.question_focus import (
+    COMPARISON_FOCUS,
+    COURSE_FOCUS,
+    DIFFICULTY,
+    OFFERED,
+    find_focus,
+    small_talk,
+)
 from app.services.tools.schemas import ToolCall, ToolPlan
 
 
@@ -20,23 +29,41 @@ PREREQ_PATTERN = re.compile(
     r"prereqs?|prerequisites?|corequisites?|ready (?:for|to take)|eligible (?:for|to take)|"
     r"(?:can|could|may) i (?:take|enroll in|register for|skip)|am i ready|"
     r"classes must i complete before|before (?:taking|i take)|prior coursework|"
-    r"what do i need (?:for|to take)"
+    r"what do i need (?:for|to take|before)"
     r")\b",
     re.IGNORECASE,
 )
 RECOMMEND_PATTERN = re.compile(
     r"\b(recommend(?:ation|ations|ed)?|suggest(?:ion|ions)?|good for|useful for|courses for|"
     r"classes for|what (?:should|can|could) i take|what (?:to take )?next|"
+    r"(?:class|course) (?:should|can|could) i take|"
+    r"how (?:do|can) i (?:become|get into|prepare for)|i want to (?:be|become|work)|"
     r"(?:which|what|best|good|easy|easiest)(?: [\w&-]+){0,4} (?:courses|classes|electives)\b)",
     re.IGNORECASE,
 )
 COMPARE_PATTERN = re.compile(
-    r"\b(compare|vs|versus|difference between)\b", re.IGNORECASE
+    r"\b(compare|vs|versus|difference between|same as)\b", re.IGNORECASE
 )
-GPA_PATTERN = re.compile(
-    r"\b(gpas?|grades?|grading|hard|harder|hardest|difficult|difficulty|easy|easier|easiest)\b",
+_HIGH_GPA_PATTERN = re.compile(
+    r"\b(?:easy|easier|easiest|(?:highest|high|best|good)(?: average)? (?:gpas?|grades?))\b",
     re.IGNORECASE,
 )
+_LOW_GPA_PATTERN = re.compile(
+    r"\b(?:hardest|toughest|(?:lowest|low|worst)(?: average)? (?:gpas?|grades?))\b", re.IGNORECASE
+)
+# "Is ECE 210 a prereq for ECE 310?", "Do I need ECE 313 for CS 446?"
+_IS_PREREQ_PATTERN = re.compile(
+    r"\bis\b.*\b(?:prereq(?:uisite)?|required|needed|necessary)\b.*\b(?:for|to take)\b|"
+    r"\b(?:do|will|would) i need\b.*\b(?:for|before|to take)\b|\bwithout\b",
+    re.IGNORECASE,
+)
+_UNLOCKS_PATTERN = re.compile(
+    r"\b(?:unlocks?|opens? up|leads? to|(?:have|has|need|needs|require|requires|list|lists)"
+    r"\b.*\bas (?:a |an )?prereq(?:uisite)?s?|prereq(?:uisite)? (?:for|to)\s*\??$)",
+    re.IGNORECASE,
+)
+LEVEL_PATTERN = re.compile(r"\b([1-5])(?:00|xx)(?:[- ]?levels?|s)\b", re.IGNORECASE)
+_SUBJECT_PATTERN = re.compile(r"\b(ece|cs)\b", re.IGNORECASE)
 # Words that point back to a course named in an earlier turn.
 FOLLOW_UP_REFERENCE = re.compile(
     r"\b(its?|that (?:course|class|one)|this (?:course|class|one)|they|them|their|both|"
@@ -52,6 +79,8 @@ PLAN_COURSE_QA = "course_qa"
 PLAN_COMPARISON = "comparison"
 PLAN_RECOMMENDATION = "recommendation"
 PLAN_PREREQ = "prereq_check"
+PLAN_LIST = "course_list"
+PLAN_SMALL_TALK = "small_talk"
 
 
 def plan_tools(
@@ -69,14 +98,24 @@ def plan_tools(
     if not stripped:
         raise ValueError("query must be a non-empty string")
 
-    mentions = classify_course_mentions(stripped)
+    # "ECE 400-level" names a level, not the course ECE 400.
+    mentions = classify_course_mentions(LEVEL_PATTERN.sub(" ", stripped))
     earlier = [classify_course_mentions(item) for item in history]
     course_ids = mentions.asked[:MAX_COURSES_PER_QUESTION]
+    talk = small_talk(stripped)
+    if talk and not course_ids and not mentions.completed:
+        return ToolPlan(PLAN_SMALL_TALK, [], None, [], tool_calls=[], notes=[], focus=talk)
     completed = _merge_completed(
         completed_courses or [],
         *(item.completed for item in earlier),
         mentions.completed,
     )
+
+    named = extract_course_ids(stripped)
+    if len(named) == 1 and _UNLOCKS_PATTERN.search(stripped):
+        return _plan_unlocked_by(named[0])
+    if len(named) == 2 and _IS_PREREQ_PATTERN.search(stripped):
+        return _plan_is_prerequisite(stripped, named)
 
     inherited_intent: str | None = None
     if not course_ids and FOLLOW_UP_REFERENCE.search(stripped):
@@ -86,11 +125,22 @@ def plan_tools(
         inherited_intent = plan_tools(history[-1]).intent
 
     intent = _choose_intent(stripped, course_ids, inherited_intent)
+    if not course_ids and _asks_for_list(stripped, intent, completed):
+        intent = PLAN_LIST
     if intent == PLAN_COURSE_QA and not course_ids:
         # "Has anyone taken ECE 391?" is about ECE 391, not the student's record.
         course_ids = mentions.completed[:MAX_COURSES_PER_QUESTION]
     completed = [item for item in completed if item not in course_ids]
     return _PLANNERS[intent](stripped, course_ids, completed)
+
+
+def _asks_for_list(query: str, intent: str, completed: list[str]) -> bool:
+    if _HIGH_GPA_PATTERN.search(query) or _LOW_GPA_PATTERN.search(query):
+        return True
+    if LEVEL_PATTERN.search(query):
+        return intent != PLAN_RECOMMENDATION or find_direction(query) is None
+    # "What can I take next?" needs either a direction or a record to go on.
+    return intent == PLAN_RECOMMENDATION and find_direction(query) is None and bool(completed)
 
 
 def _merge_completed(*groups: Sequence[str]) -> list[str]:
@@ -142,6 +192,35 @@ def _plan_prereq_check(
     )
 
 
+def _plan_is_prerequisite(query: str, named: list[str]) -> ToolPlan:
+    """"Is A needed for B?" names A first; "for B, do I need A?" and
+    "can I take B without A?" name it last."""
+    target_first = re.match(r"\s*(?:for|before|to take)\b", query, re.I) or "without" in query.lower()
+    target, asked = named if target_first else reversed(named)
+    arguments = {"target_course": target, "completed_courses": []}
+    return ToolPlan(
+        intent=PLAN_PREREQ,
+        course_ids=[target],
+        target_direction=None,
+        completed_courses=[],
+        tool_calls=[ToolCall(tool_name="check_prerequisites", arguments=arguments)],
+        notes=[],
+        asked_prerequisite=asked,
+    )
+
+
+def _plan_unlocked_by(course_id: str) -> ToolPlan:
+    arguments = {"order": ORDER_ENROLLMENT, "requires": course_id, "max_results": 8}
+    return ToolPlan(
+        intent=PLAN_LIST,
+        course_ids=[],
+        target_direction=None,
+        completed_courses=[],
+        tool_calls=[ToolCall(tool_name="list_courses", arguments=arguments)],
+        notes=[],
+    )
+
+
 def _plan_recommendation(
     query: str, course_ids: list[str], completed: list[str]
 ) -> ToolPlan:
@@ -151,6 +230,14 @@ def _plan_recommendation(
         notes.append(
             "No target direction detected; ask the user which direction they want."
         )
+        # "What classes teach Verilog?" names a topic instead: search for it.
+        search = [
+            ToolCall(
+                tool_name="search_course_docs", arguments=_search_arguments(query, course_ids)
+            )
+        ]
+    else:
+        search = []
 
     return ToolPlan(
         intent=PLAN_RECOMMENDATION,
@@ -166,9 +253,45 @@ def _plan_recommendation(
                     "max_results": DEFAULT_RECOMMEND_MAX_RESULTS,
                 },
             ),
+            *search,
         ],
         notes=notes,
     )
+
+
+def _plan_course_list(query: str, course_ids: list[str], completed: list[str]) -> ToolPlan:
+    level = LEVEL_PATTERN.search(query)
+    subject = _SUBJECT_PATTERN.search(_without_course_ids(LEVEL_PATTERN.sub(" ", query)))
+    direction = find_direction(query)
+    if _HIGH_GPA_PATTERN.search(query):
+        order = ORDER_GPA_HIGH
+    elif _LOW_GPA_PATTERN.search(query):
+        order = ORDER_GPA_LOW
+    else:
+        order = ORDER_ENROLLMENT
+    arguments = {
+        "order": order,
+        "subject": subject.group(1).upper() if subject else None,
+        "level": int(level.group(1)) * 100 if level else None,
+        "direction": direction,
+        "completed_courses": completed,
+        "unlocked_only": order == ORDER_ENROLLMENT and bool(completed),
+    }
+    return ToolPlan(
+        intent=PLAN_LIST,
+        course_ids=[],
+        target_direction=direction,
+        completed_courses=completed,
+        tool_calls=[ToolCall(tool_name="list_courses", arguments=arguments)],
+        notes=[],
+    )
+
+
+def _without_course_ids(query: str) -> str:
+    """Drop "CS" in "I finished CS 124": it is not a wish for CS courses."""
+    for start, end, _ in reversed(find_course_mentions(query)):
+        query = f"{query[:start]} {query[end:]}"
+    return query
 
 
 def _plan_comparison(
@@ -204,6 +327,7 @@ def _plan_comparison(
         completed_courses=completed,
         tool_calls=tool_calls,
         notes=[],
+        focus=find_focus(query, COMPARISON_FOCUS),
     )
 
 
@@ -214,7 +338,9 @@ def _plan_course_qa(
     extra_notes: list[str] | None = None,
 ) -> ToolPlan:
     tool_calls = _per_course_calls("get_course_profile", course_ids)
-    if GPA_PATTERN.search(query):
+    focus = find_focus(query, COURSE_FOCUS) if course_ids else None
+    # The terms with grade records are the best evidence of when it runs.
+    if focus in (DIFFICULTY, OFFERED):
         tool_calls += _per_course_calls("get_gpa_stats", course_ids)
     tool_calls.append(
         ToolCall(
@@ -229,6 +355,7 @@ def _plan_course_qa(
         completed_courses=completed,
         tool_calls=tool_calls,
         notes=list(extra_notes or []),
+        focus=focus,
     )
 
 
@@ -237,6 +364,7 @@ _PLANNERS: dict[str, Callable[[str, list[str], list[str]], ToolPlan]] = {
     PLAN_RECOMMENDATION: _plan_recommendation,
     PLAN_COMPARISON: _plan_comparison,
     PLAN_COURSE_QA: _plan_course_qa,
+    PLAN_LIST: _plan_course_list,
 }
 
 

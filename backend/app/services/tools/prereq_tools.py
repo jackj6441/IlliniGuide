@@ -16,6 +16,13 @@ UNKNOWN = "unknown"
 NOT_EVALUATED = "not_evaluated"
 
 
+def join_requirements(requirements: list[str]) -> str:
+    """"(A or B) and (C)": unambiguous when several OR groups are required."""
+    if len(requirements) == 1:
+        return requirements[0]
+    return " and ".join(f"({item})" if " or " in item else item for item in requirements)
+
+
 def check_prerequisites(
     session: Session,
     target_course: str,
