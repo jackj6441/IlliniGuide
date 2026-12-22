@@ -30,8 +30,9 @@ __device__ __forceinline__ float bf16_to_float(uint16_t v) {
   return __uint_as_float(static_cast<uint32_t>(v) << 16);
 }
 
-// The unfused graph rounds silu(gate) and then y to BF16. Rounding at the same
-// two points keeps the results identical to it.
+// The FX graph rounds silu(gate) to BF16 and then y again, but the code that
+// Inductor generates for it rounds only y. We round where Inductor does, so
+// the results match the compiled engine bit for bit (eager PyTorch differs).
 __device__ __forceinline__ float round_to_bf16(float v) {
   return __bfloat162float(__float2bfloat16(v));
 }
@@ -61,8 +62,7 @@ __global__ void silu_mul_group_quant_kernel(
 #pragma unroll
   for (int i = 0; i < 4; ++i) {
     const float v = bf16_to_float(g[i]);
-    const float silu = round_to_bf16(v * (1.0f / (1.0f + expf(-v))));
-    y[i] = round_to_bf16(silu * bf16_to_float(u[i]));
+    y[i] = round_to_bf16(v * (1.0f / (1.0f + expf(-v))) * bf16_to_float(u[i]));
     peak = fmaxf(peak, fabsf(y[i]));
   }
 #pragma unroll
