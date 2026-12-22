@@ -10,7 +10,7 @@ import json
 import statistics
 
 import torch
-import vllm._C  # noqa: F401  (registers vLLM's operators)
+import vllm._C_stable_libtorch  # noqa: F401  (registers vLLM's FP8 operators)
 
 import ig_fused_ops  # noqa: F401  (registers ig.silu_mul_group_quant)
 
