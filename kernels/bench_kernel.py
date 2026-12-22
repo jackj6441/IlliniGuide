@@ -30,19 +30,28 @@ def group_quant(y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return q, scale
 
 
-def every_gate_value(rows: int, d: int) -> torch.Tensor:
-    """Input whose gates run through all BF16 values up to 128 in size.
+def check_every_product(compiled, d: int) -> dict[str, int]:
+    """Compare all products silu(gate) * up, for every BF16 gate up to 128.
 
-    Random normal input hides rounding differences: they need rare values.
+    ``up`` takes all 128 BF16 mantissas of one binade; other exponents only
+    scale the result. Each group of 128 repeats a single pair, so its scale is
+    |y| / 448 and shows y exactly. Random input almost never hits the values
+    where two implementations of sigmoid round differently.
     """
     bits = torch.arange(1 << 16, dtype=torch.int32, device="cuda").to(torch.int16)
-    values = bits.view(torch.bfloat16)
-    values = values[values.isfinite() & (values.abs() <= 128)]
-    gate = values.repeat(rows * d // len(values) + 1)[: rows * d].view(rows, d)
-    # Mix small and large factors: many groups, many scales.
-    up = torch.randn(rows, d, device="cuda") * torch.logspace(-3, 1, rows, device="cuda")[:, None]
-    shuffled = gate[:, torch.randperm(d, device="cuda")]
-    return torch.cat([shuffled, up.to(torch.bfloat16)], dim=1)
+    gates = bits.view(torch.bfloat16)
+    gates = gates[gates.isfinite() & (gates.abs() <= 128)]
+    groups = d // 128
+    gates = torch.cat([gates, gates.new_zeros(-len(gates) % groups)])
+    gate = gates.repeat_interleave(128).view(-1, d)
+    total = {"pairs": 0, "products_different": 0, "q_bytes_different": 0}
+    for mantissa in range(128):
+        up = torch.full_like(gate, 1 + mantissa / 128)
+        result = differences(compiled, torch.cat([gate, up], dim=1))
+        total["pairs"] += len(gates)
+        total["products_different"] += result["scales_different"]
+        total["q_bytes_different"] += result["q_bytes_different"]
+    return total
 
 
 def differences(compiled, x: torch.Tensor) -> dict[str, int]:
@@ -80,8 +89,8 @@ def main() -> None:
     # one Triton kernel, and quantization is a second kernel.
     compiled = torch.compile(swiglu, dynamic=True)
     torch.manual_seed(0)
-    exhaustive = differences(compiled, every_gate_value(4096, args.hidden))
-    print("every gate value:", exhaustive, flush=True)
+    exhaustive = check_every_product(compiled, args.hidden)
+    print("every product:", exhaustive, flush=True)
     rows = []
     for tokens in (1, 4, 64, 256, 1024, 4096):
         x = torch.randn(tokens, 2 * args.hidden, device="cuda", dtype=torch.bfloat16) * 3
@@ -99,7 +108,7 @@ def main() -> None:
             result = {
                 "gpu": torch.cuda.get_device_name(),
                 "hidden": args.hidden,
-                "every_gate_value": exhaustive,
+                "every_product": exhaustive,
                 "random_input": rows,
             }
             json.dump(result, handle, indent=2)
