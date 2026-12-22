@@ -13,14 +13,15 @@ one retry loop. Everything is testable without a running vLLM by injecting
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any
 
 import httpx
 
+from app.services.llm.circuit_breaker import CircuitBreaker
 from app.services.llm.client import (
     BACKEND_VLLM_REMOTE,
     DEFAULT_MAX_TOKENS,
@@ -47,6 +48,9 @@ UsageCallback = Callable[[dict[str, Any]], None]
 # part of the key; tests that spin up a fresh loop get a fresh client.
 _SHARED_CLIENTS: dict[tuple[int, str, float], httpx.AsyncClient] = {}
 
+# One breaker per LLM server, shared by all requests in this process.
+_BREAKERS: dict[str, CircuitBreaker] = {}
+
 _RETRIABLE_HTTPX_ERRORS: tuple[type[Exception], ...] = (
     httpx.ConnectError,
     httpx.ConnectTimeout,
@@ -63,6 +67,10 @@ class VLLMServerError(VLLMBackendError):
     """Server-side (5xx) or transport-layer error. Retriable."""
 
 
+class VLLMUnavailableError(VLLMBackendError):
+    """The circuit breaker is open; the server was not contacted."""
+
+
 class VLLMClientError(VLLMBackendError):
     """Client-side (4xx) error. Never retried — retry cannot fix it."""
 
@@ -77,6 +85,16 @@ class VLLMRemoteClient:
     max_retries: int = DEFAULT_MAX_RETRIES
     initial_backoff_seconds: float = DEFAULT_INITIAL_BACKOFF_SECONDS
     transport: httpx.AsyncBaseTransport | None = field(default=None, repr=False)
+    breaker: CircuitBreaker | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.breaker is None:
+            # Injected transports (tests) must not share process-wide state.
+            self.breaker = (
+                CircuitBreaker()
+                if self.transport is not None
+                else _BREAKERS.setdefault(self.base_url, CircuitBreaker())
+            )
 
     async def generate(
         self,
@@ -89,7 +107,8 @@ class VLLMRemoteClient:
 
         payload = self._build_payload(messages, temperature, max_tokens)
         started_at = perf_counter()
-        raw = await self._post_with_retry(payload)
+        with self._guard():
+            raw = await self._post_with_retry(payload)
         latency_ms = max(0, int((perf_counter() - started_at) * 1000))
 
         return self._parse_response(raw, latency_ms)
@@ -115,6 +134,13 @@ class VLLMRemoteClient:
         payload["stream"] = True
         payload["stream_options"] = {"include_usage": True}
 
+        with self._guard():
+            async for delta in self._stream_deltas(payload, on_usage):
+                yield delta
+
+    async def _stream_deltas(
+        self, payload: dict[str, Any], on_usage: UsageCallback | None
+    ) -> AsyncIterator[str]:
         async with self._client_scope() as client:
             async with client.stream(
                 "POST",
@@ -142,6 +168,24 @@ class VLLMRemoteClient:
                     delta = _parse_sse_data_line(line)
                     if delta is not None:
                         yield delta
+
+    @contextmanager
+    def _guard(self) -> Iterator[None]:
+        """Fail fast while the server is down and record the call's outcome."""
+        assert self.breaker is not None
+        if not self.breaker.allow():
+            raise VLLMUnavailableError("LLM server marked down; not contacted")
+        try:
+            yield
+        except (VLLMServerError, httpx.HTTPError):
+            self.breaker.record_failure()
+            raise
+        except VLLMClientError:
+            # A 4xx proves the server is up.
+            self.breaker.record_success()
+            raise
+        else:
+            self.breaker.record_success()
 
     def _build_payload(
         self,

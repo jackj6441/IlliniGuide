@@ -5,17 +5,12 @@ through. The rest of the codebase depends on the ``LLMClient`` protocol and
 never talks to a specific provider SDK directly. Backends are chosen at
 construction time via ``create_llm_client`` (reads ``LLM_BACKEND`` env var).
 
-Currently implemented backends:
+Backends:
 
-- ``mock``: deterministic, no network, used for tests and local development
-  before vLLM is available.
-
-Planned backends (see ``docs/llm_serving_design.md``):
-
-- ``vllm_remote``: OpenAI-compatible HTTP client against a self-hosted vLLM
-  server (Task C3).
-- ``external_debug``: OpenAI-compatible HTTP client against a public
-  provider, used strictly as a debug fallback (not for production).
+- ``vllm_remote``: self-hosted vLLM over its OpenAI-compatible HTTP API.
+- ``evidence_only``: no LLM; answers are rendered from tool results.
+- ``mock``: deterministic echo for tests and local development.
+- ``external_debug``: public provider, debugging only, never production.
 """
 
 from app.services.llm.client import (

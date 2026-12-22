@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.db.session import get_db_session
 from app.main import create_app
+from fakes import FakeCatalogSession
 from app.services.admission import AdmissionController, OverloadedError, admission_from_env
 
 
@@ -55,25 +56,9 @@ def test_admission_from_env(monkeypatch) -> None:
     assert (ctl.max_inflight, ctl.queue_timeout_s) == (24, 0.5)
 
 
-class _Empty:
-    def all(self):
-        return []
-
-
-class _FakeSession:
-    def scalar(self, _):
-        return None
-
-    def scalars(self, _):
-        return _Empty()
-
-    def execute(self, _):
-        return _Empty()
-
-
 def _client_with(ctl: AdmissionController) -> TestClient:
     app = create_app()
-    app.dependency_overrides[get_db_session] = lambda: iter([_FakeSession()])
+    app.dependency_overrides[get_db_session] = lambda: FakeCatalogSession()
     app.state.admission = ctl
     return TestClient(app)
 

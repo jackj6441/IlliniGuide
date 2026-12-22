@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api", tags=["compare"])
 
 
 @router.post("/compare", response_model=CompareResponse)
-async def compare(
+def compare(
     request: CompareRequest,
     db_session: Session = Depends(get_db_session),
 ) -> CompareResponse:

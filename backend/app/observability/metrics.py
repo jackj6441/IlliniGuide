@@ -61,6 +61,12 @@ ADMISSION_REJECTIONS = Counter(
     "Chat requests rejected with 503 because no slot freed up in time.",
     registry=REGISTRY,
 )
+ANSWERS = Counter(
+    "illiniguideserve_answers_total",
+    "Chat answers by how they were produced (llm, evidence_only, llm_truncated).",
+    ("mode", "intent"),
+    registry=REGISTRY,
+)
 STREAM_TTFT = Histogram(
     "illiniguideserve_stream_ttft_seconds",
     "Time from stream start until the first non-empty content chunk.",
