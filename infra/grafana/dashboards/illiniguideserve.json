@@ -26,7 +26,13 @@
           "expr": "sum(rate(illiniguideserve_http_requests_total[5m])) by (path)",
           "legendFormat": "{{path}}"
         }
-      ]
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      }
     },
     {
       "id": 2,
@@ -50,6 +56,12 @@
           "max": 1
         },
         "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
       }
     },
     {
@@ -72,6 +84,12 @@
           "unit": "s"
         },
         "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
       }
     },
     {
@@ -94,6 +112,12 @@
           "unit": "s"
         },
         "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
       }
     },
     {
@@ -121,6 +145,12 @@
           "unit": "s"
         },
         "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
       }
     },
     {
@@ -137,7 +167,13 @@
           "expr": "vllm:num_requests_waiting",
           "legendFormat": "queued"
         }
-      ]
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      }
     },
     {
       "id": 7,
@@ -150,7 +186,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "vllm:gpu_cache_usage_perc",
+          "expr": "vllm:kv_cache_usage_perc or vllm:gpu_cache_usage_perc",
           "legendFormat": "GPU KV cache"
         }
       ],
@@ -159,6 +195,34 @@
           "unit": "percent"
         },
         "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      }
+    },
+    {
+      "id": 8,
+      "title": "Answers by mode (evidence_only during an LLM outage)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(illiniguideserve_answers_total[5m])) by (mode)",
+          "legendFormat": "{{mode}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
       }
     }
   ]
