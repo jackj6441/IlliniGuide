@@ -4,7 +4,23 @@
 
 **Status: Implemented (measured, 2026-12-12).** vLLM serving A/Bs on the ICRN H200 MIG 1g.18gb slice — offline block-FP8 weights/KV (vLLM's online FP8 was rejected by the quality gate for garbage output), AWQ, prefix caching, `max-num-seqs`, n-gram speculative decoding, Qwen3-8B-FP8 KV exhaustion, and a greedy-output quality guardrail — live in [inference_optimization_report.md](inference_optimization_report.md), with summaries under `artifacts/inference_bench/`. They measure the engine directly, not the FastAPI gateway; an end-to-end gateway run under the same load is still pending.
 
-## Retrieval evaluation results
+## v1 launch results (2026-12-22)
+
+**Status: Implemented (measured on a laptop).** Artifacts: `artifacts/launch_v1/`. Interpretation and caveats:
+[launch_v1_report.md](launch_v1_report.md).
+
+| Test | Result |
+|---|---|
+| Retrieval Recall@3, original labels | semantic 16/22, keyword 16/22 |
+| Retrieval Recall@3, extended labels (not blind) | semantic 22/22, keyword 20/22 |
+| Unsupported-question safety | 4/4 in all four runs |
+| Gateway, 50 concurrent streams, **fake** LLM | 0/300 failed; TTFT p50 301 ms, p99 730 ms (upstream itself takes 200 ms) |
+| Gateway, 120 streams with a limit of 64, **fake** LLM | 36/360 rejected with 503; admitted requests p95 total 5.0 s |
+| Kubernetes drills in `kind` | rolling update 0/1100, pod kill 0/500, database delete 43/600 |
+
+The gateway rows say nothing about model performance. The table below used the older 367-course corpus.
+
+## Retrieval evaluation results (July 2026 corpus)
 
 **Status: Partial — local Docker/PostgreSQL baseline recorded; not an
 ICRN/H200 benchmark.** The result measures retrieval evidence only, not answer

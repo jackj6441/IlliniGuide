@@ -45,7 +45,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(illiniguideserve_http_request_errors_total[5m])) / sum(rate(illiniguideserve_http_requests_total[5m]))",
+          "expr": "(sum(rate(illiniguideserve_http_request_errors_total[5m])) / sum(rate(illiniguideserve_http_requests_total[5m]))) or vector(0)",
           "legendFormat": "error rate"
         }
       ],

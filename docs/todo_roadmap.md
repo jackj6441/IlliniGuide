@@ -1,10 +1,22 @@
 # IlliniGuide Serve — Truthful Delivery Roadmap
 
-**Last reviewed:** 2026-07-14
+**Last reviewed:** 2026-12-22 (v1 launch note only; the phases below are the July plan)
 
 **Project status:** a demonstrable AI-serving prototype; not yet a fully observable, evaluated, or deployable production system.
 
 This roadmap is deliberately evidence-first. A feature can be implemented in code while still being **Partial** until it has a reproducible run, saved artifact, and documentation that match. Never promote a target metric into a resume bullet before its resume gate is passed.
+
+## v1 launch note (2026-12-22)
+
+Done since July: full-corpus data snapshot, prerequisite parser, evidence-only mode, Compose stack, Kubernetes manifests tested in
+`kind`, live Prometheus/Grafana, load and failure drills. Current status is in the [README](../README.md#current-status).
+
+Next, in order:
+
+1. Push the branch and get CI green on GitHub.
+2. Run v1 against vLLM on ICRN.
+3. Blind retrieval labels (v3), then answer-quality evaluation.
+4. Public hosting (owner's decision: account, domain, cost).
 
 ## Status legend
 
@@ -15,7 +27,7 @@ This roadmap is deliberately evidence-first. A feature can be implemented in cod
 | Planned | No verified implementation or deployment evidence yet. |
 | Target | A desired future result. It must never be described as an observed result. |
 
-## Current baseline: what is true today
+## July baseline (historical)
 
 | Area | Status | Verified baseline / boundary |
 |---|---|---|

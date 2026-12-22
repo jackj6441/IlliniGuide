@@ -1,6 +1,17 @@
 # Tool Calling Design
 
-Status: Partial
+Status: Implemented (v1)
+
+## v1 behaviour
+
+- **Prerequisites** are parsed into AND/OR groups (`prereq_parser.py`). The verdict is `likely_ready`, `missing_prerequisites`,
+  `unknown` (the text could not be parsed; it is shown as is) or `not_evaluated` (the user named no completed courses).
+- **Target and completed courses** are told apart: "I've taken ECE 220. Can I take ECE 391?" checks ECE 391.
+- **Follow-ups** use the last questions sent by the client; the server keeps no session.
+- **Recommendations** cover the whole corpus and merge cross-listed courses. Scores appear only in debug traces, which production turns off.
+- **Failures** are isolated per tool. If every tool fails the API answers 503 rather than "not found".
+
+The sections below describe each tool; where an older detail disagrees with this list, this list is current.
 
 The tool layer separates reliable structured computation from LLM explanation. Tools should query databases, run deterministic checks, or retrieve evidence. The LLM should not invent course facts directly.
 

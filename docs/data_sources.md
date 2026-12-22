@@ -1,6 +1,27 @@
 # Data Sources
 
-Status: Partial
+Status: Implemented for v1
+
+## v1 snapshot (current)
+
+`backend/data/corpus.v1.json` holds 366 courses (205 ECE, 161 CS) for Fall 2026 and GPA records from 2021 on. Deployments load
+this file; they never contact a source site.
+
+| Data | Source | Notes |
+|---|---|---|
+| Courses, descriptions, prerequisites | Official Course Explorer XML API (`courses.illinois.edu/cisapp`) | One request per subject |
+| GPA | The `wadefagen/datasets` GPA dataset on GitHub | Averages are weighted by number of students |
+| Career directions | Hand-written in `app/ingestion/career_tags.py` | Our judgement, not a university statement |
+
+51 cross-listed entries say only "Same as X. See X." and carry no prerequisites, which once made CS 483 look open to everyone.
+`cross_listing_stubs.py` copies 49 of them from the primary listing; CS 429 and CS 493 state their own prerequisites.
+
+Rebuild it with `python -m scripts.build_corpus_snapshot`, then review the diff.
+
+## Earlier ingestion scripts
+
+Status: Deprecated. `catalog.illinois.edu` now answers scripts with a bot challenge. We do not bypass it, so the sections below
+are history, not instructions.
 
 ## WAF Grade Disparities and Accolades
 

@@ -1,6 +1,7 @@
 # PRD — IlliniGuide Serve v1 Launch
 
-**Status:** Partial (in development on `launch/v1`)
+**Status:** Partial. P0/P1 are implemented and tested locally; one metric gate is not met (Recall@3 on v1 labels), and
+push, CI on GitHub and public hosting are pending. Results: [launch_v1_report.md](launch_v1_report.md)
 **Date:** 2026-12-22
 
 本文先定义"上线"是什么意思，再列出挡在前面的真实问题。每一项都有可以验证的
@@ -89,8 +90,8 @@ HPA、reranking。v1 不宣称任何未测量的 GPU 或答案质量数字。
 
 | Metric | Gate |
 |---|---|
-| 四类任务的 deterministic eval（intent、课程、先修结论、引用） | 100% of frozen cases |
-| Retrieval Recall@3（frozen v1 set） | 不低于已记录的 20/22 |
+| 四类任务的 deterministic eval（intent、课程、先修结论、引用） | 100% of frozen cases → 36/36（首跑 26/36，修正 label 后） |
+| Retrieval Recall@3（frozen v1 set） | 不低于已记录的 20/22 → **未达到：16/22**，原因见 report |
 | Unsupported-question safety | 4/4 |
 | 干净环境 `docker compose up` 到 ready | 成功，并记录耗时 |
 | Gateway 并发 | 大于 DB pool size 的并发 stream 零错误 |

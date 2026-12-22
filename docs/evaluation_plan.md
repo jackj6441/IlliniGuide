@@ -1,8 +1,7 @@
 # Retrieval Evaluation Plan
 
-**Status: Partial — harness implemented and current local Docker/PostgreSQL
-results are recorded; ICRN validation and answer-quality evaluation remain
-pending.**
+**Status: Partial — retrieval and advising evaluations run and are recorded;
+generated-answer quality is not evaluated.**
 
 This plan evaluates whether the retriever returned appropriate catalog evidence
 before any LLM answer is generated. It does not measure advice quality,
@@ -22,6 +21,16 @@ and source name. Unsupported queries label the acceptable safe outcome:
 The case file is frozen for a run: change it only by creating a new versioned
 file such as `retrieval_cases.v2.json`, not by editing labels after observing a
 result.
+
+### Label versions
+
+- `retrieval_cases.v1`: the original labels, written for the July corpus.
+- `retrieval_cases.v2`: the same questions; open ones accept every course tagged for the topic. Written after seeing v1 results, so not blind.
+
+### Advising evaluation
+
+Status: Implemented. `advising_cases.v1.json` holds 36 end-to-end questions checked by `python -m scripts.eval_advising` for intent,
+prerequisite verdict, key facts and citations. Current result: 36/36 in `evidence_only` mode. It does not judge the wording of LLM answers.
 
 ## Rubric
 
