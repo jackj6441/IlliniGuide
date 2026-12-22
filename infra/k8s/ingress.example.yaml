@@ -1,0 +1,21 @@
+# Example only, not part of kustomization.yaml: needs an ingress controller
+# and cert-manager in your cluster, and your own host name.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: illiniguide
+  namespace: illiniguide
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+spec:
+  rules:
+    - host: illiniguide.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: frontend, port: { number: 80 } } }
+  tls:
+    - hosts: [illiniguide.example.com]
+      secretName: illiniguide-tls

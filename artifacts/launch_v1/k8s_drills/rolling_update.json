@@ -1,0 +1,13 @@
+{
+  "requests": 1100,
+  "failed": 0,
+  "outcomes": {
+    "ok": 1100
+  },
+  "failure_window_s": null,
+  "ok_latency_ms": {
+    "p50": 10.3,
+    "p99": 43.8,
+    "max": 107.9
+  }
+}

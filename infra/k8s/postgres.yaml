@@ -1,0 +1,51 @@
+# A single database pod with a persistent disk: data survives a restart, but
+# the database is briefly unavailable while the pod moves. All its content is
+# rebuilt from the corpus snapshot by bootstrap, so v1 needs no backups. Use a
+# managed PostgreSQL (with pgvector) when that stops being true.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  clusterIP: None
+  selector: { app: db }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db
+  replicas: 1
+  selector:
+    matchLabels: { app: db }
+  template:
+    metadata:
+      labels: { app: db }
+    spec:
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg16
+          ports: [{ containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_DB, value: illiniguide }
+            - { name: POSTGRES_USER, value: illiniguide }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: backend-secret, key: POSTGRES_PASSWORD } }
+            # A sub-folder, because the volume root may hold lost+found.
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, illiniguide, -d, illiniguide] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 2Gi } }

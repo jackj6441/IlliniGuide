@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector: { app: backend }
+  ports: [{ port: 8001 }]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: backend }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: backend }
+  strategy:
+    # Never go below the full replica count: start a new pod, wait until it is
+    # ready, then retire an old one.
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels: { app: backend }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8001"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      # Longer than preStop + uvicorn's 30 s, so open streams can finish.
+      terminationGracePeriodSeconds: 45
+      initContainers:
+        # Safe in every pod: a lock lets one load the corpus, and pods that
+        # find it current exit within seconds.
+        - name: bootstrap
+          image: illiniguide-backend
+          command: [python, -m, scripts.bootstrap, --db-timeout, "120"]
+          envFrom: &env-from
+            - configMapRef: { name: backend-config }
+            - secretRef: { name: backend-secret }
+          securityContext: &locked-down
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources: &resources
+            requests: { cpu: 250m, memory: 700Mi }
+            limits: { memory: 1500Mi }
+          volumeMounts: &mounts
+            - { name: tmp, mountPath: /tmp }
+      containers:
+        - name: backend
+          image: illiniguide-backend
+          ports: [{ containerPort: 8001 }]
+          envFrom: *env-from
+          securityContext: *locked-down
+          resources: *resources
+          volumeMounts: *mounts
+          # Loading the embedding model happens before the port opens.
+          startupProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 2
+            failureThreshold: 45
+          # "Can this pod answer?" Failing only removes it from the Service.
+          readinessProbe:
+            httpGet: { path: /ready, port: 8001 }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          # "Is the process stuck?" Failing restarts it, so this must not
+          # depend on the database: a restart cannot repair one.
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            # Keep serving while the Service stops routing here; without this
+            # a rolling update refuses connections for a moment.
+            preStop:
+              exec: { command: [sleep, "8"] }
+      volumes:
+        - name: tmp
+          emptyDir: {}
