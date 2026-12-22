@@ -32,7 +32,9 @@ def test_init_database_creates_vector_extension_before_tables() -> None:
     executed = [_stringify_call(c) for c in mock_connection.execute.call_args_list]
 
     # Ordering matters: extension must precede table + column probing.
-    assert executed[0] == str(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    # The lock comes first: concurrent CREATE EXTENSION calls can collide.
+    assert "pg_advisory_xact_lock" in executed[0]
+    assert executed[1] == str(text("CREATE EXTENSION IF NOT EXISTS vector"))
     create_all.assert_called_once_with(bind=mock_connection)
 
     # No ALTER when the column is already the right dimension.

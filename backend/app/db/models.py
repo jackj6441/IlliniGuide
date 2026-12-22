@@ -75,6 +75,21 @@ class CourseChunk(Base):
     )
 
 
+class CorpusState(Base):
+    """Which corpus snapshot this database holds. At most one row (id=1)."""
+
+    __tablename__ = "corpus_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    snapshot_sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    catalog_term: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding_backend: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding_model: Mapped[str] = mapped_column(Text, nullable=False)
+    course_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    chunk_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    loaded_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class EvalRun(Base):
     __tablename__ = "eval_runs"
 
@@ -110,6 +125,7 @@ __all__ = [
     "Instructor",
     "GPAStat",
     "CourseChunk",
+    "CorpusState",
     "EvalRun",
     "EvalResult",
     "EMBEDDING_DIMENSION",
