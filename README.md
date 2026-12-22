@@ -62,7 +62,7 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 
 | Feature | Status | Notes |
 |---|---|---|
-| FastAPI and service layering | Implemented | Thin routes call services; tool work runs off the event loop and gives its database connection back before the model starts. Admission control sheds load with 503. 500 backend tests, 5 of them against a real PostgreSQL. |
+| FastAPI and service layering | Implemented | Thin routes call services; tool work runs off the event loop and gives its database connection back before the model starts. Admission control sheds load with 503. 505 backend tests, 5 of them against a real PostgreSQL. |
 | Structured academic tools | Implemented | Course profile, GPA, prerequisites (AND/OR parser), comparison, recommendation over the whole corpus, and document search. |
 | PostgreSQL + pgvector schema | Implemented | Structured course/GPA tables, vector chunks, and evaluation tables are initialized by the database layer. |
 | Course data | Implemented | Versioned snapshot `backend/data/corpus.v1.json`: 366 ECE/CS courses (Fall 2026) from the official Course Explorer API and GPA rows since 2021. `scripts.bootstrap` loads it idempotently. |

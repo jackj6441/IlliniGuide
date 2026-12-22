@@ -186,6 +186,8 @@ def _profile(profile: CourseProfile, gpa: GPAStats | None, focus: str | None) ->
             lines.append(GPA_CAVEAT)
     elif profile.description:
         lines.append(profile.description)
+    if focus is None and gpa is not None and gpa.average_gpa is not None:
+        lines.append(f"- {gpa_sentence(gpa).rstrip('.')}")
     if profile.credit_hours:
         lines.append(f"- Credit: {profile.credit_hours}")
     lines.append(f"- Prerequisites: {profile.prerequisites or 'none listed'}")

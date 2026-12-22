@@ -137,14 +137,14 @@
       "passed": true,
       "problems": [],
       "answer_mode": "evidence_only",
-      "answer": "**ECE 391: Computer Systems Engineering**\nConcepts and abstractions central to the development of modern computing systems, with an emphasis on the systems software that controls interaction between devices and other hardware and application programs. Input-output semantics; synchronization; interrupts; multitasking; virtualization of abstractions. Term-based projects. Credit is not given for both ECE 391 and either CS 341 or CS 241.\n- Credit: 4 hours\n- Prerequisites: ECE 220 or CS 233."
+      "answer": "**ECE 391: Computer Systems Engineering**\nConcepts and abstractions central to the development of modern computing systems, with an emphasis on the systems software that controls interaction between devices and other hardware and application programs. Input-output semantics; synchronization; interrupts; multitasking; virtualization of abstractions. Term-based projects. Credit is not given for both ECE 391 and either CS 341 or CS 241.\n- Average GPA: 2.82 (2,680 students, Spring 2021 to Summer 2026)\n- Credit: 4 hours\n- Prerequisites: ECE 220 or CS 233."
     },
     {
       "id": "qa-02",
       "passed": true,
       "problems": [],
       "answer_mode": "evidence_only",
-      "answer": "**CS 446: Machine Learning**\nPrinciples and applications of machine learning. Main paradigms and techniques, including discriminative and generative methods, reinforcement learning: linear regression, logistic regression, support vector machines, deep nets, structured methods, dimensionality reduction, k-means, Gaussian mixtures, expectation maximization, Markov decision processes, and Q-learning. Application areas such as natural language and text understanding, speech recognition, computer vision, data mining, and adaptive computer systems, among others. Same as ECE 449. 3 undergraduate hours. 3 or 4 graduate hours.\n- Credit: 3 OR 4 hours\n- Prerequisites: CS 225; One of MATH 225, MATH 257, MATH 415, MATH 416, ASRM 406 or BIOE 210; one of CS 361, STAT 361, ECE 313, MATH 362, MATH 461, MATH 463, STAT 400 or BIOE 310."
+      "answer": "**CS 446: Machine Learning**\nPrinciples and applications of machine learning. Main paradigms and techniques, including discriminative and generative methods, reinforcement learning: linear regression, logistic regression, support vector machines, deep nets, structured methods, dimensionality reduction, k-means, Gaussian mixtures, expectation maximization, Markov decision processes, and Q-learning. Application areas such as natural language and text understanding, speech recognition, computer vision, data mining, and adaptive computer systems, among others. Same as ECE 449. 3 undergraduate hours. 3 or 4 graduate hours.\n- Average GPA: 3.50 (1,716 students, Spring 2021 to Spring 2026)\n- Credit: 3 OR 4 hours\n- Prerequisites: CS 225; One of MATH 225, MATH 257, MATH 415, MATH 416, ASRM 406 or BIOE 210; one of CS 361, STAT 361, ECE 313, MATH 362, MATH 461, MATH 463, STAT 400 or BIOE 310."
     },
     {
       "id": "qa-03",
@@ -172,7 +172,7 @@
       "passed": true,
       "problems": [],
       "answer_mode": "evidence_only",
-      "answer": "**ECE 437: Sensors and Instrumentation**\nHands-on exposure to fundamental technology and practical application of sensors. Capacitive, inductive, optical, electromagnetic, and other sensing methods are examined. Instrumentation techniques incorporating computer control, sampling, and data collection and analysis are reviewed in the context of real-world scenarios. 3 undergraduate hours. 3 graduate hours.\n- Credit: 3 hours\n- Prerequisites: ECE 329."
+      "answer": "**ECE 437: Sensors and Instrumentation**\nHands-on exposure to fundamental technology and practical application of sensors. Capacitive, inductive, optical, electromagnetic, and other sensing methods are examined. Instrumentation techniques incorporating computer control, sampling, and data collection and analysis are reviewed in the context of real-world scenarios. 3 undergraduate hours. 3 graduate hours.\n- Average GPA: 3.79 (90 students, Fall 2022 to Fall 2024)\n- Credit: 3 hours\n- Prerequisites: ECE 329."
     },
     {
       "id": "cmp-01",

@@ -20,7 +20,7 @@
 | Lambda + SQLite + ONNX 部署，Terraform 管理 | Implemented | [deployment_aws.md](deployment_aws.md) |
 | 限流、用量熔断 | Implemented | 同上，第 4、5 节 |
 | 预算告警邮件 | Partial | 预算已建；收件人需要项目所有者自己填 |
-| 第一、二轮用户测试（60 个问题） | Implemented | `backend/tests/test_student_questions.py` |
+| 三轮用户测试（84 个问题） | Implemented | `backend/tests/test_student_questions.py` |
 | 公网版接入 LLM | Planned | 需要长期可用的 GPU；目前公网为 `evidence_only`，页面上有标注 |
 | CUDA graph 尺寸对齐 | Partial | 实验完成，报告在后续 PR |
 | SwiGLU + FP8 量化融合 kernel 与 vLLM 插件 | Partial | kernel 与 A/B 完成，报告在后续 PR |
@@ -40,6 +40,8 @@
 | What does ECE 220 unlock? | 当成普通课程介绍 | 反查先修课 |
 | cs 440 and 446 | 丢掉第二门课 | 第二个编号沿用前一个 subject |
 | Does CS 357 have a final exam? | 返回无关的课程描述 | 明确说数据里没有 |
+| what's next for AI infrastructure?（附已修课程） | 返回已修课程的简介 | 识别为推荐，并检查先修 |
+| freshman, what should I start with? | 找不到答案 | 列出 100-level 课程 |
 
 第一版修复还引入过一个错误：“Can I take X without Y?” 的回答以 “No” 开头，意思正好相反。现在用不带 yes/no 的陈述句，并有测试。
 

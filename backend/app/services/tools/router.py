@@ -35,7 +35,7 @@ PREREQ_PATTERN = re.compile(
 )
 RECOMMEND_PATTERN = re.compile(
     r"\b(recommend(?:ation|ations|ed)?|suggest(?:ion|ions)?|good for|useful for|courses for|"
-    r"classes for|what (?:should|can|could) i take|what (?:to take )?next|"
+    r"classes for|what (?:should|can|could) i take|what(?:['’]?s| is)? (?:to take )?next|"
     r"(?:class|course) (?:should|can|could) i take|"
     r"how (?:do|can) i (?:become|get into|prepare for)|i want to (?:be|become|work)|"
     r"(?:which|what|best|good|easy|easiest)(?: [\w&-]+){0,4} (?:courses|classes|electives)\b)",
@@ -60,6 +60,10 @@ _IS_PREREQ_PATTERN = re.compile(
 _UNLOCKS_PATTERN = re.compile(
     r"\b(?:unlocks?|opens? up|leads? to|(?:have|has|need|needs|require|requires|list|lists)"
     r"\b.*\bas (?:a |an )?prereq(?:uisite)?s?|prereq(?:uisite)? (?:for|to)\s*\??$)",
+    re.IGNORECASE,
+)
+_FIRST_COURSE_PATTERN = re.compile(
+    r"\b(?:freshm[ae]n|first[- ]year|beginners?|start with|no (?:programming|coding) experience)\b",
     re.IGNORECASE,
 )
 LEVEL_PATTERN = re.compile(r"\b([1-5])(?:00|xx)(?:[- ]?levels?|s)\b", re.IGNORECASE)
@@ -137,8 +141,8 @@ def plan_tools(
 def _asks_for_list(query: str, intent: str, completed: list[str]) -> bool:
     if _HIGH_GPA_PATTERN.search(query) or _LOW_GPA_PATTERN.search(query):
         return True
-    if LEVEL_PATTERN.search(query):
-        return intent != PLAN_RECOMMENDATION or find_direction(query) is None
+    if LEVEL_PATTERN.search(query) or _FIRST_COURSE_PATTERN.search(query):
+        return True
     # "What can I take next?" needs either a direction or a record to go on.
     return intent == PLAN_RECOMMENDATION and find_direction(query) is None and bool(completed)
 
@@ -269,10 +273,13 @@ def _plan_course_list(query: str, course_ids: list[str], completed: list[str]) -
         order = ORDER_GPA_LOW
     else:
         order = ORDER_ENROLLMENT
+    wanted_level = int(level.group(1)) * 100 if level else None
+    if wanted_level is None and _FIRST_COURSE_PATTERN.search(query):
+        wanted_level = 100
     arguments = {
         "order": order,
         "subject": subject.group(1).upper() if subject else None,
-        "level": int(level.group(1)) * 100 if level else None,
+        "level": wanted_level,
         "direction": direction,
         "completed_courses": completed,
         "unlocked_only": order == ORDER_ENROLLMENT and bool(completed),
@@ -339,8 +346,9 @@ def _plan_course_qa(
 ) -> ToolPlan:
     tool_calls = _per_course_calls("get_course_profile", course_ids)
     focus = find_focus(query, COURSE_FOCUS) if course_ids else None
-    # The terms with grade records are the best evidence of when it runs.
-    if focus in (DIFFICULTY, OFFERED):
+    # Students want the GPA in any overview. For "when is it offered", the terms
+    # with grade records are the best evidence.
+    if focus in (None, DIFFICULTY, OFFERED):
         tool_calls += _per_course_calls("get_gpa_stats", course_ids)
     tool_calls.append(
         ToolCall(
