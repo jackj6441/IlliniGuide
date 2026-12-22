@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from app.services.rag.embeddings import MockEmbeddingClient
@@ -46,6 +48,9 @@ class FakeSession:
     def __init__(self, courses, *, semantic_rows=None):
         self._courses = courses
         self._semantic_rows = list(semantic_rows or [])
+
+    def get_bind(self):
+        return SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
 
     def scalars(self, statement):
         return FakeScalars(self._courses)

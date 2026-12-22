@@ -13,9 +13,9 @@ def test_course_qa_single_course() -> None:
     assert plan.intent == "course_qa"
     assert plan.course_ids == ["ECE 391"]
     assert plan.target_direction is None
-    assert _tool_names(plan) == ["get_course_profile", "search_course_docs"]
+    assert _tool_names(plan) == ["get_course_profile", "get_gpa_stats", "search_course_docs"]
     assert plan.tool_calls[0].arguments == {"course_id": "ECE 391"}
-    assert plan.tool_calls[1].arguments["course_ids"] == ["ECE 391"]
+    assert plan.tool_calls[2].arguments["course_ids"] == ["ECE 391"]
 
 
 def test_comparison_two_courses_with_verb() -> None:

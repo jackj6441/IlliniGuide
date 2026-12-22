@@ -31,3 +31,9 @@ htmlcov/
 
 # Compiled GPU kernels
 kernels/**/*.so
+# Terraform and AWS packages
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+infra/aws/build/

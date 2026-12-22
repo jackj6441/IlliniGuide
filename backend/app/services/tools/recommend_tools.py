@@ -13,6 +13,7 @@ from app.services.tools.prereq_tools import (
     MISSING,
     NOT_EVALUATED,
     evaluate_prerequisites,
+    join_requirements,
 )
 from app.services.tools.schemas import (
     CourseRecommendation,
@@ -191,7 +192,7 @@ def recommendation_notes(
 ) -> list[str]:
     notes: list[str] = []
     if prerequisite_check.readiness == NOT_EVALUATED:
-        notes.append("Prerequisites: " + "; ".join(prerequisite_check.requirements))
+        notes.append("Prerequisites: " + join_requirements(prerequisite_check.requirements))
     elif prerequisite_check.missing_prerequisites:
         prefix = (
             "Missing prerequisites: "

@@ -6,10 +6,12 @@ from app.observability.request_log import log_failure
 from app.services.tools.compare_tools import compare_courses
 from app.services.tools.course_tools import get_course_profile
 from app.services.tools.gpa_tools import get_gpa_stats
+from app.services.tools.list_tools import list_courses
 from app.services.tools.prereq_tools import check_prerequisites
 from app.services.tools.recommend_tools import recommend_courses
 from app.services.tools.schemas import (
     CourseComparison,
+    CourseList,
     CourseProfile,
     CourseRecommendations,
     GPAStats,
@@ -37,7 +39,10 @@ class DispatchedResults:
     prereq_checks: dict[str, PrerequisiteCheck | None] = field(default_factory=dict)
     comparison: CourseComparison | None = None
     recommendations: CourseRecommendations | None = None
+    course_list: CourseList | None = None
     search_result: SearchCourseDocsResult | None = None
+    focus: str | None = None
+    asked_prerequisite: str | None = None
     failed_tools: list[str] = field(default_factory=list)
 
 
@@ -50,7 +55,7 @@ def execute_plan(
     for note in plan.notes:
         collector.add_note(note)
 
-    results = DispatchedResults()
+    results = DispatchedResults(focus=plan.focus, asked_prerequisite=plan.asked_prerequisite)
     for call in plan.tool_calls:
         try:
             _dispatch(session, call, collector, results)
@@ -158,6 +163,12 @@ def _dispatch(
                 ]
             )
             span.set_result_summary({"n_recommendations": len(recs.recommendations)})
+        return
+
+    if name == "list_courses":
+        with collector.time_tool(name, args) as span:
+            results.course_list = list_courses(session, **args)
+            span.set_result_summary({"n_courses": len(results.course_list.courses)})
         return
 
     if name == "search_course_docs":

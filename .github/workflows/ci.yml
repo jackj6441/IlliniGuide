@@ -70,3 +70,48 @@ jobs:
       - if: failure()
         run: docker compose logs --tail 100
       - run: kubectl kustomize infra/k8s > /dev/null
+
+  # The graph rewrite only. The CUDA kernel itself needs a GPU to test.
+  fusion-pass:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install torch==2.10.0 pytest numpy --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+      - run: python -m pytest -q kernels/test_fuse.py
+
+  # The Lambda package must build and serve from a clean checkout.
+  serverless:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: hashicorp/setup-terraform@v3
+      - run: pip install -c backend/constraints.txt "./backend[serverless]"
+      - run: PYTHON=python ./infra/aws/build.sh
+      - name: Terraform format and validation
+        working-directory: infra/aws
+        run: terraform fmt -check && terraform init -backend=false -input=false && terraform validate
+      - name: Serve the package and check it
+        working-directory: infra/aws/build/app
+        env:
+          PYTHONPATH: ../deps/python
+          APP_ENV: production
+          LLM_BACKEND: evidence_only
+          EMBEDDING_BACKEND: onnx
+          EMBEDDING_ONNX_DIR: model
+          FRONTEND_DIST: web
+          DATABASE_URL: "sqlite:///file:corpus.sqlite?mode=ro&immutable=1&uri=true"
+        run: |
+          python -m uvicorn app.main:app --port 8080 &
+          curl -s --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/ready
+          bash "$GITHUB_WORKSPACE/scripts/smoke_serverless.sh" http://127.0.0.1:8080

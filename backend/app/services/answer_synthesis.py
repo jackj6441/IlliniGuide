@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator
 from time import perf_counter
 
 from app.observability.request_log import log_failure
-from app.services.evidence_answer import no_evidence_answer, render_evidence_answer
+from app.services.evidence_answer import answer_without_llm, render_evidence_answer
 from app.services.llm.client import BACKEND_EVIDENCE_ONLY, LLMClient
 from app.observability.metrics import observe_stream_ttft
 from app.services.llm.prompt_templates import build_prompt_messages
@@ -23,11 +23,11 @@ def _answer_without_llm(
     collector: ToolTraceCollector,
 ) -> str | None:
     """Return a deterministic answer when the LLM should not be called."""
-    nothing_found = no_evidence_answer(intent, results)
-    if nothing_found is not None:
-        collector.add_note("No evidence found; the LLM was not called.")
+    final = answer_without_llm(intent, results)
+    if final is not None:
+        collector.add_note("Answered from tool results alone; the LLM was not called.")
         collector.answer_mode = MODE_EVIDENCE_ONLY
-        return nothing_found
+        return final
     if llm_client.backend_name == BACKEND_EVIDENCE_ONLY:
         collector.answer_mode = MODE_EVIDENCE_ONLY
         return render_evidence_answer(intent, results)

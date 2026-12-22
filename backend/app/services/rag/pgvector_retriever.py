@@ -1,4 +1,4 @@
-"""Semantic top-k retrieval over `course_chunks` via pgvector.
+"""Semantic top-k retrieval over `course_chunks`, via pgvector or SQLite.
 
 Uses pgvector's cosine distance operator (`<=>`) with the HNSW index created
 in D3. Embeddings are unit-normalized at embed time, so cosine distance falls
@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import CourseChunk
+from app.db.sqlite_vectors import nearest_chunk_ids
 from app.services.rag.embeddings import EmbeddingClient
 from app.services.rag.normalize import extract_course_ids
 from app.services.rag.retriever import (
@@ -55,6 +56,12 @@ def _nearest_chunks(
         return []
 
     query_vec = embedding_client.embed([query])[0]
+
+    if session.get_bind().dialect.name == "sqlite":
+        nearest = nearest_chunk_ids(
+            session.get_bind(), query_vec, course_ids=course_ids, top_k=top_k
+        )
+        return [_row_to_chunk(session.get(CourseChunk, id_), dist) for id_, dist in nearest]
 
     # Chunks with a NULL embedding (never ingested) are filtered so pgvector's
     # distance operator never sees a NULL operand.

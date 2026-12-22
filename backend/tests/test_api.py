@@ -37,7 +37,7 @@ def test_chat_course_qa_runs_router_tools_and_llm() -> None:
     assert body["citations"]
     assert body["citations"][0]["course_id"] == "ECE 391"
     assert body["used_tools"] == [
-        "get_course_profile",
+        "get_course_profile", "get_gpa_stats",
         "search_course_docs",
         "llm_generate",
     ]
