@@ -2,6 +2,7 @@ import { parseEventStream } from "./sse";
 import type {
   ChatStreamEvent,
   CompareResponse,
+  ConversationContext,
   Meta,
   RecommendResponse,
 } from "./types";
@@ -73,6 +74,7 @@ export async function* streamChat(
   options: {
     completedCourses: string[];
     history: string[];
+    context: ConversationContext | null;
     debug: boolean;
     signal: AbortSignal;
   },
@@ -83,6 +85,7 @@ export async function* streamChat(
       message,
       completed_courses: options.completedCourses,
       history: options.history.slice(-MAX_HISTORY),
+      context: options.context,
       debug: options.debug,
     },
     options.signal,

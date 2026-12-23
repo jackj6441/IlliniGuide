@@ -33,8 +33,12 @@ export type ChatMessageMeta = {
   citations: Citation[];
   used_tools: string[];
   latency_ms: number;
+  context?: ConversationContext;
   debug_trace?: DebugTrace;
 };
+
+// Opaque to the UI: returned by the server and sent back unchanged.
+export type ConversationContext = Record<string, unknown>;
 
 export type ChatMessage = {
   id: string;
