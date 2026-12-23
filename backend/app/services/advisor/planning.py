@@ -228,7 +228,11 @@ def _with_prerequisites(
         needed = courses_needed(catalog, course_id, finished, subject) - beside
         if any(catalog.get(i) is None and i.split()[0] in ("ECE", "CS") for i in needed):
             continue  # its only way in is a number that no longer exists
-        way = [*sorted(needed - {course_id}), course_id]
+        # What may share a semester with its course is less urgent.
+        flexible = {
+            i for item in needed if (c := catalog.get(item)) for clause in c.clauses if clause.concurrent_ok for i in clause.course_ids()
+        }
+        way = [*sorted(needed - {course_id}, key=lambda i: (i in flexible, i)), course_id]
         # Far enough away to fit: start on it now.
         if len(needed) <= 3 or len(in_semesters(catalog, needed, finished)) <= left:
             unlocks += way

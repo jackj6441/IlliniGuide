@@ -47,7 +47,7 @@ _CHATTER = frozenset(
     minimum moment month months nothing number numbers offers people person phd pretty previous question questions realistic
     really related requirement research right scared science second single slow specific specifically start started stuff
     summer super systems tough touch transfer undeclared understand university upcoming using week weeks whole working world
-    match matches matching theoretical resume deciding prerequisite prerequisites worried worth years practical theory technical early group modern professor simple state three types various write""".split()
+    relevant related research match matches matching theoretical resume deciding prerequisite prerequisites worried worth years practical theory technical early group modern professor simple state three types various write""".split()
 ) | frozenset(Path(__file__).with_name("chatter.txt").read_text(encoding="utf-8").split())
 _SUBJECTS_OF = {
     "ai_infra": ("gpu",), "ai_ml": ("machine_learning", "deep_learning"),

@@ -40,6 +40,8 @@ GOALS = (
     _goal("ai_infra", "AI infrastructure", r"(?:ai|ml|llm) (?:infra(?:structure)?|systems?|platforms?)|mlops|model serving",
           "gpu distributed operating_systems machine_learning", "CS 341, CS 425, CS 483, CS 420, CS 446, CS 423"),
     _goal("robotics", "robotics", r"robotics|robots?", "robotics controls", "ECE 470, ECE 484, ECE 486, ECE 489"),
+    _goal("signals", "signal processing", r"(?:digital )?signal processing|signals|dsp", "signal_processing", "ECE 310, ECE 311, ECE 313, ECE 420, ECE 418"),
+    _goal("cybersecurity", "computer security", r"(?:rather|want|like|into|do|switch to) (?:to )?(?:do |go into )?(?:cyber ?)?security(?: jobs?)?|security (?:engineer\w*|jobs?|career|analyst)", "security crypto", "CS 461, CS 463, CS 460"),
     _goal("control", "control systems", r"controls?(?: (?:theory|systems?|engineering))?", "controls", "ECE 486, ECE 515, ECE 489"),
     _goal("ml", "machine learning", r"(?:want|into|like|doing?) (?:to (?:do|go into|focus on) )?(?:ml|machine learning)(?! (?:class|course))|(?:ml|machine learning) (?:research\w*|engineer\w*|scientist|career|jobs?)|(?:focus\w* on|towards?|centered on) (?:ml|machine learning)",
           "machine_learning deep_learning data_mining", "CS 446, CS 441, CS 412, CS 440, CS 444"),

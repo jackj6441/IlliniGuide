@@ -413,7 +413,7 @@ def next_steps(session: Session, turn: Turn) -> Reply | None:
         wish = wish.model_copy(update={"excluded": list(dict.fromkeys([*shown, *turn.just_taken]))[-60:], "open_only": False, "order": "fit"})
         turn.done_set = done
         if found := [c for c in lists.select(session, turn, wish) if turn.catalog.is_open(c, done)]:
-            return lists.show(turn, wish, found, f"After {bold([*turn.just_taken, *shown][:4])}, these fit {goal_by_key(wish.goal).label} and are open to you:")
+            return lists.show(turn, wish, found, f"After {bold(list(dict.fromkeys([*turn.just_taken, *shown]))[:4])}, these fit {goal_by_key(wish.goal).label} and are open to you:")
     ladder = [c for i in plans.FOUNDATIONS[subject] if i not in done and not plans.passed_by(turn, i) and (c := turn.catalog.get(i))]
     ready = [c for c in ladder if not turn.catalog.unmet(c, done)][:2]
     waiting = [c for c in ladder if turn.catalog.unmet(c, done)][:3]
@@ -560,6 +560,8 @@ def find(session: Session, turn: Turn) -> Reply | None:
     rare = lists.rare_words(turn)
     if rare and turn.topics and not goal:
         selection.words = rare
+        if len(turn.topics) > 1 and "hardware" in turn.topics:
+            turn.topics = [t for t in turn.topics if t != "hardware"]  # "quantum hardware" is about quantum
         selection.topics, selection.direction, selection.any_topic = turn.topics[:4], None, selection.any_topic or len(turn.topics) > 1
     subject_known = bool(selection.topics or selection.direction)
     if not subject_known:
@@ -607,6 +609,8 @@ def refine(session: Session, turn: Turn) -> Reply | None:
     if not context.courses or context.kind == "plan":
         return find(session, turn)
     if context.selection is None:
+        if not turn.topics and not turn.named and not read_limits(turn)[1] and not turn.has("more|else|other|others|another|different|similar|swap|replace|instead"):
+            return None  # nothing here says which list to continue
         tags = [t for i in context.courses if (c := turn.catalog.get(i)) for t in c.tags]
         selection = Selection(direction=max(tags, key=tags.count) if tags else None)
         turn.context = context = context.model_copy(update={"kind": "list", "selection": selection})
@@ -668,7 +672,14 @@ def plan(session: Session, turn: Turn) -> Reply | None:
                 return reply
     if not keep and turn.has("easy|gpa|chill|light"):
         turn.text = turn.text.replace("easy", "highest gpa")
-    return plans.make_plan(session, turn, keep or None)
+    reply = plans.make_plan(session, turn, keep or None)
+    if reply.context.plan and turn.has("(?:with|of|for|from) (?:those|these|them)"):
+        placed = turn.catalog.expand(i for term in reply.context.plan for i in term)
+        left_out = [c for i in keep if i not in placed | turn.done_set and (c := turn.catalog.get(i))]
+        if left_out:
+            reasons = "; ".join(f"**{c.course_id}** needs {requirements(gap)}" if (gap := turn.catalog.unmet(c, turn.done_set)) else f"**{c.course_id}** found no room" for c in left_out)
+            reply.text += f"\nNot in the plan: {reasons}. Say “add {left_out[0].course_id}” or ask for more semesters to fit {'it' if len(left_out) == 1 else 'them'} in."
+    return reply
 
 
 def plan_edit(session: Session, turn: Turn) -> Reply | None:
@@ -680,6 +691,8 @@ def plan_edit(session: Session, turn: Turn) -> Reply | None:
     direction = find_direction(turn.text)
     if turn.has("theor\\w+|proofs?|abstract") and turn.has("replace|swap|drop|remove|less|instead|cut|get rid") and (reply := plan_edits.edit(session, turn)):
         return reply
+    if goal_of(turn) and not turn.has("[1-6] (?:semesters?|terms?)") and context.plan and turn.has("redo|start over|instead|rather|actually|switch\\w*|change\\w*") and not turn.named and not turn.ordinal:
+        turn.text += f", {max(len(context.plan), (context.options or plans.PlanOptions()).terms)} semesters"
     if goal_of(turn) and turn.has("redo|start over|instead|rather|actually|switch\\w*|change\\w*|forget|focus|now") and not turn.named and not turn.ordinal:
         return plans.make_plan(session, turn, None, f"Switched the goal to {goal_of(turn).label}. The new plan:")
     if turn.has("redo|start over|instead|change\\w* (?:my mind|it)|rather|switch(?:ed)? to|focus|more|mostly") and (direction or turn.topics) and not turn.named and not turn.ordinal:
@@ -715,8 +728,9 @@ def plan_load(session: Session, turn: Turn) -> Reply | None:
     rows = []
     for number, term in enumerate(context.plan, 1):
         known = [c for i in term if (c := turn.catalog.get(i))]
-        graded = [c.gpa for c in known if c.gpa is not None]
-        rows.append((sum(is_hard(c) for c in known), -(sum(graded) / len(graded) if graded else 4.0), number, term, known))
+        # Weighted by credit hours, as a transcript does it.
+        graded = [(c.gpa, (c.credits or (3, 3))[0] or 1) for c in known if c.gpa is not None]
+        rows.append((sum(is_hard(c) for c in known), -(sum(g * h for g, h in graded) / sum(h for _, h in graded) if graded else 4.0), number, term, known))
     worst = max(rows, key=lambda r: r[:2])
     hard = [c for c in worst[4] if is_hard(c)]
     if turn.has("which|worst|hardest|heaviest"):
@@ -728,6 +742,14 @@ def plan_load(session: Session, turn: Turn) -> Reply | None:
         lead = f"It looks manageable: no semester has more than one course with an average GPA under {HARD_GPA}. The hardest is **{worst_course.course_id}** ({gpa(worst_course)}) in semester {worst[2]}."
     else:
         lead = f"It doesn't look too heavy: every course averages at least {HARD_GPA}."
+    if floor := re.search(r"\b(?:above|over|at least|keep|maintain|need)\b[^.?!]{0,15}\b([2-3]\.\d+)\b", turn.text, re.I):
+        limit = float(floor.group(1))
+        below = [r for r in rows if -r[1] < limit]
+        risky = min((c for r in rows for c in r[4] if c.gpa is not None), key=lambda c: c.gpa or 4, default=None)
+        if below and risky:
+            lead = f"Yes, there is a risk. Weighted by credits, {listing(f'semester {r[2]} averages {-r[1]:.2f}' for r in below)}, below your {limit}. The biggest risk is **{risky.course_id}** ({gpa(risky)})."
+        else:
+            lead = f"By past averages, no: every semester is at or above {limit}. Your own grades can still differ."
     lines = [lead]
     for _, average, number, term, known in rows:
         outside = [i for i in term if turn.catalog.get(i) is None]

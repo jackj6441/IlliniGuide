@@ -249,6 +249,9 @@ def understand(
     if match := _WITH_ONLY.search(text):  # "with just ECE 310 done"
         only = extract_course_ids(match.group())
         mentions = replace(mentions, completed=only, asked=[i for i in mentions.asked if i not in only])
+    if re.search(r"\b(?:how many|number of|students|people|kids) (?:\w+ )?(?:took|take|taken|taking)\b|\bif i (?:took|did|had taken)\b", text, _I):
+        # "How many students took ECE 313" is about the course, not the asker.
+        mentions = replace(mentions, asked=[*mentions.asked, *mentions.completed], completed=[])
     if held := _held(text, context, len(mentions.asked)):
         mentions = replace(mentions, completed=[*mentions.completed, *held], asked=[i for i in mentions.asked if i not in held])
     not_taken = _not_taken(text)
@@ -450,6 +453,10 @@ def read_limits(turn: Turn, base: Selection | None = None) -> tuple[Selection, b
         selection.no_labs = True
     if _SAFE_GPA.search(text) and selection.min_gpa is None:
         selection.min_gpa = 3.5
+    if re.search(r"\bph\.?d\b|\bmaster'?s\b", text, _I):
+        selection.graduate = True
+    if re.search(r"\b(?:have|with|has) (?:any |published )?(?:gpa|grade)s? data\b", text, _I):
+        selection.min_students = max(selection.min_students or 0, 1)
     if _GRADUATE.search(text) and not re.search(r"undergrad", text, _I):
         selection.graduate = True
     if _EASY.search(text):

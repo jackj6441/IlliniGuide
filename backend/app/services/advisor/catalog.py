@@ -40,7 +40,7 @@ _PROJECTS = re.compile(r"\b(?:project|team|group)s?\b(?!-?wise)|project-based|gr
 _LABS = re.compile(r"\blab(?:s|oratory|oratories|-based)?\b", re.IGNORECASE)
 _MATH_SUBJECTS = ("MATH", "STAT", "ASRM", "PHYS")
 # The usual one when the catalog accepts several math courses.
-_USUAL_MATH = ("MATH 257", "MATH 285")
+_USUAL_MATH = ("MATH 257", "MATH 285", "MATH 221")
 # Math is not in our catalog, but its usual order is fixed: whoever finished
 # the later course has finished the earlier one.
 _MATH_ORDER = {

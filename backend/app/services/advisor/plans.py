@@ -419,8 +419,11 @@ def explain_plan(turn: Turn, picked: list[str]) -> Reply:
     if picked and (first := turn.catalog.get(picked[0])) and (reasons := [r for r in reasons_for(turn, first) if "it fits" in r or "catalog text" in r]):
         lines.append(f"**{first.course_id}** is there because {listing(reasons)}.")
     asked = turn.named[:1] or turn.context.focus[:1]
-    if turn.has("(?:not|isn't|cant?|can't)\\b[^?]*(?:first|earlier|sooner|semester 1)|stopping|blocking") and asked and (one := turn.catalog.get(asked[0])):
+    if turn.has("(?:not|isn't|cant?|can't)\\b[^?]*(?:first|earlier|sooner|semester 1)|right away|stopping|blocking") and asked and (one := turn.catalog.get(asked[0])):
         at = next((n for n, t in enumerate(turn.context.plan, 1) if one.course_id in t), 0)
+        if at == 1:
+            caution = f" The one caution: it averages {gpa(one)}, so keep the rest of that semester light." if (one.gpa or 4) < 3.0 else ""
+            return Reply("plan", f"You can: **{one.course_id}** is already in semester 1 of this plan.{caution}", turn.context.courses, turn.context)
         missing = turn.catalog.unmet(one, turn.done_set)
         if at > 1 and missing:
             before = [i for t in turn.context.plan[: at - 1] for i in t if any(turn.catalog.expand([i]) & c.course_ids() for c in missing)]

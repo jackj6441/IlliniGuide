@@ -133,6 +133,9 @@ def _consent(turn: Turn, course: CourseFacts) -> Reply:
 
 def false_claim(turn: Turn) -> str:
     """"I heard it has no prerequisites": say first that this is wrong."""
+    claimed = re.search(r"\b(?:since|because|heard|says?|said) ((?:ECE|CS) \d{3}) is (?:only |just )?(\d) (?:credits?|hours?)\b", turn.text, re.I)
+    if claimed and (named_one := turn.catalog.get(claimed.group(1).upper())) and named_one.credits and not named_one.credits[0] <= int(claimed.group(2)) <= named_one.credits[1]:
+        return f"One correction first: {_name(named_one)} is {named_one.credits[0]} hours, not {claimed.group(2)}.\n"
     if not re.search(r"\b(?:heard|hear|told|says?|said|since|because|apparently|thought|i know)\b[^?]*\bno (?:\w+ )?prerequisites?", turn.text, re.I):
         return ""
     course = main_course(turn)
@@ -610,6 +613,11 @@ def covers(session: Session, turn: Turn) -> Reply | None:
         if found:
             lines.append(f"Yes, the catalog text of {_name(course)} points to {label}: “{' '.join(found[:2])}”")
         else:
+            head = words[0] if len(words) > 1 and len(words[0]) >= 6 else ""
+            near = next((s for s in re.split(r"[.;:,]\s+", course.description) if head and re.search(rf"\b{re.escape(head)}\b", s, re.I)), "")
+            if near:
+                lines.append(f"Partly: the catalog text of {_name(course)} doesn't name {label}, but it lists “{near.strip()}”, which is close.")
+                continue
             lines.append(f"The catalog text of {_name(course)} doesn't mention {label}. It covers: {overview(course)}")
             others = [c for c in turn.catalog.merge_cross_listed(turn.catalog.courses.values()) if c.is_ordinary and c not in courses and any(p.search(f"{c.title}. {c.description}") for p in patterns)]
             if not style and 1 <= len(others) <= 12:
@@ -630,7 +638,9 @@ def overview(course: CourseFacts, limit: int = 320) -> str:
         if text and len(text) + len(sentence) > limit:
             break
         text = f"{text} {sentence}".strip()
-    return text[: limit + 80] or summary(course)
+    if len(text) > limit + 80:  # never stop in the middle of a word
+        text = text[: limit + 80].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return text or summary(course)
 
 
 def _use_for(turn: Turn, course: CourseFacts, topic: str) -> str:
@@ -745,7 +755,8 @@ def difficulty(session: Session, turn: Turn) -> Reply | None:
     elif course.gpa < 3.6:
         verdict = f"About average by grades: {_name(course)} {average[3:]}."
     else:
-        verdict = f"No, by grades it's on the easier side: {_name(course)} {average[3:]}."
+        asked_easy = turn.has("easy|easier|easiest|chill|light")
+        verdict = f"{'Yes' if asked_easy else 'No'}, by grades it's on the easier side: {_name(course)} {average[3:]}."
     lines = [f"{wrong} {verdict}" if (wrong := wrong_average(turn, course)) else verdict]
     missing = turn.catalog.unmet(course, turn.done_set)
     if turn.has("should i|wait|avoid|postpone|put (?:it )?off"):
@@ -763,7 +774,7 @@ def difficulty(session: Session, turn: Turn) -> Reply | None:
     regular = course.regular_terms
     if len(regular) >= 4 and abs(regular[-1].gpa - course.gpa) >= 0.08:
         word = "kinder" if regular[-1].gpa > course.gpa else "lower"
-        lines.append(f"The latest term was {word}: {regular[-1].gpa:.2f} in {term_name(regular[-1].term)}.")
+        lines.append(f"The latest regular term was {word}: {regular[-1].gpa:.2f} in {term_name(regular[-1].term)}.")
     if turn.has("worth"):
         lines.append(single.why_it_matters(turn, course))
     in_it = turn.has("cooked|i'm (?:in|taking)|currently|this semester|struggl\\w+|failing")
@@ -876,6 +887,8 @@ def drop(session: Session, turn: Turn) -> Reply | None:
 
 def difference(session: Session, turn: Turn) -> Reply | None:
     ids = turn.named if len(turn.named) >= 2 else [c.course_id for c in options_of(turn)]
+    if len(turn.named) >= 2 and re.search(r"\bcompare (?:it|that|this)\b", turn.text, re.I):
+        ids = list(dict.fromkeys([*(turn.context.focus or turn.context.courses)[:1], *ids]))
     courses = [c for i in ids if (c := turn.catalog.get(i))][:4]
     outside = [i for i in ids if turn.catalog.get(i) is None]
     if len(courses) + len(outside) < 2 or not courses:
@@ -889,8 +902,8 @@ def difference(session: Session, turn: Turn) -> Reply | None:
     courses = turn.catalog.merge_cross_listed(courses)
     lines = [f"The main difference: {'; '.join(f'{_name(c)} is {c.title}' for c in courses)}."] if len(courses) > 1 else []
     for course in courses:
-        needs = requirements(course.clauses) if course.clauses else "no courses"
-        limits = f" ({restrictions(course)})" if not course.is_ordinary and restrictions(course) else ""
+        needs = requirements(course.clauses) if course.clauses else "no listed courses"
+        limits = f" ({restrictions(course)})" if restrictions(course) and (not course.is_ordinary or not course.clauses) else ""
         lines.append(f"- {named(course)}: {overview(course, 260)} Needs {needs}{limits}. {course.credit_hours or ''}, average GPA {gpa(course)}, {course.students:,} students.")
     if twins:
         lines.insert(0, f"{_name(twins[0][0])} and {_name(twins[0][1])} are one class listed under two numbers.")

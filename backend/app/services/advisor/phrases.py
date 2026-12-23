@@ -128,6 +128,8 @@ def readiness(catalog: Catalog, course: CourseFacts, done: set[str]) -> str:
         return f"needs {requirements(course.clauses)}"
     if missing:
         return f"you still need {requirements(missing)}"
+    if "graduate students only" in restrictions(course).lower():
+        return "you have the listed courses, but it is for graduate students only"
     return "you have the listed prerequisites"
 
 

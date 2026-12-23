@@ -17,7 +17,7 @@ from dataclasses import replace
 
 from sqlalchemy.orm import Session
 
-from app.services.advisor import advice, answers, plans, situations
+from app.services.advisor import advice, answers, lookups, personal, plans, situations
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext
 from app.services.advisor.intents import predict
@@ -105,6 +105,8 @@ def _by_shape(turn: Turn, guesses: list[tuple[str, float]]) -> list[tuple[str, f
     top = guesses[0][0]
     if _INJECTION.search(turn.raw):
         return guesses
+    if turn.context.kind != "plan" and top in ("alongside", "next", "refine", "opinion") and not turn.named and advice.goal_of(turn) and turn.has("nvm|never ?mind|actually|instead|rather|sounds more"):
+        return [("find", 1.0), *guesses]  # a new goal, not a change to the old list
     limited = read_limits(turn, turn.context.selection)[1]
     if limited and turn.context.kind == "list" and not turn.named and (top.startswith("no_") or top in ("offtopic", "campus")):
         return [("refine", 1.0), *guesses]  # "only those with more than 50 students"
@@ -136,7 +138,7 @@ def _answer(session: Session, turn: Turn) -> Reply | None:
     if turn.named and not re.search(r"[a-z\u3400-\u9fff]{2}", re.sub(r"\b(?:ece|cs|math|stat|phys)?\s?\d{3}\b|\b(?:ok|or|vs|and|so)\b", "", turn.raw.lower())):
         # Only course numbers.
         return advice.choose(session, turn) if len(turn.named) > 1 else answers.about(session, turn)
-    if not _INJECTION.search(turn.raw) and (reply := situations.answer(session, turn)):
+    if not _INJECTION.search(turn.raw) and (reply := lookups.answer(session, turn) or situations.answer(session, turn) or personal.answer(session, turn)):
         return reply
     guesses = predict(turn.raw, context_kind(turn.context))
     if _INJECTION.search(turn.raw):
@@ -153,7 +155,7 @@ def _answer(session: Session, turn: Turn) -> Reply | None:
     if guesses[0][0] in ("offtopic", "campus") and any(map(turn.catalog.get, turn.named)) and not _INJECTION.search(turn.raw):
         guesses = [g for g in guesses if g[0] not in ("offtopic", "campus")]  # a named course is on topic
     guesses = _phrased(turn, _by_shape(turn, guesses))
-    if guesses[0][0] in ("find", "alongside", "next", "start", "choose") and not turn.named and re.search(r"\b(?:next|over the|for the|in|my last|my) (?:\w+,? )?[2-6] (?:more )?(?:semesters?|sems?|terms?)\b|\b(?:each|per|a) (?:semester|sem|term)\b|\bnext year\b|^[^?]*\b[2-4] (?:semesters|sems|terms)\b", turn.text, re.I):
+    if guesses[0][0] in ("find", "alongside", "next", "start", "choose") and not turn.named and not re.search(r"\bstudents (?:in|per|each) (?:a |each )?(?:semester|sem|term)\b", turn.text, re.I) and re.search(r"\b(?:next|over the|for the|in|my last|my) (?:\w+,? )?[2-6] (?:more )?(?:semesters?|sems?|terms?)\b|\b(?:each|per|a) (?:semester|sem|term)\b|\bnext year\b|^[^?]*\b[2-4] (?:semesters|sems|terms)\b", turn.text, re.I):
         guesses = [("plan", 1.0), *guesses]  # courses spread over terms are a plan
     if guesses[0][0] == "harder" and len(turn.named) == 1 and not re.search(r"\b(?:harder|easier|worse|better|tougher|than|or|vs|which|compared?|as|hardest|easiest)\b", turn.text, re.I):
         guesses = [("difficulty", 1.0)]
@@ -203,6 +205,8 @@ _FIRM: tuple[tuple[str, str], ...] = (
     (r"^\W*(?:please |can you |could you )?compare\b(?=.*(?:ECE|CS) \d{3}.*(?:ECE|CS) \d{3})(?!.*\bwhich (?:one |should|do|would))", "difference"),
     (r"\bno (?:formal |listed |required |real )?prereq", "prerequisites"),
     (r"what(?:'?s| is) next for", "next"),
+    (r"\bcompare (?:it|that|this) (?:with|to|against)\b", "difference"),
+    (r"^[^?]*\bdoes (?:ECE|CS) \d{3} make sense for me\b", "eligibility"),
 )
 
 
@@ -281,6 +285,11 @@ def _again(session: Session, turn: Turn) -> Reply | None:
     for intent, _ in predict(before.raw, context_kind(turn.context))[:_TRIES]:
         if intent != "profile" and (reply := ANSWERS[intent](session, before)):
             who = {"ECE": "For an ECE student:", "CS": "For a CS student:"}[subject] if turn.has("cs|ece|ee|comp ?e|computer|electrical") else "With that in mind:"
+            plain = understand(turn.history[-1], turn.done, turn.history[:-1], turn.context, turn.catalog)
+            same = ANSWERS[intent](session, plain)
+            if same and same.text == reply.text:  # do not claim to have used it
+                return Reply("clarify", "Noted. It doesn't change what the catalog and grades say, so my last answer stands.\n"
+                             "Tell me what you'd like to decide with it, for example which course to take first or whether one is too hard.", [], turn.context)
             reply.text = f"Thanks, that helps. {who}\n{reply.text}"
             return reply
     return None

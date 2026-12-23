@@ -62,7 +62,7 @@ def share_a_semester(turn: Turn, courses: list[CourseFacts]) -> Reply:
     elif problems:
         lead = f"Yes, {bold(chosen)} can share a semester once you have their other prerequisites."
     else:
-        lead = f"It's allowed: you have what the catalog asks for {bold(chosen)}." if doubt else f"Yes. Nothing in the catalog stops you from taking {bold(chosen)} together."
+        lead = f"It's allowed: you have what the catalog asks for {bold(chosen)}." if doubt else f"{'Not a mistake by the rules, since nothing' if turn.has('dumb|stupid|bad idea|crazy|mistake') else 'Yes. Nothing'} in the catalog stops you from taking {bold(chosen)} together."
     if allowed:
         lead += f" {'; '.join(allowed)}."
     hard = [item for item in courses if is_hard(item)]

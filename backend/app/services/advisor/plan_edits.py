@@ -196,7 +196,7 @@ def _rebuild(session: Session | None, turn: Turn, old: list[list[str]], wish: _E
             if len(added) == len(wish.drop) or item in catalog.expand(i for t in terms for i in t):
                 continue
             course = catalog.get(item)
-            if easier and course and (course.gpa or 0) < min((c.gpa or 0) for i in wish.drop if (c := catalog.get(i))):
+            if easier and course and (course.gpa or 0) < min(((c.gpa or 0) for i in wish.drop if (c := catalog.get(i))), default=0):
                 continue
             slot = _slot(turn, terms, item, options, new_term=False)
             if slot is not None:
@@ -334,6 +334,8 @@ def _move(turn: Turn, old: list[list[str]]) -> Reply | None:
         return _put(turn, old, rest, item, slot)
     if now is None and not place:
         return _rebuild(None, turn, old, _Edit(add=[item], notes=[f"**{item}** wasn't in the plan yet."]))
+    if late and not early and turn.named and old and turn.named[0] in old[-1] and turn.has("(?:as )?late(?: as possible|st)?"):
+        return _say(turn, [f"**{turn.named[0]}** is already in the last semester. To move it further I'd need to add a semester: say “make it {len(old) + 1} semesters”, or “drop {turn.named[0]}” if your degree doesn't require it."])
     if late and not early:
         return _put(turn, old, rest, item, now + 1)
     return _pull_forward(turn, old, item, now)
