@@ -7,6 +7,7 @@ bad arguments: the model reads the message and can try again.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
@@ -26,16 +27,18 @@ from app.services.rag.normalize import extract_course_ids
 MAX_RESULTS = 10
 _GRADUATE_LEVEL = 500
 _MIN_STUDENTS_FOR_GPA_ORDER = 100
+# "ECE 400-level courses" and "computer science" name no topic.
+_NO_TOPIC = re.compile(r"\b(?:computer science|electrical engineering|computer engineering|ece|cs|(?:upper|lower|\d{3})[- ]?levels?|levels?|undergraduate|graduate|grad|electives?|easy|hard|good|best)\b", re.I)
 _FILLER = frozenset("a an and are about any class classes course courses for good in learn of on or some the to with".split())
 
 
 # Which filter to drop first when a search finds nothing.
 _LOOSER: tuple[tuple[str, dict[str, Any]], ...] = (
     ("can_take_now", {"can_take_now": False}),
-    ("level", {"min_level": 100, "max_level": 500}),
     ("GPA", {"min_gpa": None, "max_gpa": None}),
     ("credits", {"credits": None}),
     ("no_math and no_projects", {"no_math": False, "no_projects": False}),
+    ("level", {"min_level": 100, "max_level": 500}),
     ("subject", {"subject": ""}),
     ("topic", {"about": ""}),
 )
@@ -54,7 +57,7 @@ def _course_ids(value: Any) -> Any:
 
 
 class SearchCourses(_Args):
-    about: str = Field(default="", max_length=120, description="Topic or career, e.g. 'computer vision' or 'quant finance'. Leave empty to filter only.")
+    about: str = Field(default="", max_length=120, description="Topic or career, e.g. 'computer vision' or 'quant finance'. A course id finds the courses that need it. Leave empty to filter only.")
     subject: Literal["ECE", "CS", ""] = Field(default="", description="Only courses with this prefix.")
     min_level: int = Field(default=100, ge=100, le=500, description="400 means 400-level and above. For '400-level courses' set both levels to 400.")
     max_level: int = Field(default=500, ge=100, le=500, description="400 means nothing above the 400 level.")
@@ -63,6 +66,7 @@ class SearchCourses(_Args):
     credits: int | None = Field(default=None, ge=0, le=5)
     can_take_now: bool = Field(default=False, description="Only courses whose prerequisites the student already has.")
     no_math: bool = Field(default=False, description="Leave out math-heavy courses.")
+    avoid: str = Field(default="", max_length=80, description="Topic the student does NOT want, e.g. 'signal processing'.")
     no_projects: bool = Field(default=False, description="Leave out courses with projects or teamwork.")
     exclude: list[str] = Field(default_factory=list, max_length=30, description="Course ids to leave out.")
     sort: Literal["relevance", "gpa_high", "gpa_low", "enrollment"] = "relevance"
@@ -152,6 +156,7 @@ class Toolbox:
 
     def _matches(self, args: SearchCourses) -> list[CourseFacts]:
         scores = self._relevance(args.about)
+        unwanted = [w[:5] for w in re.findall(r"[a-z]{3,}", args.avoid.lower()) if w not in _FILLER | {"math", "processing", "theory"}]
         left_out = self.catalog.expand(args.exclude) | self.done_set
         found = []
         for course in self.catalog.courses.values():
@@ -170,6 +175,8 @@ class Toolbox:
                 continue
             if args.can_take_now and not self.catalog.is_open(course, self.done_set):
                 continue
+            if any(re.search(rf"\b{w}", f"{course.title} {course.description}", re.I) for w in unwanted):
+                continue
             if args.no_math and course.is_math_heavy or args.no_projects and course.has_projects:
                 continue
             if args.sort.startswith("gpa") and course.students < _MIN_STUDENTS_FOR_GPA_ORDER:
@@ -181,9 +188,9 @@ class Toolbox:
                 return -(course.gpa or 0), 0
             if args.sort == "gpa_low":
                 return course.gpa or 5, 0
-            if args.sort == "enrollment" or scores is None:
-                return -course.students, 0
             graduate = 1.5 if course.number >= _GRADUATE_LEVEL and args.min_level < _GRADUATE_LEVEL else 0
+            if args.sort == "enrollment" or scores is None:
+                return graduate, -course.students
             return graduate - scores[course.course_id], -course.students
 
         return self.catalog.merge_cross_listed(sorted(found, key=order))
@@ -265,8 +272,10 @@ class Toolbox:
     # --- helpers -----------------------------------------------------------
 
     def _relevance(self, about: str) -> dict[str, float] | None:
-        about = about.strip()
-        if not about:
+        if named := self.catalog.expand([i for i in extract_course_ids(about) if self.catalog.get(i)]):
+            return {c.course_id: 1.0 for c in self.catalog.courses.values() if any(named & clause.course_ids() for clause in c.clauses)}
+        about = _NO_TOPIC.sub(" ", about).strip(" ,-")
+        if not [w for w in about.lower().split() if w not in _FILLER]:
             return None
         goal = find_goal(about)
         topics = list(dict.fromkeys([*find_topics(about), *(goal.topics if goal else ())]))

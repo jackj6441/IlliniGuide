@@ -78,6 +78,23 @@ def test_search_by_career_starts_with_the_core_course(box):
     assert all("you have the listed prerequisites" in line or "no prerequisites" in line for line in lines[1:])
 
 
+@pytest.mark.parametrize("about", ["computer science", "CS 500-level courses", ""])
+def test_a_topic_without_content_does_not_filter(box, about):
+    text = box.call("search_courses", {"about": about, "subject": "CS", "min_level": 500, "max_gpa": 3.5})
+    assert "CS 512" in text and "Without the" not in text
+
+
+def test_search_by_course_id_finds_what_it_opens(box):
+    text = box.call("search_courses", {"about": "ECE 210"})
+    assert "ECE 310" in text and "ECE 316" not in text
+
+
+def test_search_leaves_out_an_unwanted_topic(box):
+    wanted = {"subject": "ECE", "min_level": 400, "max_level": 400, "min_gpa": 3.3}
+    assert "ECE 486" in box.call("search_courses", wanted)
+    assert "signal" not in box.call("search_courses", {**wanted, "avoid": "signals math"}).lower()
+
+
 def test_an_empty_search_says_which_filter_blocks_it(catalog):
     text = Toolbox(catalog, []).call("search_courses", {"about": "video games", "can_take_now": True})
     assert "Without the can_take_now filter" in text and "CS 415" in text

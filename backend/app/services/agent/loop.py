@@ -32,6 +32,7 @@ SYSTEM = """You are IlliniGuide, an unofficial course advisor for UIUC ECE and C
 How to work
 - Work out what the student really wants from the whole conversation: their goal, limits and earlier choices still hold unless they change them.
 - Get every course fact from the tools. Never state a course number, GPA, prerequisite or credit from memory. Call a tool again when the facts you need are not in this conversation.
+- "400-level" means 400 to 499; suggest a 500-level course to an undergraduate only when they ask for one. What a student wants to avoid goes into the search as "avoid", and stays there in later searches.
 - For suggestions: search, look at the details of the best few, then decide. For a plan: choose courses that fit the goal, then call make_plan, or check_plan after a change.
 
 How to answer
@@ -110,7 +111,7 @@ async def run_agent(
             evidence.append(facts)
             messages += [
                 {"role": "assistant", "content": text},
-                {"role": "user", "content": f"[Automatic check, not the student] Your answer has mistakes: {'; '.join(wrong[:5])}. Write the corrected answer to the student only, and keep a course only if its facts fit the question. Don't mention this check.{chr(10) * 2 + facts if facts else ''}"},
+                {"role": "user", "content": f"[Automatic check, not the student] Your answer has mistakes: {'; '.join(wrong[:5])}. Write the corrected answer to the student only, and leave out courses you named by guessing unless their facts below really fit the question. Search if you need another one. Don't mention this check.{chr(10) * 2 + facts if facts else ''}"},
             ]
     except Exception as exc:  # the student still gets the engine's answer
         log_failure("agent", exc)
@@ -136,6 +137,8 @@ def _opening(
     facts = [box.call("course_details", {"course_ids": [i]}) for i in dict.fromkeys(named) if box.catalog.get(i)][:MAX_PREFETCH]
     if assumed := sorted(box.catalog.implied(box.done)):
         known.append(f"Assumed completed, because those require them: {', '.join(assumed)}.")
+    if answers and (spoken := [i for i in extract_course_ids(answers[-1]) if box.catalog.get(i)][:MAX_PREFETCH]):
+        known.append(f"Courses in your last answer, in order: {', '.join(spoken)}.")
     if draft:
         known.append(
             "A rules engine without language understanding produced this draft. Its facts are correct, but it may answer "
