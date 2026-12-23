@@ -38,6 +38,8 @@ How to answer
 - The first sentence answers the question: yes or no, a course, a number, a pick. Then the reason, tied to this student's situation.
 - Commit to a recommendation when asked for one. Mention the main trade-off.
 - If the student assumes something false, say so first.
+- "Pick one", "the first one" and "which is easier" are about the courses you just discussed. Choose among those.
+- The completed courses are only the ones listed in the notes. Asking about a course doesn't mean the student took it.
 - Keep every limit the student gave. If nothing fits, say which limit blocks it and give the closest option.
 - Average GPA is only a rough sign of difficulty. You have no data on professors, exams, weekly workload, seats, or degree requirements: say that in one short sentence when asked, then give what you do know.
 - Be short: usually 2 to 6 sentences, or a short list. No headings. Put course ids in **bold**.
@@ -102,9 +104,13 @@ async def run_agent(
             if not rewrites:
                 return None
             rewrites -= 1
+            # Hand over the real facts of the courses it named from memory.
+            unseen = [i for i in dict.fromkeys(extract_course_ids(text)) if i not in box.shown][:MAX_PREFETCH]
+            facts = box.call("course_details", {"course_ids": unseen}) if unseen else ""
+            evidence.append(facts)
             messages += [
                 {"role": "assistant", "content": text},
-                {"role": "user", "content": f"[Automatic check, not the student] Your answer has mistakes: {'; '.join(wrong[:5])}. Write the corrected answer to the student only. Don't mention this check."},
+                {"role": "user", "content": f"[Automatic check, not the student] Your answer has mistakes: {'; '.join(wrong[:5])}. Write the corrected answer to the student only, and keep a course only if its facts fit the question. Don't mention this check.{chr(10) * 2 + facts if facts else ''}"},
             ]
     except Exception as exc:  # the student still gets the engine's answer
         log_failure("agent", exc)

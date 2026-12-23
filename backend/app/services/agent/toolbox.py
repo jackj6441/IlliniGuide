@@ -29,6 +29,18 @@ _MIN_STUDENTS_FOR_GPA_ORDER = 100
 _FILLER = frozenset("a an and are about any class classes course courses for good in learn of on or some the to with".split())
 
 
+# Which filter to drop first when a search finds nothing.
+_LOOSER: tuple[tuple[str, dict[str, Any]], ...] = (
+    ("can_take_now", {"can_take_now": False}),
+    ("level", {"min_level": 100, "max_level": 500}),
+    ("GPA", {"min_gpa": None, "max_gpa": None}),
+    ("credits", {"credits": None}),
+    ("no_math and no_projects", {"no_math": False, "no_projects": False}),
+    ("subject", {"subject": ""}),
+    ("topic", {"about": ""}),
+)
+
+
 class _Args(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -44,7 +56,7 @@ def _course_ids(value: Any) -> Any:
 class SearchCourses(_Args):
     about: str = Field(default="", max_length=120, description="Topic or career, e.g. 'computer vision' or 'quant finance'. Leave empty to filter only.")
     subject: Literal["ECE", "CS", ""] = Field(default="", description="Only courses with this prefix.")
-    min_level: int = Field(default=100, ge=100, le=500, description="400 means 400-level and above.")
+    min_level: int = Field(default=100, ge=100, le=500, description="400 means 400-level and above. For '400-level courses' set both levels to 400.")
     max_level: int = Field(default=500, ge=100, le=500, description="400 means nothing above the 400 level.")
     min_gpa: float | None = Field(default=None, ge=0, le=4)
     max_gpa: float | None = Field(default=None, ge=0, le=4)
@@ -119,6 +131,26 @@ class Toolbox:
     # --- tools -------------------------------------------------------------
 
     def search_courses(self, args: SearchCourses) -> str:
+        found = self._matches(args)
+        lines = []
+        if not found:
+            # An empty result makes a small model fill the gap from memory, so
+            # say which filter blocks it and show what is there without it.
+            for names, change in _LOOSER:
+                if change.items() <= args.model_dump().items():
+                    continue
+                if found := self._matches(args.model_copy(update=change)):
+                    lines.append(f"No course matches all of these filters. Without the {names} filter:")
+                    break
+            else:
+                return "No course matches. Tell the student so. Don't name courses from memory."
+        lines.append(f"{len(found)} courses match" + (f", the first {MAX_RESULTS}:" if len(found) > MAX_RESULTS else ":"))
+        lines += [self._line(course) for course in found[:MAX_RESULTS]]
+        if (goal := find_goal(args.about)) and goal.note:
+            lines.append(f"Note: {goal.note}")
+        return "\n".join(lines)
+
+    def _matches(self, args: SearchCourses) -> list[CourseFacts]:
         scores = self._relevance(args.about)
         left_out = self.catalog.expand(args.exclude) | self.done_set
         found = []
@@ -154,14 +186,7 @@ class Toolbox:
             graduate = 1.5 if course.number >= _GRADUATE_LEVEL and args.min_level < _GRADUATE_LEVEL else 0
             return graduate - scores[course.course_id], -course.students
 
-        merged = self.catalog.merge_cross_listed(sorted(found, key=order))
-        if not merged:
-            return "No course matches all of these filters. Loosen one of them, or tell the student that nothing fits."
-        lines = [f"{len(merged)} courses match" + (f", the first {MAX_RESULTS}:" if len(merged) > MAX_RESULTS else ":")]
-        lines += [self._line(course) for course in merged[:MAX_RESULTS]]
-        if goal := find_goal(args.about):
-            lines += [f"Note: {goal.note}"] if goal.note else []
-        return "\n".join(lines)
+        return self.catalog.merge_cross_listed(sorted(found, key=order))
 
     def course_details(self, args: CourseDetails) -> str:
         return "\n\n".join(self._details(item) for item in args.course_ids)

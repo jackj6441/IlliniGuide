@@ -24,9 +24,10 @@ _CAN = re.compile(
 # "Take it next semester" is only good advice when the student can.
 _ADVISES = re.compile(
     r"\b(?:you should take|i'd (?:take|start with|go with|pick)|i(?: would)? recommend(?: taking)?|start with|(?:^|\W)take) it\b(?=.{0,60}\b(?:now|next (?:semester|term)|this (?:semester|term|spring|fall)|first)\b)", re.I)
-_HEDGED = re.compile(r"\b(?:if|once|after|unless|until|when|not|can't|cannot|don't|need|needs|missing|except|then|still)\b", re.I)
+_HEDGED = re.compile(r"\b(?:if|once|after|unless|until|when|not|can't|cannot|don't|need|needs|missing|except|then|still|compared|than)\b", re.I)
 
 
+_COMPLETED = re.compile(r"\byou(?:'ve| have) (?:already )?(?:completed|taken|finished|passed) it\b|\byou (?:already )?(?:completed|took|finished|passed) it\b", re.I)
 _OTHER_NUMBER = re.compile(r"(?<![\d.,])[1-5]\d\d(?![\d,]|\.\d| (?:students|people))")
 _TITLE = re.compile(r"\b((?:ECE|CS) \d{3})\W{0,4}(?::|\(|–|—|-)\s*\W{0,2}([A-Z][A-Za-z&,'/ -]{5,80})")
 _PREREQ_OF = re.compile(r"\bprerequisites? (?:for|of|to)\b([^.;\n]*)", re.I)
@@ -74,6 +75,8 @@ def _is_rounded(number: str, own: set[str]) -> bool:
 
 def _wrong_eligibility(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
     plain = re.sub(r"\**(?:ECE|CS) \d{3}\**", "it", sentence)
+    if len(ids) == 1 and _COMPLETED.search(plain) and not _HEDGED.search(sentence) and ids[0] not in box.done_set:
+        return [f"the student did not say they completed {ids[0]}"]
     claims = _CAN.search(plain) or _ADVISES.search(plain)
     if len(ids) != 1 or not claims or _HEDGED.search(sentence):
         return []

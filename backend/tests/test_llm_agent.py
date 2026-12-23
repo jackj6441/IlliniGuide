@@ -78,6 +78,18 @@ def test_search_by_career_starts_with_the_core_course(box):
     assert all("you have the listed prerequisites" in line or "no prerequisites" in line for line in lines[1:])
 
 
+def test_an_empty_search_says_which_filter_blocks_it(catalog):
+    text = Toolbox(catalog, []).call("search_courses", {"about": "video games", "can_take_now": True})
+    assert "Without the can_take_now filter" in text and "CS 415" in text
+
+
+def test_a_course_named_from_memory_is_looked_up_for_the_rewrite(box):
+    model = ScriptedModel(ChatMessage("Take **CS 361** for games."), ChatMessage("**CS 361** is about statistics."))
+    answer, _ = ask(model, box)
+    assert answer.text == "**CS 361** is about statistics."
+    assert "CS 361" in model.seen[1][0][-1]["content"].split("\n\n", 1)[1]
+
+
 def test_details_say_whether_this_student_can_take_it(box):
     text = box.call("course_details", {"course_ids": ["ece391", "CS 421", "CS 999"]})
     assert "The student: you have the listed prerequisites" in text
@@ -124,6 +136,10 @@ def test_schemas_are_openai_functions():
         ("**ECE 391** averages about 2.8.", None),
         ("**ECE 391** averages 3.91.", "3.91"),
         ("**ECE 391** is harder than 411, which averages 2.99.", None),
+        ("You already meet its prerequisites, and it is easier compared to CS 421.", None),
+        ("You have already completed **CS 374**, so relax.", "did not say they completed CS 374"),
+        ("Once you have completed **CS 374**, take CS 421.", None),
+        ("You have completed **CS 225**.", None),
         ("**CS 999** is great.", "CS 999"),
         ("**ECE 391: Digital Signal Magic** is next.", "is called Computer Systems Engineering"),
         ("**ECE 220** is a prerequisite for **ECE 391**.", None),
