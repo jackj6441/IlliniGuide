@@ -1,0 +1,226 @@
+"""The LLM tool loop, with a scripted model instead of a real one."""
+
+import asyncio
+import json
+
+import httpx
+import pytest
+from sqlalchemy.orm import Session
+
+from app.db.session import create_db_engine
+from app.schemas import ChatRequest
+from app.services.advising_service import build_chat_response
+from app.services.advisor.catalog import load_catalog
+from app.services.agent import run_agent
+from app.services.agent.grounding import problems_in
+from app.services.agent.toolbox import Toolbox, tool_schemas
+from app.services.llm.schemas import ChatMessage, ToolCall
+from app.services.llm.vllm_backend import VLLMRemoteClient, VLLMServerError
+from app.services.rag.embeddings import MockEmbeddingClient, set_default_embedding_client
+from app.services.tools.trace import ToolTraceCollector
+from scripts.build_serverless_db import build
+
+
+@pytest.fixture(scope="module")
+def engine(tmp_path_factory):
+    path = tmp_path_factory.mktemp("agent") / "corpus.sqlite"
+    build(path, MockEmbeddingClient())
+    return create_db_engine(f"sqlite:///{path}")
+
+
+@pytest.fixture(scope="module")
+def catalog(engine):
+    with Session(engine) as session:
+        return load_catalog(session)
+
+
+@pytest.fixture
+def box(catalog):
+    return Toolbox(catalog, ["ECE 110", "ECE 120", "ECE 220", "CS 225"])
+
+
+class ScriptedModel:
+    backend_name = "vllm_remote"
+    model_name = "scripted"
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.seen = []
+
+    async def chat(self, messages, tools, *, allow_tools, max_tokens):
+        self.seen.append((list(messages), allow_tools))
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def call(name, **arguments):
+    return ChatMessage("", (ToolCall("c1", name, json.dumps(arguments)),))
+
+
+def ask(model, box, question="what should I take", **more):
+    trace = ToolTraceCollector()
+    return asyncio.run(run_agent(model, box, question, trace, **more)), trace
+
+
+# --- tools -----------------------------------------------------------------
+
+
+def test_search_keeps_every_filter(box):
+    text = box.call("search_courses", {"min_level": 500, "subject": "ECE", "max_gpa": 3.5})
+    assert "ECE 512" in text and "ECE 585" in text and "ECE 428:" not in text and "/ ECE 428" not in text
+
+
+def test_search_by_career_starts_with_the_core_course(box):
+    lines = box.call("search_courses", {"about": "firmware", "can_take_now": True}).splitlines()
+    assert "ECE 391" in lines[1]
+    assert all("you have the listed prerequisites" in line or "no prerequisites" in line for line in lines[1:])
+
+
+def test_details_say_whether_this_student_can_take_it(box):
+    text = box.call("course_details", {"course_ids": ["ece391", "CS 421", "CS 999"]})
+    assert "The student: you have the listed prerequisites" in text
+    assert "you still need" in text and "CS 999 is not in" in text
+
+
+def test_check_plan_finds_a_wrong_order(catalog):
+    box = Toolbox(catalog, ["CS 124", "CS 128", "MATH 221"])
+    bad = box.call("check_plan", {"semesters": [["CS 225"], ["CS 173"]]})
+    good = box.call("check_plan", {"semesters": [["CS 173"], ["CS 225"]]})
+    assert "PROBLEMS: CS 225 in semester 1 still needs" in bad
+    assert "PROBLEMS" not in good
+
+
+def test_make_plan_respects_the_credit_limit(box):
+    text = box.call("make_plan", {"wanted": ["ECE 391", "ECE 385", "CS 341"], "semesters": 2, "courses_per_semester": 3, "max_credits": 7})
+    assert "The order is valid" in text
+    hours = [int(line.split("(")[1].split()[0].split("-")[0]) for line in text.splitlines() if line.startswith("Semester")]
+    assert hours and max(hours) <= 7
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [("search_courses", {"min_level": 9000}), ("course_details", {}), ("path_to_course", {"course_id": "hello"}), ("rm", {}), ("make_plan", {"wanted": "nothing"})],
+)
+def test_bad_calls_return_text_instead_of_raising(box, name, arguments):
+    assert isinstance(box.call(name, arguments), str)
+
+
+def test_schemas_are_openai_functions():
+    for item in tool_schemas():
+        assert item["type"] == "function"
+        assert item["function"]["parameters"]["type"] == "object"
+
+
+# --- grounding ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("answer", "problem"),
+    [
+        ("Take **ECE 391** now.", None),
+        ("**ECE 391** averages 2.82.", None),
+        ("**ECE 391** averages about 2.8.", None),
+        ("**ECE 391** averages 3.91.", "3.91"),
+        ("**CS 999** is great.", "CS 999"),
+        ("**ECE 391: Digital Signal Magic** is next.", "is called Computer Systems Engineering"),
+        ("**ECE 220** is a prerequisite for **ECE 391**.", None),
+        ("**ECE 391** is a prerequisite for **ECE 470**.", "not a listed prerequisite of ECE 470"),
+        ("**ECE 391** is not a prerequisite for **ECE 470**.", None),
+        ("You can take **CS 421** now.", "can't take CS 421 yet"),
+        ("You can take **CS 421** once you finish CS 374.", None),
+    ],
+)
+def test_grounding_check(box, answer, problem):
+    evidence = box.call("course_details", {"course_ids": ["ECE 391", "ECE 470", "CS 421", "CS 374", "ECE 220"]})
+    found = "; ".join(problems_in(answer, box, evidence))
+    assert (problem in found) if problem else not found, found
+
+
+# --- loop --------------------------------------------------------------------
+
+
+def test_the_model_looks_up_then_answers(box):
+    model = ScriptedModel(call("search_courses", about="embedded"), ChatMessage("Take **ECE 391** next."))
+    answer, trace = ask(model, box)
+    assert answer.text == "Take **ECE 391** next." and answer.courses == ["ECE 391"]
+    assert trace.tool_names() == ["llm_chat", "search_courses", "llm_chat"]
+    assert model.seen[1][0][-1]["role"] == "tool"
+
+
+def test_a_wrong_fact_is_rewritten_once(box):
+    model = ScriptedModel(ChatMessage("**ECE 391** averages 3.99."), ChatMessage("**ECE 391** averages 2.82."))
+    answer, _ = ask(model, box, "is ECE 391 hard")
+    assert answer.text == "**ECE 391** averages 2.82."
+    assert "3.99" in model.seen[1][0][-1]["content"]
+
+
+def test_a_model_that_keeps_lying_is_not_shown(box):
+    model = ScriptedModel(ChatMessage("**ECE 391** averages 3.99."), ChatMessage("**ECE 391** averages 3.98."))
+    answer, trace = ask(model, box, "is ECE 391 hard")
+    assert answer is None and "grounding check" in trace.notes()[0]
+
+
+def test_the_model_cannot_loop_forever(box):
+    model = ScriptedModel(*[call("search_courses", about="ai")] * 4, ChatMessage("Take **ECE 391**."))
+    answer, _ = ask(model, box)
+    assert answer is not None
+    assert [allowed for _, allowed in model.seen] == [True, True, True, True, False]
+
+
+def test_an_unknown_tool_name_is_not_a_metrics_label(box):
+    model = ScriptedModel(call("x" * 30), ChatMessage("Hi."))
+    _, trace = ask(model, box)
+    assert "unknown_tool" in trace.tool_names()
+
+
+def test_earlier_answers_are_matched_to_their_questions(box):
+    model = ScriptedModel(ChatMessage("ok"))
+    ask(model, box, history=["q1", "q2", "q3"], answers=["", "a3"])
+    roles = [(m["role"], m["content"]) for m in model.seen[0][0][1:-1]]
+    assert roles == [("user", "q1"), ("user", "q2"), ("user", "q3"), ("assistant", "a3")]
+
+
+# --- service -------------------------------------------------------------------
+
+
+def _chat(engine, model, monkeypatch, **request):
+    monkeypatch.setenv("LLM_TOOLS", "true")
+    set_default_embedding_client(MockEmbeddingClient())
+    try:
+        with Session(engine) as session:
+            return asyncio.run(build_chat_response(ChatRequest(**request), session, model))
+    finally:
+        set_default_embedding_client(None)
+
+
+def test_service_shows_the_llm_answer_with_sources(engine, monkeypatch):
+    model = ScriptedModel(ChatMessage("Yes. **ECE 391** averages a 2.82 GPA."))
+    response = _chat(engine, model, monkeypatch, message="is ECE 391 hard?")
+    assert response.answer_mode == "llm"
+    assert {c.source_name for c in response.citations} == {"UIUC Course Catalog", "UIUC GPA Dataset"}
+    assert response.context.courses == ["ECE 391"]
+
+
+def test_service_falls_back_when_the_model_is_down(engine, monkeypatch):
+    model = ScriptedModel(VLLMServerError("down"))
+    response = _chat(engine, model, monkeypatch, message="What are the prerequisites of ECE 391?")
+    assert response.answer_mode == "evidence_only" and "ECE 220" in response.answer
+
+
+# --- HTTP client ----------------------------------------------------------------
+
+
+def test_client_sends_tools_and_reads_the_calls():
+    sent = {}
+
+    def server(request):
+        sent.update(json.loads(request.content))
+        message = {"content": "<think>hm</think>", "tool_calls": [{"id": "a", "function": {"name": "search_courses", "arguments": "{}"}}]}
+        return httpx.Response(200, json={"choices": [{"message": message}], "usage": {"prompt_tokens": 9}})
+
+    client = VLLMRemoteClient("http://llm", "m", transport=httpx.MockTransport(server))
+    reply = asyncio.run(client.chat([{"role": "user", "content": "hi"}], tool_schemas(), allow_tools=False))
+    assert reply.tool_calls == (ToolCall("a", "search_courses", "{}"),) and reply.content == "" and reply.prompt_tokens == 9
+    assert sent["tool_choice"] == "none" and len(sent["tools"]) == 6

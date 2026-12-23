@@ -1,4 +1,5 @@
 import json
+import os
 from collections.abc import AsyncIterator
 from dataclasses import asdict, dataclass, replace
 from time import perf_counter
@@ -20,11 +21,15 @@ from app.schemas import (
 )
 from app.observability.request_log import log_failure
 from app.services.advisor import Reply, respond
+from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext, Selection
-from app.services.answer_synthesis import MODE_EVIDENCE_ONLY, build_answer, stream_answer
+from app.services.advisor.language import understand
+from app.services.agent import run_agent
+from app.services.agent.toolbox import Toolbox
+from app.services.answer_synthesis import MODE_EVIDENCE_ONLY, MODE_LLM, build_answer, stream_answer
 from app.services.citations import citations_from_results
 from app.services.llm import LLMClient, create_llm_client
-from app.services.llm.client import BACKEND_EVIDENCE_ONLY
+from app.services.llm.client import BACKEND_EVIDENCE_ONLY, EvidenceOnlyClient
 from app.services.tools.compare_tools import compare_courses
 from app.services.tools.course_tools import get_course_profile
 from app.services.tools.gpa_tools import get_gpa_stats
@@ -64,6 +69,8 @@ async def _prepare_chat(
     started_at = perf_counter()
     collector = ToolTraceCollector()
     client = llm_client or create_llm_client()
+    if _uses_tools(client) and db_session is not None:
+        return await _prepare_agent_chat(request, db_session, client, collector, started_at)
     reply, question = await run_in_threadpool(_ask_advisor, db_session, request, collector, client)
     if reply is not None:
         plan, results, answer = reply
@@ -75,6 +82,60 @@ async def _prepare_chat(
     # token streaming), so they go to the threadpool.
     results = await run_in_threadpool(_run_tools, db_session, plan, collector)
     return _PreparedChat(plan, results, collector, client, started_at, _remember(request, _context_of(plan, results)))
+
+
+def _enabled(name: str, default: str) -> bool:
+    return os.getenv(name, default).strip().lower() in {"1", "true", "yes"}
+
+
+def _uses_tools(client: LLMClient) -> bool:
+    """Opt-in: the model server must be started with a tool-call parser."""
+    return _enabled("LLM_TOOLS", "false") and hasattr(client, "chat")
+
+
+async def _prepare_agent_chat(
+    request: ChatRequest, db_session: Session, client: LLMClient, collector: ToolTraceCollector, started_at: float
+) -> _PreparedChat:
+    """The LLM answers with tools; the rules engine drafts and is the fallback."""
+    (plan, results, reply), box = await run_in_threadpool(_draft, db_session, request, collector)
+    answer = await run_agent(
+        client, box, request.message, collector,
+        history=request.history, answers=request.answers[-len(request.history):] if request.history else (),
+        draft=reply.text if _enabled("LLM_TOOLS_DRAFT", "true") else None,
+    )
+    if answer is None:
+        return _PreparedChat(plan, results, collector, client, started_at, _remember(request, reply.context), reply.text)
+    collector.answer_mode = MODE_LLM
+    results = await run_in_threadpool(_evidence_for, db_session, answer.courses, answer.text)
+    context = reply.context
+    if set(answer.courses) - set(context.courses):
+        # Follow what the student saw, not the draft they never saw.
+        context = ConversationContext(courses=answer.courses[:24], focus=answer.courses[:1], selection=context.selection)
+    return _PreparedChat(plan, results, collector, client, started_at, context, answer.text)
+
+
+def _draft(
+    db_session: Session, request: ChatRequest, collector: ToolTraceCollector
+) -> tuple[tuple[ToolPlan, DispatchedResults, Reply], Toolbox]:
+    catalog = load_catalog(db_session)
+    shown = request.context or ConversationContext()
+    done = understand(request.message, request.completed_courses, request.history, shown, catalog).done
+    drafted, _ = _ask_advisor(db_session, request, collector, EvidenceOnlyClient())
+    if drafted is None:
+        reply = Reply("not_in_data", "I'm not sure what you'd like to know. Name a course or tell me your goal.", [], shown)
+        drafted = (ToolPlan("course_qa", [], None, request.completed_courses, [], []), DispatchedResults(), reply)
+    db_session.close()
+    return drafted, Toolbox(catalog, done)
+
+
+def _evidence_for(db_session: Session, courses: list[str], text: str) -> DispatchedResults:
+    """The sources behind an answer. One that quotes grades must also cite
+    the grade data, not only the catalog."""
+    profiles = {item: get_course_profile(db_session, item) for item in courses[:8]}
+    quotes_grades = any(word in text for word in ("GPA", "averages", "graded students"))
+    grades = {item: get_gpa_stats(db_session, item) for item in courses[:8]} if quotes_grades else {}
+    db_session.close()
+    return DispatchedResults(course_profiles=profiles, gpa_stats=grades)
 
 
 _LLM_KINDS = frozenset({
@@ -108,10 +169,7 @@ def _ask_advisor(
             return None, question or request.message
         collector.set_intent(reply.intent)
         with collector.time_tool("advisor", {"kind": reply.kind}) as span:
-            profiles = {item: get_course_profile(db_session, item) for item in reply.courses[:8]}
-            # An answer that quotes grades must cite the grade data, not only the catalog.
-            quotes_grades = any(word in reply.text for word in ("GPA", "averages", "graded students"))
-            grades = {item: get_gpa_stats(db_session, item) for item in reply.courses[:8]} if quotes_grades else {}
+            results = _evidence_for(db_session, reply.courses, reply.text)
             summary: dict = {"n_courses": len(reply.courses)}
             if reply.readiness is not None:
                 summary["readiness"] = reply.readiness
@@ -123,7 +181,7 @@ def _ask_advisor(
     db_session.close()
     collector.answer_mode = MODE_EVIDENCE_ONLY
     plan = ToolPlan(reply.intent, reply.courses, None, request.completed_courses, [], [])
-    return (plan, DispatchedResults(course_profiles=profiles, gpa_stats=grades), reply), request.message
+    return (plan, results, reply), request.message
 
 
 def _remember(request: ChatRequest, context: ConversationContext) -> ConversationContext:

@@ -8,6 +8,7 @@ import type {
 } from "./types";
 
 const MAX_HISTORY = 6; // backend limit, see MAX_HISTORY_TURNS
+const MAX_ANSWER_CHARS = 4000; // backend limit of the same name
 
 async function request(path: string, body?: unknown, signal?: AbortSignal) {
   let response: Response;
@@ -74,6 +75,8 @@ export async function* streamChat(
   options: {
     completedCourses: string[];
     history: string[];
+    // The answer to each question in `history`; "" when it failed.
+    answers: string[];
     context: ConversationContext | null;
     debug: boolean;
     signal: AbortSignal;
@@ -85,6 +88,7 @@ export async function* streamChat(
       message,
       completed_courses: options.completedCourses,
       history: options.history.slice(-MAX_HISTORY),
+      answers: options.answers.slice(-MAX_HISTORY).map((text) => text.slice(0, MAX_ANSWER_CHARS)),
       context: options.context,
       debug: options.debug,
     },

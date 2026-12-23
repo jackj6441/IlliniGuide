@@ -12,6 +12,7 @@ MAX_MESSAGE_CHARS = 2000
 MAX_HISTORY_TURNS = 6
 MAX_COMPLETED_COURSES = 60
 MAX_COMPARE_COURSES = 4
+MAX_ANSWER_CHARS = 4000
 
 Message = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_MESSAGE_CHARS)
@@ -37,6 +38,12 @@ class ChatRequest(BaseModel):
     # Earlier questions in this conversation, oldest first. The client owns
     # them so the backend stays stateless; they only resolve references.
     history: list[Message] = Field(default_factory=list, max_length=MAX_HISTORY_TURNS)
+    # The answers to the newest of those questions, oldest first. Only an LLM
+    # reads them, so that "the second one" means something to it. The client
+    # could change them, which affects nobody else's conversation.
+    answers: list[Annotated[str, StringConstraints(max_length=MAX_ANSWER_CHARS)]] = Field(
+        default_factory=list, max_length=MAX_HISTORY_TURNS
+    )
     # ``context`` from the previous response, unchanged. It resolves "the second
     # one" and "anything else?". Optional.
     context: ConversationContext | None = None

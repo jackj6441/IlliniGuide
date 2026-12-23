@@ -1,0 +1,117 @@
+"""Check an LLM answer against the catalog before a student sees it.
+
+The model writes the sentences, so it can also write a wrong fact. These can
+be checked exactly: which courses appear in the evidence, their titles and
+GPAs, "X is a prerequisite for Y", and whether this student can take a course
+now. Opinions and wording are not checked.
+"""
+
+from __future__ import annotations
+
+import re
+
+from app.services.advisor.phrases import requirements
+from app.services.agent.toolbox import Toolbox
+from app.services.rag.normalize import extract_course_ids
+
+_GPA = re.compile(r"(?<![\d.])([0-4]\.\d{1,2})(?!\d|\.\d)")
+_SPLIT = re.compile(r"\n+|(?<=[.!?。！？])\s+")
+_CAN = re.compile(
+    r"\byou(?:'re| are)? (?:can (?:already )?take|already meet|meet|already have|have) (?:it |this |all |the )?(?:now|right now|next semester|.{0,30}prerequisites?)"
+    r"|\byou(?:'re| are) (?:eligible|ready) (?:for|to take)|\bopen to you (?:now|right now)",
+    re.I,
+)
+_HEDGED = re.compile(r"\b(?:if|once|after|unless|until|when|not|can't|cannot|don't|need|needs|missing|except|then|still)\b", re.I)
+
+
+_TITLE = re.compile(r"\b((?:ECE|CS) \d{3})\W{0,4}(?::|\(|–|—|-)\s*\W{0,2}([A-Z][A-Za-z&,'/ -]{5,80})")
+_PREREQ_OF = re.compile(r"\bprerequisites? (?:for|of|to)\b([^.;\n]*)", re.I)
+_NOT = re.compile(r"\b(?:not|isn't|no|never|neither)\b|n't\b", re.I)
+
+
+def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
+    """What is wrong, in words the model can act on. Empty when it is sound."""
+    found: list[str] = []
+    known = set(extract_course_ids(evidence)) | set(box.shown) | box.done_set
+    for item in dict.fromkeys(extract_course_ids(answer)):
+        if item not in known:
+            found.append(f"{item} was not returned by any tool; look it up or leave it out")
+    numbers = set(_GPA.findall(evidence))
+    for sentence in filter(None, _SPLIT.split(answer)):
+        ids = extract_course_ids(sentence)
+        found += _wrong_gpas(sentence, ids, box, numbers)
+        found += _wrong_eligibility(sentence, ids, box)
+        found += _wrong_titles(sentence, box)
+        found += _wrong_prerequisites(sentence, box)
+    return list(dict.fromkeys(found))
+
+
+def _wrong_gpas(sentence: str, ids: list[str], box: Toolbox, evidence: set[str]) -> list[str]:
+    wrong = []
+    facts = [c for i in ids if (c := box.catalog.get(i))]
+    own = {f"{value:.2f}" for c in facts for value in [c.gpa, *(t.gpa for t in c.terms)] if value is not None}
+    for number in _GPA.findall(sentence):
+        if number in evidence and (not facts or number in own or len(number) < 4):
+            continue
+        if number in own or _is_rounded(number, own):
+            continue
+        if number not in evidence:
+            wrong.append(f"the number {number} is in no tool result")
+        elif len(facts) == 1:
+            real = f"{facts[0].gpa:.2f}" if facts[0].gpa is not None else "not published"
+            if re.search(r"gpa|average|grade", sentence, re.I) and not re.search(r"\b(?:above|below|under|over|than|least|vs)\b", sentence, re.I):
+                wrong.append(f"{number} is not a GPA of {facts[0].course_id}; its average is {real}")
+    return wrong
+
+
+def _is_rounded(number: str, own: set[str]) -> bool:
+    return len(number) == 3 and any(f"{float(item):.1f}" == number for item in own)
+
+
+def _wrong_eligibility(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
+    plain = re.sub(r"\**(?:ECE|CS) \d{3}\**", "it", sentence)
+    if len(ids) != 1 or not _CAN.search(plain) or _HEDGED.search(sentence):
+        return []
+    course = box.catalog.get(ids[0])
+    if course is None or course.course_id in box.done_set:
+        return []
+    unmet = box.catalog.unmet(course, box.done_set)
+    if not unmet:
+        return []
+    return [f"the student can't take {course.course_id} yet: it still needs {requirements(unmet)}"]
+
+
+def _words(text: str) -> set[str]:
+    """Word starts, so "Programming" matches the catalog's "Progrmg"."""
+    return {w[:4].lower() for w in re.findall(r"[A-Za-z]{3,}", text)} - {"and", "the", "for", "with", "intr"}
+
+
+def _wrong_titles(sentence: str, box: Toolbox) -> list[str]:
+    wrong = []
+    for course_id, written in _TITLE.findall(sentence):
+        course = box.catalog.get(course_id)
+        words = _words(written)
+        # Only text in Title Case can be meant as a title.
+        capitals = sum(w[0].isupper() for w in written.split() if len(w) > 3)
+        if course is None or len(words) < 2 or capitals < 2:
+            continue
+        if not words & _words(f"{course.title} {course.description}"):
+            wrong.append(f"{course_id} is called {course.title}, not {written.strip()}")
+        elif not words & _words(course.title) and capitals >= len([w for w in written.split() if len(w) > 3]):
+            wrong.append(f"{course_id} is called {course.title}, not {written.strip()}")
+    return wrong
+
+
+def _wrong_prerequisites(sentence: str, box: Toolbox) -> list[str]:
+    match = _PREREQ_OF.search(sentence)
+    if match is None or _NOT.search(sentence):
+        return []
+    before = extract_course_ids(sentence[: match.start()])
+    targets = [c for i in extract_course_ids(match.group(1)) if (c := box.catalog.get(i))]
+    if len(before) != 1:
+        return []
+    names = box.catalog.expand(before)
+    return [
+        f"{before[0]} is not a listed prerequisite of {c.course_id}, which needs {requirements(c.clauses) or 'nothing listed'}"
+        for c in targets if not any(names & clause.course_ids() for clause in c.clauses)
+    ]

@@ -116,6 +116,10 @@ export default function ChatPage() {
 
   const send = async (message: string) => {
     const history = state.messages.filter((m) => m.role === "user").map((m) => m.content);
+    const answers = state.messages.flatMap((m, i) => {
+      const next = state.messages[i + 1];
+      return m.role === "user" ? [next?.role === "assistant" ? next.content : ""] : [];
+    });
     // Lets "the second one" and "anything else?" refer to the last answer.
     const context = state.messages.filter((m) => m.meta).pop()?.meta?.context ?? null;
     dispatch({ type: "user_send", id: nextId(), content: message });
@@ -127,6 +131,7 @@ export default function ChatPage() {
       const events = streamChat(message, {
         completedCourses,
         history,
+        answers,
         context,
         debug,
         signal: controller.signal,
