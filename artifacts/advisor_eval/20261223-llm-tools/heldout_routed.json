@@ -1,0 +1,1079 @@
+[
+{
+"id": "h01",
+"persona": "freshman",
+"completed": [],
+"turns": [
+{
+"question": "hii so im starting in the fall as EE and never touched a circuit in my life, everyone in the groupchat says 110 is a weedout?? is it that bad",
+"answer": "About average by grades: **ECE 110** averages 3.21 over 5,566 graded students.\nIt's a first course, with no prerequisites, so it is built for people who are new to this. Start assignments early and use office hours.\nThe latest regular term was kinder: 3.37 in Spring 2026.\nGPA is only a rough sign of difficulty.",
+"mode": "evidence_only",
+"latency_ms": 1295,
+"notes": [],
+"calls": []
+},
+{
+"question": "and 120, is that worse or better",
+"answer": "About the same by grades: **ECE 110** averages 3.21 and **ECE 120** 3.29.\n- **ECE 110: Introduction to Electronics** — 3.21 (5,566 students)\n- **ECE 120: Introduction to Computing** — 3.29 (4,543 students)\n\nGPA is only a rough sign of difficulty. It also depends on the instructor and who takes the class.",
+"mode": "evidence_only",
+"latency_ms": 120,
+"notes": [],
+"calls": []
+},
+{
+"question": "could i just do both in the same semester or is that asking for it",
+"answer": "Yes. Nothing in the catalog stops you from taking **ECE 110** and **ECE 120** together.\nAverage GPAs: 3.21 for ECE 110 and 3.29 for ECE 120. Together that is 7 credit hours.",
+"mode": "evidence_only",
+"latency_ms": 96,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h02",
+"persona": "freshman",
+"completed": [
+"ECE 110",
+"ECE 120",
+"MATH 221",
+"MATH 231"
+],
+"turns": [
+{
+"question": "got a C+ in 120 and now im kinda terrified of 220. whats actually in it",
+"answer": "After **ECE 120** and **ECE 220**, the usual next step is **ECE 385** and **ECE 391**:\n- **ECE 385: Digital Systems Laboratory**: average GPA 3.51; you'd have the prerequisites. It leads to ECE 445 (Senior Design Project Lab), ECE 411 (Computer Organization & Design), ECE 425 (Intro to VLSI System Design), and ECE 395 (Advanced Digital Projects Lab).\n- **ECE 391: Computer Systems Engineering**: average GPA 2.82; you'd have the prerequisites. It leads to CS 421 (Programming Languages & Compilers), CS 425 (Distributed Systems), CS 427 (Software Engineering I), CS 438 (Computer Networks), and 14 more.\nThen:\n- **ECE 210: Analog Signal Processing**: average GPA 2.69; needs PHYS 212 and (MATH 285 or MATH 286, same semester is fine) first.\n- **ECE 313: Probability with Engrg Applic**: average GPA 2.90; needs MATH 257 or MATH 416 first.\n- **ECE 310: Digital Signal Processing**: average GPA 3.00; needs ECE 210 first.\nTell me a goal, such as AI, chips or systems, and I'll point further ahead. I don't have degree requirements.",
+"mode": "evidence_only",
+"latency_ms": 894,
+"notes": [],
+"calls": []
+},
+{
+"question": "do ppl usually do ok",
+"answer": "About average by grades: **ECE 385** averages 3.51 over 3,957 graded students.\nThe latest regular term was kinder: 3.76 in Spring 2026.\nPrerequisites: you have the listed prerequisites.\nGPA is only a rough sign of difficulty.",
+"mode": "evidence_only",
+"latency_ms": 393,
+"notes": [],
+"calls": []
+},
+{
+"question": "what does it open up for me if i survive it",
+"answer": "4 ECE/CS courses list **ECE 385** as a prerequisite or one of the options. The largest:\n- **ECE 445: Senior Design Project Lab**: average GPA 3.39\n- **ECE 411: Computer Organization & Design**: average GPA 2.99\n- **ECE 425: Intro to VLSI System Design**: average GPA 3.18\n- **ECE 395: Advanced Digital Projects Lab**: average GPA 3.65",
+"mode": "evidence_only",
+"latency_ms": 200,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h03",
+"persona": "freshman",
+"completed": [
+"CS 124"
+],
+"turns": [
+{
+"question": "wait since i did 124 already i can go straight to 225 right? my roommate did",
+"answer": "Not yet. For **CS 225** you still need (CS 126 or CS 128 or ECE 220) and (discrete math such as CS 173).\nQuickest order: CS 128 + MATH 221 → CS 173 → CS 225. You could take **CS 128** and **MATH 221** next.\nCatalog text: CS 126 or CS 128 or ECE 220; One of CS 173, CS 413, MATH 213, MATH 314, MATH 347, MATH 412, or MATH 413.\nConfirm with an advisor.",
+"mode": "evidence_only",
+"latency_ms": 902,
+"notes": [],
+"calls": []
+},
+{
+"question": "ugh ok. so whats the fastest order to get there",
+"answer": "**CS 225** is 2 semesters of prerequisites away. The shortest order:\n1. **CS 128** (Introduction to Computer Science II, GPA 3.59) + **MATH 221**\n2. **CS 173** (Discrete Structures, GPA 3.16)\n3. **CS 225** (Data Structures, GPA 3.46)\nMATH 221 is outside ECE/CS and may have prerequisites I can't see.\nCS 225 accepts alternatives: CS 126 or CS 128 or ECE 220; CS 173 or CS 413 or MATH 213 or MATH 314 or MATH 347 or MATH 412 or MATH 413.\nIt assumes each course is offered when you need it.",
+"mode": "evidence_only",
+"latency_ms": 387,
+"notes": [],
+"calls": []
+},
+{
+"question": "does the discrete one have to come before 128 or can they overlap",
+"answer": "**CS 173** (Discrete Structures) must come before **CS 128** because **CS 128** requires **CS 124** (which you have) but **CS 173** is a separate prerequisite for **CS 225**, not for **CS 128**. \n\nYou can take **CS 128** and **CS 173** in parallel if you have the time, but **CS 173** is not a prerequisite for **CS 128**. However, **CS 173** is required for **CS 225**, so you’ll need to complete it before taking **CS 225**. \n\nFor **CS 173**, you still need **MATH 220** or **MATH 221**. Take those first if you haven’t already.",
+"mode": "llm",
+"latency_ms": 11426,
+"notes": [],
+"calls": [
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"CS 128",
+"CS 173"
+]
+}
+}
+]
+}
+]
+},
+{
+"id": "h04",
+"persona": "freshman",
+"completed": [],
+"turns": [
+{
+"question": "im in business undecided on minor, want ONE coding class that wont wreck my gpa and doesnt need calculus",
+"answer": "Try one first course from each side:\n- **CS 124** is the first programming course, and the start of CS. It lists only high-school math. Average GPA 3.59.\n- **ECE 110** is the first electronics course, and the start of ECE. It lists no prerequisites. Average GPA 3.21.\nIf you want to learn to program, or you're undecided, start with **CS 124**. Next come **CS 128** and **CS 173** for CS, or **ECE 120** and **ECE 220** for ECE. ECE 120 is restricted to ECE majors.\nAre you leaning toward software or hardware? I can lay out the next semesters.",
+"mode": "evidence_only",
+"latency_ms": 792,
+"notes": [],
+"calls": []
+},
+{
+"question": "which of those is the least math-y",
+"answer": "**CS 173** is the least math-heavy among these, with only discrete math (MATH 220 or 221) as a prerequisite. It’s a foundational course for CS and has an average GPA of 3.16. If you want to avoid calculus entirely, this is your best bet.",
+"mode": "llm",
+"latency_ms": 7021,
+"notes": [],
+"calls": [
+{
+"tool": "search_courses",
+"args": {
+"about": "no math",
+"subject": "CS",
+"min_level": 100,
+"max_level": 400,
+"no_math": true,
+"avoid": "calculus",
+"sort": "gpa_high"
+}
+}
+]
+},
+{
+"question": "does it count toward the CS minor?",
+"answer": "I don't have degree requirements, so I can't tell whether something counts. What I can say about **CS 173**: Discrete Structures, 3 hours, needs (CS 124 or CS 125 or ECE 220) and (MATH 220 or MATH 221).\nIn the catalog, 7 ECE/CS courses list it as a prerequisite or option.\nYour degree audit or the department's advising office can confirm it.",
+"mode": "evidence_only",
+"latency_ms": 7,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h05",
+"persona": "freshman",
+"completed": [
+"ECE 110",
+"ECE 120",
+"ECE 220",
+"PHYS 211",
+"PHYS 212",
+"MATH 221",
+"MATH 231",
+"MATH 241",
+"MATH 285"
+],
+"turns": [
+{
+"question": "210 has the scariest average ive seen lol. why is it so low",
+"answer": "Yes, it's one of the tougher ones. By grades **ECE 210** is hard: it averages 2.69 over 4,091 graded students, and 99% of ECE/CS courses with 100+ students grade higher.\nThe latest regular term was kinder: 2.80 in Spring 2026.\nPrerequisites: you have the listed prerequisites.\nGPA is only a rough sign of difficulty.",
+"mode": "evidence_only",
+"latency_ms": 112,
+"notes": [],
+"calls": []
+},
+{
+"question": "can i take 205 instead of it, looks way chiller",
+"answer": "No, they are different courses: **ECE 205** is Electrical and Electronic Circuits and **ECE 210** is Analog Signal Processing.\nThe catalog doesn't forbid credit for both.\nEither one counts as a prerequisite for **ECE 340**, **ECE 333**, and **ECE 414**.\n- **ECE 205: Electrical and Electronic Circuits**: ECE 205 is an introductory course on circuit analysis and electronics for non-majors in engineering.\n- **ECE 210: Analog Signal Processing**: Analog signal processing, with an emphasis on underlying concepts from circuit and system analysis: linear systems; review of elementary circuit analysis; differential equation models of linear…",
+"mode": "evidence_only",
+"latency_ms": 93,
+"notes": [],
+"calls": []
+},
+{
+"question": "what would i be locked out of if i did that",
+"answer": "4 ECE/CS courses list **ECE 205** as a prerequisite or one of the options. The largest:\n- **ECE 340: Semiconductor Electronics**: average GPA 2.75\n- **ECE 333: Green Electric Energy**: average GPA 3.15\n- **ECE 414: Biomedical Instrumentation**: average GPA 3.44\n- **ECE 206: Electrical and Electronic Circuits Lab**: average GPA 3.73",
+"mode": "evidence_only",
+"latency_ms": 95,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h06",
+"persona": "freshman",
+"completed": [
+"CS 124",
+"CS 128",
+"MATH 221"
+],
+"turns": [
+{
+"question": "who should i take cs 173 with? heard one prof is brutal",
+"answer": "My data doesn't say who teaches it. Course Explorer lists the instructor of each section once the schedule is out.\n**CS 173** last has grade records in Fall 2025, Spring 2026, and Summer 2026.",
+"mode": "evidence_only",
+"latency_ms": 195,
+"notes": [],
+"calls": []
+},
+{
+"question": "fine, then is fall or spring the kinder semester for it grade wise",
+"answer": "Very likely. **CS 173** has fall grade records in 2021, 2022, 2023, 2024, and 2025. All records: spring (2021, 2022, 2023, 2024, 2025, 2026), summer (2021, 2022, 2025, 2026), and fall (2021, 2022, 2023, 2024, 2025).\nThat is past data, not the schedule. Check the UIUC Course Explorer for the coming term.",
+"mode": "evidence_only",
+"latency_ms": 100,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h07",
+"persona": "freshman",
+"completed": [
+"ECE 110",
+"ECE 120"
+],
+"turns": [
+{
+"question": "我大一刚上完110和120，感觉自己不太适合搞硬件，更喜欢写代码，下学期该往哪边走啊",
+"answer": "下学期，关于硬件：\n\n**Semester 1**\n- **ECE 220: Computer Systems & Programming** — GPA 2.99，4 学时 — 难的一门。你已满足它的先修课程要求。\n\n我每学期最多保留了一门平均 GPA 低于 3.2 的课程。这仅使用了课程目录中的先修要求和成绩。我没有学位要求，因此请与顾问确认。",
+"mode": "evidence_only",
+"latency_ms": 6718,
+"notes": [],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+},
+{
+"question": "那220是不是绕不过去？",
+"answer": "是的，你已满足**ECE 220**的所列先修课程要求：ECE 120。  \n同时请注意：仅限计算机工程或电气工程专业学生，或经ECE系批准的转学生。  \n课程目录描述：ECE 120。仅限计算机工程或电气工程专业学生，或经ECE系批准的转学生。  \n请与顾问确认。",
+"mode": "evidence_only",
+"latency_ms": 5231,
+"notes": [],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+},
+{
+"question": "听说挺难的，有没有数据说明到底多难",
+"answer": "比大多数课程难，但对许多人来说是可以应对的：**ECE 220** 在 3,902 名已评分的学生中平均分为 2.99。大约 95% 的 ECE/CS 课程评分更高。  \n先修条件：你具备所列的先修条件，但仅限于计算机工程或电气工程专业学生，或经 ECE 系批准的转学生。  \nGPA 仅仅是难度的一个粗略指标。",
+"mode": "evidence_only",
+"latency_ms": 5924,
+"notes": [],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+}
+]
+},
+{
+"id": "h08",
+"persona": "freshman",
+"completed": [],
+"turns": [
+{
+"question": "is there like a class where you make video games",
+"answer": "For game development, these fit best:\n- **CS 415: Game Development**: average GPA 3.75; needs CS 225.\n- **CS 418: Interactive Computer Graphics**: average GPA 3.40; needs CS 225 and (linear algebra such as MATH 257) and MATH 241.\n- **CS 417: Introduction to Extended Reality**: average GPA 3.83; needs CS 128 and (linear algebra such as MATH 257).",
+"mode": "evidence_only",
+"latency_ms": 183,
+"notes": [],
+"calls": []
+},
+{
+"question": "how many classes away am i from that if i havent taken anything yet",
+"answer": "Start with **ECE 110** and **ECE 120**. You can take them in the same semester. That is the normal beginning for ECE, and neither needs an earlier ECE/CS course.\n- **ECE 110: Introduction to Electronics** — Introduction to selected fundamental concepts and principles in electrical engineering. Average GPA 3.21.\n- **ECE 120: Introduction to Computing** — Introduction to digital logic, computer systems, and computer languages. Average GPA 3.29.\nAfter that come **ECE 220** and **ECE 210**.\nEveryone starts here, so it's fine not to know this yet. Tell me what interests you and I'll look further ahead.",
+"mode": "evidence_only",
+"latency_ms": 19,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h09",
+"persona": "upper",
+"completed": [
+"ECE 110",
+"ECE 120",
+"ECE 210",
+"ECE 220",
+"ECE 313",
+"ECE 385",
+"MATH 257",
+"MATH 285",
+"PHYS 212",
+"PHYS 214"
+],
+"turns": [
+{
+"question": "Trying to line up for chip design internships (digital side). I've done 385. What should next semester look like, max 2 heavy classes?",
+"answer": "For next semester, toward chip design:\n\n**Semester 1**\n- **ECE 342: Electronic Circuits** — GPA 3.27, 3 hours. You have its prerequisites.\n- **ECE 391: Computer Systems Engineering** — GPA 2.82, 4 hours — the hard one. You have its prerequisites.\n\nI kept at most 1 course with an average GPA under 3.2 per semester. This only uses catalog prerequisites and grades. I don't have degree requirements, so check it with an advisor.",
+"mode": "evidence_only",
+"latency_ms": 183,
+"notes": [],
+"calls": []
+},
+{
+"question": "My friend says 411 without 391 is fine if I'm good at Verilog. True?",
+"answer": "No, **ECE 411** requires **ECE 391** or **CS 341** as a prerequisite. Your friend is mistaken — the course explicitly lists this requirement. Without fulfilling it, you won’t be eligible to enroll. \n\nIf you’re good at Verilog, you might consider **CS 341** as an alternative, but you’ll need to take it first. It’s a solid choice for building system programming skills and meeting the prerequisite for **ECE 411**.",
+"mode": "llm",
+"latency_ms": 6430,
+"notes": [],
+"calls": [
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"ECE 411"
+]
+}
+}
+]
+},
+{
+"question": "ok say I go for analog instead, what changes",
+"answer": "Here are ECE/CS courses on VLSI and chip design, analog, computer architecture, or digital (first those that mention analog or chang):\n- **ECE 342: Electronic Circuits**: average GPA 3.27; you have the listed prerequisites.\n- **ECE 427: Advanced VLSI System Design**: average GPA 3.88; you still need ECE 425 and (ECE 411 or ECE 483).\n- **ECE 483: Analog IC Design**: average GPA 3.33; you still need ECE 342.\n- **ECE 310: Digital Signal Processing**: average GPA 3.00; you have the listed prerequisites.\n- **ECE 211: Analog Circuits & Systems**: average GPA 3.22; you have the listed prerequisites.\n\n5 more match; ask for more, or add a limit such as a level or GPA.",
+"mode": "evidence_only",
+"latency_ms": 23,
+"notes": [],
+"calls": []
+},
+{
+"question": "Which of the two paths has been gentler on people's grades?",
+"answer": "Up overall: the average GPA of **ECE 342** was 3.02 in Spring 2021 and 3.40 in Spring 2026. The lowest was 3.02 (Spring 2021), the highest 3.50 (Fall 2025).\nAbout the same overall: the average GPA of **ECE 427** was 3.88 in Fall 2025 and 3.88 in Fall 2025. The lowest was 3.88 (Fall 2025), the highest 3.88 (Fall 2025).\nAbout the same overall: the average GPA of **ECE 483** was 3.45 in Spring 2021 and 3.48 in Spring 2026. The lowest was 3.12 (Spring 2022), the highest 3.48 (Spring 2026).",
+"mode": "evidence_only",
+"latency_ms": 44,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h10",
+"persona": "upper",
+"completed": [
+"CS 124",
+"CS 128",
+"CS 173",
+"CS 225",
+"CS 233",
+"CS 341",
+"CS 361",
+"CS 374",
+"MATH 241",
+"MATH 257"
+],
+"turns": [
+{
+"question": "441 or 446? I want to be an ML engineer, not a researcher",
+"answer": "If your goal is to become an ML engineer rather than a researcher, **CS 441: Applied Machine Learning** is the better choice. It focuses on practical techniques and tools for real-world signal problems, such as regression, classification, clustering, and neural networks. This aligns well with engineering applications in areas like computer vision, audio data, and accelerometer data.\n\nOn the other hand, **CS 446 / ECE 449: Machine Learning** is more theoretical and covers a broader range of principles and paradigms, which is better suited for research. While it's still valuable, it may be less directly applicable to your goal of engineering work.",
+"mode": "llm",
+"latency_ms": 8460,
+"notes": [],
+"calls": [
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"CS 441",
+"CS 446"
+]
+}
+}
+]
+},
+{
+"question": "would taking both be redundant",
+"answer": "Yes. Nothing in the catalog stops you from taking **CS 441** and **CS 446** together.\nAverage GPAs: 3.81 for CS 441 and 3.50 for CS 446. Together that is 6–8 credit hours.\n(I assumed you also have MATH 221 and MATH 231, because your completed courses require them.)",
+"mode": "evidence_only",
+"latency_ms": 6,
+"notes": [],
+"calls": []
+},
+{
+"question": "and if I only have room for one more after that, CS 444 or CS 447",
+"answer": "If you only have room for one more course after **CS 441**, **CS 444: Deep Learning for Computer Vision** is the best choice. It focuses on practical deep learning techniques with applications in computer vision, which is highly relevant for ML engineering. \n\nHowever, since you asked about **CS 444** versus **CS 447: Natural Language Processing**, here’s a quick comparison:\n\n- **CS 444** is more hands-on and directly applicable to computer vision, which is a core area in ML engineering.\n- **CS 447** focuses on NLP, which is also valuable but slightly more research-oriented.\n\nIf you're aiming for ML engineering, **CS 444** is the stronger pick.",
+"mode": "llm",
+"latency_ms": 11809,
+"notes": [],
+"calls": [
+{
+"tool": "search_courses",
+"args": {
+"about": "machine learning",
+"subject": "CS",
+"min_level": 400,
+"max_level": 400,
+"can_take_now": true,
+"avoid": "research",
+"no_projects": false,
+"exclude": [
+"CS 441",
+"CS 446"
+],
+"sort": "gpa_high"
+}
+}
+]
+}
+]
+},
+{
+"id": "h11",
+"persona": "upper",
+"completed": [
+"ECE 110",
+"ECE 120",
+"ECE 210",
+"ECE 220",
+"ECE 310",
+"ECE 313",
+"ECE 329",
+"ECE 330",
+"ECE 340",
+"ECE 385",
+"ECE 391"
+],
+"turns": [
+{
+"question": "last semester before graduation, I need 6 more credits of 400-level ECE and I already have senior design. something with an average over 3.5 that isn't about semiconductors",
+"answer": "Here are 400-level ECE courses on semiconductor devices with an average GPA of 3.5 or higher:\n- **ECE 481: Nanotechnology**: average GPA 3.62; you still need CHEM 442 or ME 485 or MSE 401 or PHYS 460.\n- **ECE 441: Physcs & Modeling Semicond Dev**: average GPA 3.54; you have the listed prerequisites.\n\nAlso about semiconductor devices, outside that level: ECE 340 (Semiconductor Electronics) and ECE 518 (Adv Semiconductor Nanotech).",
+"mode": "evidence_only",
+"latency_ms": 21,
+"notes": [],
+"calls": []
+},
+{
+"question": "actually I'd be open to 4 hour ones too if there's a lab or project feel",
+"answer": "Here are 400-level 4-hour ECE courses on semiconductor devices with an average GPA of 3.5 or higher:\n- **ECE 481: Nanotechnology**: average GPA 3.62; you still need CHEM 442 or ME 485 or MSE 401 or PHYS 460.\n\nAlso about semiconductor devices, outside that level: ECE 340 (Semiconductor Electronics) and ECE 518 (Adv Semiconductor Nanotech).",
+"mode": "evidence_only",
+"latency_ms": 83,
+"notes": [],
+"calls": []
+},
+{
+"question": "drop anything with signal processing in it, I barely lived through 310",
+"answer": "It's normal to wonder about that, and one hard class isn't a reason on its own.\nBy grades, the early ECE core is harsher than the early CS core:\n- ECE: ECE 110 3.21, ECE 120 3.29, ECE 210 2.69, ECE 220 2.99\n- CS: CS 124 3.59, CS 128 3.59, CS 173 3.16, CS 225 3.46\nECE leans toward circuits, signals and hardware; CS toward software, algorithms and AI. Computer Engineering sits between them.\nYou can try the other side before deciding: **CS 124** is the first CS course and lists only high-school math; **ECE 110** and **ECE 120** are the first ECE courses, and ECE 120 is restricted to ECE majors.\nI don't have the rules for changing major. Ask both departments' advisors early, because they limit places.",
+"mode": "evidence_only",
+"latency_ms": 7,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h12",
+"persona": "upper",
+"completed": [
+"CS 124",
+"CS 128",
+"CS 173",
+"CS 225",
+"CS 233"
+],
+"turns": [
+{
+"question": "Planning to do 341, 374 and 421 together this spring. Talk me out of it or don't.",
+"answer": "No, not **CS 341**, **CS 374**, and **CS 421** together.\n- **CS 421** needs CS 374 or ECE 374 finished first, not in the same semester.\n3 technical courses at once, with average GPAs of 3.64 (CS 341), 3.07 (CS 374), and 3.46 (CS 421). Doable for some, but moving one is safer. Together that is 11–12 credit hours.\n(I assumed you also have MATH 221, because your completed courses require them.)",
+"mode": "evidence_only",
+"latency_ms": 87,
+"notes": [],
+"calls": []
+},
+{
+"question": "What if I push one of them, which one",
+"answer": "Take **CS 374** first: it is on the way to CS 421.\n- **CS 374 / ECE 374: Introduction to Algorithms & Models of Computation**: Analysis of algorithms, major paradigms of algorithm design including recursive algorithms, divide-and-conquer algorithms, dynamic programming, greedy algorithms, and graph algorithms. Average GPA 3.07 (6,711 students); 4 hours; you have the listed prerequisites.\n- **CS 421: Programming Languages & Compilers**: Structure of programming languages and their implementation. Average GPA 3.46 (4,868 students); 3 OR 4 hours; you still need (CS 374 or ECE 374) and (linear algebra such as MATH 257).",
+"mode": "evidence_only",
+"latency_ms": 14322,
+"notes": [
+"grounding check: the student can't take CS 421 yet: it still needs (CS 374 or ECE 374) and (linear algebra such as MATH 257) | rejected: If you push one, **CS 374** is the best choice. It’s a prerequisite for **CS 421**, and you already have the prerequisites for it. Taking **CS 374** first will unlock **CS 421** for future semesters, while **CS 341** can be taken later when you have more room in your schedule. **CS 421** requires **CS 374** and **MATH 257**, which you don’t have yet, so it’s not ready now. Focus on **CS 374** this spring.",
+"grounding check: the student can't take CS 421 yet: it still needs (CS 374 or ECE 374) and (linear algebra such as MATH 257) | rejected: If you push one, **CS 374** is the best choice. It’s a prerequisite for **CS 421**, and you already have the prerequisites for it. Taking **CS 374** first will unlock **CS 421** for future semesters, while **CS 341** can be taken later when you have more room in your schedule. **CS 421** requires **CS 374** and a linear algebra course like **MATH 257**, which you don’t have yet, so it’s not ready now. Focus on **CS 374** this spring."
+],
+"calls": [
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"CS 341",
+"CS 374",
+"CS 421"
+]
+}
+}
+]
+}
+]
+},
+{
+"id": "h13",
+"persona": "upper",
+"completed": [
+"ECE 110",
+"ECE 210",
+"ECE 220",
+"ECE 330",
+"PHYS 212"
+],
+"turns": [
+{
+"question": "Since ECE 464 doesn't need 342 anymore I was going to add it with 476. Good combo for working at a utility company?",
+"answer": "No, not **ECE 464**, **ECE 342**, and **ECE 476** together.\n- **ECE 464** needs ECE 342 finished first, not in the same semester.\nIt is a lot, though: 3 technical courses at once, with average GPAs of 3.00 (ECE 464), 3.27 (ECE 342), and 3.30 (ECE 476). Doable for some, but moving one is safer. Together that is 9 credit hours. I have no weekly hours, so ask someone who took them. You could take **ECE 342** and **ECE 476** now and the rest later.\n(I assumed you also have ECE 120, MATH 221, MATH 231, MATH 241, MATH 285, and PHYS 211, because your completed courses require them.)",
+"mode": "evidence_only",
+"latency_ms": 14,
+"notes": [],
+"calls": []
+},
+{
+"question": "is there a lab that goes along with either",
+"answer": "None of **ECE 464**, **ECE 342**, or **ECE 476** have a lab component. They are all lecture-only courses. If you want hands-on experience, you might consider **ECE 469** (Power Electronics Lab), which is often taken alongside **ECE 464**. Another option is **ECE 477**, but it focuses on electromagnetic compatibility rather than power systems. Make sure you have the required prerequisites for these labs.",
+"mode": "llm",
+"latency_ms": 10958,
+"notes": [
+"grounding check: ECE 477 was not returned by any tool; look it up or leave it out; ECE 477 is called Engineering Electromagnetic Compatibility, not Power System Analysis Lab | rejected: None of **ECE 464**, **ECE 342**, or **ECE 476** have a lab component. They are all lecture-only courses. If you want hands-on experience, you might consider pairing them with **ECE 469** (Power Electronics Lab) or **ECE 477** (Power System Analysis Lab), which are often taken alongside these courses."
+],
+"calls": [
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"ECE 464",
+"ECE 342",
+"ECE 476"
+]
+}
+}
+]
+}
+]
+},
+{
+"id": "h14",
+"persona": "upper",
+"completed": [
+"ECE 110",
+"ECE 120",
+"ECE 210",
+"ECE 220",
+"ECE 310",
+"ECE 313",
+"MATH 257",
+"MATH 285"
+],
+"turns": [
+{
+"question": "大三EE，想转机器学习方向，但是没上过CS 225，还有哪些相关的课是现在就能选的？",
+"answer": "以下是您满足先修条件的ECE/CS机器学习课程：\n- **ECE 364: Machine Learning Programming Methods**: 平均GPA 3.54；您满足所列的先修条件。",
+"mode": "evidence_only",
+"latency_ms": 3471,
+"notes": [
+"a translation changed a fact and was not used"
+],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+},
+{
+"question": "这里面哪门给分最好",
+"answer": "关于成绩平均值：**ECE 364** 在 285 名已评分学生中的平均分为 3.54。  \n最近的常规学期成绩较低：春季 2026 年的平均分为 3.35。  \n先修课程：你具备所列的先修课程。  \nGPA 只是难度的一个粗略指标。",
+"mode": "evidence_only",
+"latency_ms": 5117,
+"notes": [],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+},
+{
+"question": "如果我下学期补上225，再下学期能多选哪些ML课",
+"answer": "与**CS 225**（平均GPA 3.46）相辅相成。以下课程对你开放：\n- **ECE 364: Programming Methods for Machine Learning**：平均GPA 3.54；你已满足所列先修条件。",
+"mode": "evidence_only",
+"latency_ms": 4177,
+"notes": [],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+}
+]
+},
+{
+"id": "h15",
+"persona": "upper",
+"completed": [
+"CS 124",
+"CS 128",
+"CS 173",
+"CS 225",
+"CS 233",
+"CS 340"
+],
+"turns": [
+{
+"question": "took 340 over 341 bc of scheduling. did i screw myself out of any 400 levels",
+"answer": "No, you're probably fine: the catalog gives no minimum grade for the courses that need **CS 340**.\nYour program may have its own rule (for example a C), so check with an advisor.\n**CS 341** averages 3.64. Review what it builds on before it starts: Basics of system programming, including POSIX processes, process control, inter-process communication, synchronization, signals, simple memory management, file I/O and directories, shell programming, socket network programming, RPC…\nFor context, **CS 340** averages 3.46.",
+"mode": "evidence_only",
+"latency_ms": 14,
+"notes": [],
+"calls": []
+},
+{
+"question": "so is OS design totally off the table",
+"answer": "Here are ECE/CS courses on operating systems (first those that mention table):\n- **CS 434 / ECE 434: Real World Algorithms for IoT and Data Science**: average GPA 3.56; you have the listed prerequisites.",
+"mode": "evidence_only",
+"latency_ms": 14,
+"notes": [],
+"calls": []
+},
+{
+"question": "what about security, thats the one i really care about",
+"answer": "Here are ECE/CS courses on computer security:\n- **CS 461 / ECE 422: Computer Security I**: average GPA 2.96; you have the listed prerequisites.\n- **CS 460 / ECE 419: Security Laboratory**: average GPA 3.95; you still need CS 461 or ECE 422 or (CS 463 and (CS 340 or CS 341 or ECE 391)).\n- **CS 463 / ECE 424: Computer Security II**: average GPA 3.73; you still need probability such as CS 361 or ECE 313.",
+"mode": "evidence_only",
+"latency_ms": 50,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h16",
+"persona": "upper",
+"completed": [
+"ECE 210",
+"ECE 220",
+"ECE 310",
+"ECE 313",
+"ECE 329",
+"MATH 257"
+],
+"turns": [
+{
+"question": "robotics. go.",
+"answer": "For robotics, these fit best:\n- **ECE 470: Introduction to Robotics**: average GPA 3.49; you have the listed prerequisites.\n- **ECE 484: Principles of Safe Autonomy**: average GPA 3.56; you have the listed prerequisites.\n- **ECE 486: Control Systems**: average GPA 3.37; you have the listed prerequisites.\n- **ECE 489: Robot Dynamics and Control**: average GPA 3.68; you still need SE 320.\n- **ECE 426: Principles of Mobile Robotics**: no published GPA; you have the listed prerequisites.\n\n1 more match; ask for more, or add a limit such as a level or GPA.",
+"mode": "evidence_only",
+"latency_ms": 11,
+"notes": [],
+"calls": []
+},
+{
+"question": "I have 257 but no SE 320, does that kill any of them?",
+"answer": "**SE 320** isn't an ECE or CS course, so I don't have its details. Course Explorer has them.\nIn ECE/CS it is a prerequisite, or one of the options, for **ECE 489**.",
+"mode": "evidence_only",
+"latency_ms": 92,
+"notes": [],
+"calls": []
+},
+{
+"question": "how many hrs a week do people spend on 470",
+"answer": "I have no workload data, so I can't give hours per week. Students who took it, or the course website, can tell you.\nWhat I do know about **ECE 470**: average GPA 3.49, 4 hours.",
+"mode": "evidence_only",
+"latency_ms": 96,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h17",
+"persona": "grad",
+"completed": [],
+"turns": [
+{
+"question": "Is ECE 408 the same course as CS 483, and if so do both numbers carry identical credit?",
+"answer": "Yes. **ECE 408** and **CS 483** are the same class listed under two numbers, so you can only take one of them.\nIt is 4 hours for undergraduates, 4 hours for graduate students.",
+"mode": "evidence_only",
+"latency_ms": 105,
+"notes": [],
+"calls": []
+},
+{
+"question": "What grade average has it had, and over roughly how many students?",
+"answer": "Up overall: the average GPA of **ECE 408** was 2.97 in Spring 2021 and 3.20 in Spring 2026. The lowest was 2.80 (Fall 2021), the highest 3.24 (Fall 2025).\n- Spring 2021: GPA 2.97, 123 students\n- Fall 2021: GPA 2.80, 282 students\n- Fall 2022: GPA 2.94, 315 students\n- Spring 2023: GPA 3.08, 146 students\n- Fall 2023: GPA 3.04, 341 students\n- Spring 2024: GPA 2.88, 136 students\n- Fall 2024: GPA 3.05, 263 students\n- Spring 2025: GPA 3.10, 181 students\n- Fall 2025: GPA 3.24, 209 students\n- Spring 2026: GPA 3.20, 222 students\nSummer and winter terms are left out.\n\n**ECE 408** has the higher average GPA (3.03), but CS 483 is almost the same (3.03).\n- **ECE 408: Applied Parallel Programming** — 3.03 (2,307 students)\n- **CS 483: Applied Parallel Programming** — 3.03 (2,307 students)\n\nGPA is only a rough sign of difficulty. It also depends on the instructor and who takes the class.",
+"mode": "evidence_only",
+"latency_ms": 100,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h18",
+"persona": "grad",
+"completed": [
+"CS 225",
+"CS 374",
+"CS 411",
+"CS 425"
+],
+"turns": [
+{
+"question": "I'm in the MCS program and need three 500-level CS courses. Which ones am I already eligible for based on systems/data background, excluding anything restricted or labelled special topics?",
+"answer": "Here are 500-level CS courses on Systems whose prerequisites you have:\n- **CS 511: Advanced Data Management**: average GPA 3.83; you have the listed prerequisites.\n- **CS 525: Advanced Distributed Systems**: average GPA 3.68; you have the listed prerequisites.\n- **CS 539 / ECE 526: Distributed Algorithms**: average GPA 3.38; you have the listed prerequisites.",
+"mode": "evidence_only",
+"latency_ms": 316,
+"notes": [],
+"calls": []
+},
+{
+"question": "Rank those by historical GPA, but tell me if any have too few students to trust the number",
+"answer": "**CS 511** has the highest average GPA (3.83).\n- **CS 511: Advanced Data Management** — 3.83 (411 students)\n- **CS 525: Advanced Distributed Systems** — 3.68 (165 students)\n- **CS 539: Distributed Algorithms** — 3.38 (51 students)\n\nGPA is only a rough sign of difficulty. It also depends on the instructor and who takes the class.",
+"mode": "evidence_only",
+"latency_ms": 190,
+"notes": [],
+"calls": []
+},
+{
+"question": "Do three of them satisfy the MCS breadth requirement?",
+"answer": "I don't have degree requirements, so I can't tell whether something counts. What I can say about **CS 511**: Advanced Data Management, 4 hours, you have the listed prerequisites.\nIn the catalog, 0 ECE/CS courses list it as a prerequisite or option.\nYour degree audit or the department's advising office can confirm it.",
+"mode": "evidence_only",
+"latency_ms": 93,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h19",
+"persona": "grad",
+"completed": [],
+"turns": [
+{
+"question": "Please list every 400-level ECE course that is exactly 3 hours, has ECE 342 as a prerequisite, and has a recorded average above 3.2.",
+"answer": "Here are the highest-GPA 400-level 3-hour ECE courses with an average GPA of 3.2 or higher:\n- **ECE 424 / CS 463: Computer Security II**: average GPA 3.73; needs CS 225 and (probability such as CS 361 or ECE 313).\n- **ECE 494 / CS 444: Deep Learning for Computer Vision**: average GPA 3.68; needs MATH 241 and (linear algebra such as MATH 257) and CS 225 and (probability such as CS 361 or ECE 313).\n- **ECE 492 / CS 420: Parallel Progrmg: Sci & Engrg**: average GPA 3.61; needs CS 225.\n- **ECE 478 / CS 477: Formal Software Development Methods**: average GPA 3.60; needs CS 225 and (CS 374 or ECE 374 or MATH 414).\n- **ECE 490: Introduction to Optimization**: average GPA 3.59; needs ECE 220 and MATH 257.\n\nOnly courses with at least 100 graded students. GPA is only a rough sign of difficulty. 14 more match; ask for more, or add a limit such as a level or GPA.",
+"mode": "evidence_only",
+"latency_ms": 306,
+"notes": [],
+"calls": []
+}
+]
+},
+{
+"id": "h20",
+"persona": "grad",
+"completed": [
+"ECE 310",
+"ECE 313"
+],
+"turns": [
+{
+"question": "Compare ECE 551 and ECE 558 for me: prerequisites, credit, and how grades have trended.",
+"answer": "Both **ECE 551** and **ECE 558** require **ECE 310** and **ECE 313**, which you’ve already completed. Both are 4-hour courses. \n\nIn terms of grades, **ECE 551** has a slightly higher average GPA (3.69) compared to **ECE 558** (3.67). However, **ECE 558** has fewer students (21 vs. 85), which might mean it’s more specialized or smaller in scale. \n\nIf you're looking for a broader signal processing focus, go with **ECE 551**. If you're interested in imaging and multidimensional signals, **ECE 558** is the better choice.",
+"mode": "llm",
+"latency_ms": 10101,
+"notes": [],
+"calls": [
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"ECE 551",
+"ECE 558"
+]
+}
+}
+]
+},
+{
+"question": "I'm more of an images person but weak on theory. does that settle it?",
+"answer": "Noted. It doesn't change what the catalog and grades say, so my last answer stands.\nTell me what you'd like to decide with it, for example which course to take first or whether one is too hard.",
+"mode": "evidence_only",
+"latency_ms": 14395,
+"notes": [
+"grounding check: 3.69 is not a GPA of ECE 558; its average is 3.67 | rejected: If you're more interested in images and less focused on theory, **ECE 558 (Digital Imaging)** is the better choice. It directly applies to imaging topics like radar, optics, and tomography, which align with your interest. While **ECE 551** is more theory-heavy (e.g., adaptive signal processing, DFT algorithms), **ECE 558** leans into practical applications of multidimensional signals and imaging. \n\nBoth have similar difficulty (GPA around 3.67–3.69), but **ECE 558** has fewer students, which might mean a smaller, more focused class. Go with **ECE 558** if you want to dive into image-related to",
+"grounding check: 3.69 is not a GPA of ECE 558; its average is 3.67 | rejected: If you're more interested in images and less focused on theory, **ECE 558 (Digital Imaging)** is the better choice. It directly applies to imaging topics like radar, optics, and tomography, which align with your interest. While **ECE 551** is more theory-heavy (e.g., adaptive signal processing, DFT algorithms), **ECE 558** leans into practical applications of multidimensional signals and imaging. \n\nBoth have similar difficulty (GPA around 3.67–3.69), but **ECE 558** has fewer students, which might mean a smaller, more focused class. Go with **ECE 558** if you want to dive into image-related to"
+],
+"calls": [
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"ECE 551",
+"ECE 558"
+]
+}
+}
+]
+}
+]
+},
+{
+"id": "h21",
+"persona": "grad",
+"completed": [],
+"turns": [
+{
+"question": "transferring from Parkland this fall into CompE, already took a C++ data structures course there. will uiuc accept it for 225?",
+"answer": "I don't have transfer, AP or proficiency rules, so I can't tell whether your credit counts. Check UIUC's transfer equivalency tools, or ask admissions or the department, and keep your syllabus.\nAt UIUC, **CS 225** (Data Structures) covers: Data abstractions: elementary data structures (lists, stacks, queues, and trees) and their implementation using an object-oriented programming language.",
+"mode": "evidence_only",
+"latency_ms": 198,
+"notes": [],
+"calls": []
+},
+{
+"question": "Suppose it does. What's still between me and ECE 391?",
+"answer": "To take **ECE 391**, you need to have completed **ECE 220** or **CS 233**. Since you’re transferring into CompE, check if you’ve already taken a course that satisfies this prerequisite. If not, you’ll need to take either **ECE 220** or **CS 233** before enrolling in **ECE 391**.",
+"mode": "llm",
+"latency_ms": 5744,
+"notes": [],
+"calls": [
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"ECE 391"
+]
+}
+}
+]
+}
+]
+},
+{
+"id": "h22",
+"persona": "grad",
+"completed": [
+"ECE 210",
+"ECE 310",
+"ECE 313",
+"MATH 415"
+],
+"turns": [
+{
+"question": "我是ECE硕士新生，本科在国内学的信号与系统和概率论。ECE 534和ECE 513先上哪个比较合理？",
+"answer": "先上 **ECE 534: Random Processes** 更合理。它更基础，覆盖随机过程、线性系统、马尔可夫过程等，这些是信号处理和系统工程的核心概念。它的平均 GPA 3.85，说明课程难度适中，且有更多学生选修，资源和讨论可能更丰富。\n\n**ECE 513: Vector Space Signal Processing** 更偏向数学工具和高级信号处理，适合在你对随机过程有一定基础后再修。它的平均 GPA 3.42，相对更难，且选修人数较少，可能对资源和讨论的支持较少。",
+"mode": "llm",
+"latency_ms": 9428,
+"notes": [
+"a translation changed a fact and was not used"
+],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"ECE 534",
+"ECE 513"
+]
+}
+}
+]
+},
+{
+"question": "如果以后想做信息论，还得上哪些",
+"answer": "Here are ECE/CS courses on communications:\n- **ECE 459: Communications Systems**: average GPA 3.68; you have the listed prerequisites.\n- **ECE 461: Digital Communications**: no published GPA; you have the listed prerequisites.\n- **ECE 463: Digital Communications Lab**: no published GPA; you still need ECE 461 or ECE 459.\n- **ECE 453: Wireless Communication Systems**: average GPA 3.46; you still need ECE 329 and (ECE 342, same semester is fine).\n- **ECE 404: Quantum Information Theory**: no published GPA; you still need PHYS 214 or ECE 305.\n\n2 more match; ask for more, or add a limit such as a level or GPA.",
+"mode": "evidence_only",
+"latency_ms": 9188,
+"notes": [
+"a translation changed a fact and was not used"
+],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+},
+{
+"question": "ECE 534每个学期都开吗？",
+"answer": "**ECE 534** 在春季（2021, 2022, 2023, 2024, 2025）和秋季（2021, 2022, 2023, 2024）开课，根据成绩记录。\n这是过去的数据，不是课程安排。请查看 UIUC Course Explorer 以获取即将开课的学期信息。",
+"mode": "evidence_only",
+"latency_ms": 3773,
+"notes": [
+"a translation changed a fact and was not used"
+],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+}
+]
+},
+{
+"id": "h23",
+"persona": "grad",
+"completed": [],
+"turns": [
+{
+"question": "I read that CS 461 is one of the easier security options since it's the intro one. Can you check that against CS 463's numbers?",
+"answer": "Yes, **CS 461** has a lower average GPA (2.96) compared to **CS 463** (3.73), which supports the idea that **CS 461** is less difficult. However, **CS 463** is a more advanced course and has stricter prerequisites, requiring **CS 225** and a probability course like **CS 361** or **ECE 313**. If you're looking for an easier intro-level security course, **CS 461** is a good choice, but keep in mind that **CS 463** is more challenging and might be better suited for students with stronger backgrounds in data structures and probability.",
+"mode": "llm",
+"latency_ms": 8878,
+"notes": [],
+"calls": [
+{
+"tool": "grades_by_term",
+"args": {
+"course_id": "CS 461"
+}
+},
+{
+"tool": "grades_by_term",
+"args": {
+"course_id": "CS 463"
+}
+}
+]
+},
+{
+"question": "Weird. Any idea why it'd come out that way?",
+"answer": "Here is what I based it on for **CS 461**:\nIt covers: Security mechanisms: authentication, auditing, intrusion detection, access control, cryptography, security protocols, key distribution.\nAverage GPA 2.96 over 1,185 students; needs CS 241 or CS 341 or ECE 391 or (CS 233 and CS 340). The numbers come from the catalog and published grades since 2021.",
+"mode": "evidence_only",
+"latency_ms": 25,
+"notes": [],
+"calls": []
+},
+{
+"question": "Do I need the first to take the second?",
+"answer": "No, you do not need to take **CS 461** before taking **CS 463**. The prerequisites for **CS 463** are **CS 225** and a probability course like **CS 361** or **ECE 313**, which are separate from the prerequisites for **CS 461**. You can take **CS 463** independently if you meet its prerequisites.",
+"mode": "llm",
+"latency_ms": 5828,
+"notes": [],
+"calls": [
+{
+"tool": "course_details",
+"args": {
+"course_ids": [
+"CS 461",
+"CS 463"
+]
+}
+}
+]
+}
+]
+},
+{
+"id": "h24",
+"persona": "grad",
+"completed": [
+"CS 225",
+"CS 412"
+],
+"turns": [
+{
+"question": "想找一门4学分的500级CS课，不要求修过操作系统，跟数据相关，平均绩点3.8以上，有吗？",
+"answer": "以下是平均GPA为3.8或更高的4学分500级计算机科学操作系统课程：\n- **CS 523: Advanced Operating Systems**: 平均GPA 3.80；你仍需要（CS 423 或 CSE 423）和（CS 425 或 ECE 428）和（CS 433 或 CSE 422）。\n目前没有对你开放。最短路径：CS 233 + CS 340 + CS 425 → CS 341 + CS 433 → CS 423 → CS 523。",
+"mode": "evidence_only",
+"latency_ms": 8075,
+"notes": [],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+},
+{
+"question": "其中选课人数最多的是哪门",
+"answer": "不，按成绩来看，它属于较容易的一类：**CS 523** 在139名已评分的学生中平均为3.80。\n先修课程：你仍然需要 (CS 423 或 CSE 423) 和 (CS 425 或 ECE 428) 和 (CS 433 或 CSE 422)。\nGPA 只是难度的一个粗略标志。",
+"mode": "evidence_only",
+"latency_ms": 4351,
+"notes": [],
+"calls": [
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+},
+{
+"tool": "llm_translate",
+"args": {
+"model": "Qwen/Qwen3-14B-AWQ"
+}
+}
+]
+}
+]
+}
+]

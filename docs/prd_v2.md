@@ -29,6 +29,8 @@
 | CI 校验 Terraform 和 Lambda 打包 | Implemented | `.github/workflows/ci.yml` |
 | 自动部署（CD） | Planned | 需要在 AWS 建立对 GitHub 的信任关系和远端 state，由项目所有者决定 |
 | 向 vLLM 上游提交 | Planned | 融合 pass 只有 AMD 版本，NVIDIA block-FP8 是空缺 |
+| 自托管 LLM + 工具 | Implemented | 留出题 2.44 → 2.71；不用于公网站点，见 [llm_agent.md](llm_agent.md) |
+| 用新的留出题重做一轮，重点是否定条件 | Planned | 现有留出题已经看过结果 |
 | 盲标的检索标签 v3 | Planned | 现有 v2 标签不是盲标 |
 | 多 GPU / 分布式推理 | Stretch | 当前只有一个 MIG 切片 |
 

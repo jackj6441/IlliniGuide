@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -28,7 +28,7 @@ from app.services.llm.client import (
     DEFAULT_TEMPERATURE,
     _validate_generate_kwargs,
 )
-from app.services.llm.schemas import LLMMessage, LLMResponse
+from app.services.llm.schemas import ChatMessage, LLMMessage, LLMResponse, ToolCall
 from app.services.llm.thinking_filter import ThinkingFilter, strip_thinking
 
 
@@ -37,6 +37,7 @@ DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_RETRIES = 2
 DEFAULT_INITIAL_BACKOFF_SECONDS = 0.5
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 5.0
+THINKING_TOKENS = 2000
 # Keep-alive pool sized above the expected gateway concurrency so a burst of
 # requests does not wait on connection setup to the co-located vLLM server.
 DEFAULT_POOL_MAX_CONNECTIONS = 256
@@ -88,6 +89,8 @@ class VLLMRemoteClient:
     initial_backoff_seconds: float = DEFAULT_INITIAL_BACKOFF_SECONDS
     transport: httpx.AsyncBaseTransport | None = field(default=None, repr=False)
     breaker: CircuitBreaker | None = field(default=None, repr=False)
+    # Let a reasoning model think before a tool call or an answer. Slower.
+    think_in_chat: bool = False
 
     def __post_init__(self) -> None:
         if self.breaker is None:
@@ -114,6 +117,45 @@ class VLLMRemoteClient:
         latency_ms = max(0, int((perf_counter() - started_at) * 1000))
 
         return self._parse_response(raw, latency_ms)
+
+    async def chat(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        *,
+        tool_choice: Literal["auto", "required", "none"] = "auto",
+        max_tokens: int = DEFAULT_MAX_TOKENS,
+        temperature: float = DEFAULT_TEMPERATURE,
+    ) -> ChatMessage:
+        """One turn with function calling.
+
+        vLLM must run with ``--enable-auto-tool-choice`` and a
+        ``--tool-call-parser`` that matches the model (``hermes`` for Qwen).
+        The tools stay in the prompt with ``tool_choice="none"``, so the cached
+        prefix is still valid.
+        """
+        _validate_generate_kwargs(temperature, max_tokens)
+        payload = self._build_payload([], temperature, max_tokens)
+        if self.think_in_chat and self.backend_name == BACKEND_VLLM_REMOTE:
+            payload["chat_template_kwargs"] = {"enable_thinking": True}
+            payload["max_tokens"] = max_tokens + THINKING_TOKENS
+        payload["messages"] = messages
+        if tools:
+            payload |= {"tools": tools, "tool_choice": tool_choice}
+        with self._guard():
+            raw = await self._post_with_retry(payload)
+        try:
+            message = raw["choices"][0]["message"]
+            calls = tuple(
+                ToolCall(str(item.get("id") or f"call_{n}"), item["function"]["name"], item["function"]["arguments"])
+                for n, item in enumerate(message.get("tool_calls") or ())
+            )
+        except (KeyError, IndexError, TypeError) as exc:
+            raise VLLMServerError(f"unusable chat response: {str(raw)[:300]}") from exc
+        usage = raw.get("usage") or {}
+        return ChatMessage(
+            strip_thinking(message.get("content") or ""), calls, usage.get("prompt_tokens"), usage.get("completion_tokens")
+        )
 
     async def stream_generate(
         self,

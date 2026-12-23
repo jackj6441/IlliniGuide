@@ -184,7 +184,7 @@ def create_llm_client(
 def _build_vllm_remote_client(model_name: str | None) -> "LLMClient":
     # local import avoids a hard cycle: vllm_backend imports validators from
     # this module, so we import it lazily only when the factory needs it.
-    from app.services.llm.vllm_backend import VLLMRemoteClient
+    from app.services.llm.vllm_backend import DEFAULT_TIMEOUT_SECONDS, VLLMRemoteClient
 
     base_url = os.getenv("VLLM_BASE_URL")
     if not base_url:
@@ -196,6 +196,8 @@ def _build_vllm_remote_client(model_name: str | None) -> "LLMClient":
         model_name=model_name or os.getenv("MODEL_NAME") or "vllm-model",
         api_key=os.getenv("VLLM_API_KEY") or None,
         backend_name=BACKEND_VLLM_REMOTE,
+        think_in_chat=os.getenv("LLM_THINKING", "false").strip().lower() in {"1", "true", "yes"},
+        timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS") or DEFAULT_TIMEOUT_SECONDS),
     )
 
 
