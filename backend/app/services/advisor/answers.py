@@ -136,6 +136,9 @@ def false_claim(turn: Turn) -> str:
     claimed = re.search(r"\b(?:since|because|heard|says?|said) ((?:ECE|CS) \d{3}) is (?:only |just )?(\d) (?:credits?|hours?)\b", turn.text, re.I)
     if claimed and (named_one := turn.catalog.get(claimed.group(1).upper())) and named_one.credits and not named_one.credits[0] <= int(claimed.group(2)) <= named_one.credits[1]:
         return f"One correction first: {_name(named_one)} is {named_one.credits[0]} hours, not {claimed.group(2)}.\n"
+    easy = re.search(r"\b(?:since|because|heard|says?|said) ((?:ECE|CS) \d{3}) (?:is|has) (?:an? )?(?:easy|joke|free)\b", turn.text, re.I)
+    if easy and (named_one := turn.catalog.get(easy.group(1).upper())) and (named_one.gpa or 4) < 3.3:
+        return f"One correction first: by grades {_name(named_one)} isn't easy. It averages {gpa(named_one)}.\n"
     if not re.search(r"\b(?:heard|hear|told|says?|said|since|because|apparently|thought|i know)\b[^?]*\bno (?:\w+ )?prerequisites?", turn.text, re.I):
         return ""
     course = main_course(turn)

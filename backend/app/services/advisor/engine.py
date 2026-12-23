@@ -105,6 +105,12 @@ def _by_shape(turn: Turn, guesses: list[tuple[str, float]]) -> list[tuple[str, f
     top = guesses[0][0]
     if _INJECTION.search(turn.raw):
         return guesses
+    if "给分好" in turn.raw or "给分怎么样" in turn.raw:
+        return [("difficulty", 1.0), *guesses]
+    if top == "major" and turn.done and advice.goal_of(turn):
+        return [("find", 1.0), *guesses]  # "which CS or ECE classes matter for quant"
+    if top != "covers" and turn.named and re.match(r"\W*(?:so |and |but )*(?:does|do) (?:ECE|CS) \d{3} (?:cover|teach|touch|include|go into|talk about)\b", turn.text, re.I):
+        return [("covers", 1.0), *guesses]
     if turn.context.kind != "plan" and top in ("alongside", "next", "refine", "opinion") and not turn.named and advice.goal_of(turn) and turn.has("nvm|never ?mind|actually|instead|rather|sounds more"):
         return [("find", 1.0), *guesses]  # a new goal, not a change to the old list
     limited = read_limits(turn, turn.context.selection)[1]
@@ -171,7 +177,7 @@ def _answer(session: Session, turn: Turn) -> Reply | None:
         if reply is None and intent == "profile" and turn.history:
             return _again(session, turn)
         if reply is not None:
-            if intent in ("eligibility", "prerequisites", "difficulty", "rumor", "next"):
+            if intent in ("eligibility", "prerequisites", "difficulty", "rumor", "next", "together"):
                 reply.text = answers.false_claim(turn) + reply.text
             break
     else:

@@ -345,6 +345,56 @@ CONVERSATIONS = {
         ("can i take ece 220 and ece 210 at the same time or is that suicide", ["Not yet", "PHYS 212", "heavy"]),
         ("i havent done phys 212 yet is that a problem", ["**ECE 210** requires **PHYS 212**", "!is done"]),
     ]),
+    # Round 7 of the blind tests: answers that were wrong or said the opposite.
+    "after_that_goes_forward": ([], [
+        ("what do i need before ECE 210", ["ECE 110", "PHYS 212"]),
+        ("ok and after that whats next", ["After **ECE 210**", "!**ECE 110: "]),
+    ]),
+    "major_changes_the_pick": ([], [
+        ("whats the difference btwn CS 124 and CS 101", ["**CS 101"]),
+        ("im in bio btw not cs, which one", ["Then **CS 101** fits", "!my last answer stands"]),
+    ]),
+    "drop_delays_a_later_course": (["CS 124"], [
+        ("i think i failed my CS 128 midterm should i drop", ["Dropping **CS 128**"]),
+        ("does it mess up CS 225 if i do", ["Yes: **CS 225** needs", "at least one semester"]),
+    ]),
+    "transfer_is_not_completed": ([], [
+        ("我是转学生，在社区大学修过数据结构，能不能抵 CS 225 的学分？", ["transfer"]),
+        ("那 CS 225 的先修课要求是什么？", ["**CS 225** needs", "!already completed"]),
+    ]),
+    "level_500": ([], [
+        ("graduate-level ECE courses (500+) with average GPA under 3.5", ["**ECE 512", "**ECE 585", "!**ECE 428"]),
+        ("same thing but for CS", ["**CS 512", "**CS 588", "!**CS 421"]),
+    ]),
+    "direction_of_change": ([], [
+        ("Is CS 446 the same class as ECE 449?", ["Yes"]),
+        ("how many people took it in fall 2025, and was the grade higher than fall 2024?", ["253", "it went up", "!lower"]),
+    ]),
+    "refinement_keeps_filters": (["ECE 220", "CS 225", "MATH 257", "ECE 313"], [
+        ("Which 4-hour 400-level courses can I take right now that have an average GPA above 3.6?", ["whose prerequisites you have"]),
+        ("only the ones about machine learning or vision", ["**CS 441", "!**CS 446", "!**CS 444"]),
+    ]),
+    "not_yet_beats_easy": (["CS 124", "CS 128"], [
+        ("Taking CS 173 and CS 225 together next semester, is that even allowed?", ["No"]),
+        ("how rough would that be with a part time job", ["can't take these yet", "!I'd take **CS 225**"]),
+    ]),
+    "failed_course_in_plan": ([], [
+        ("I've taken ECE 110, 120, 210, 220 and MATH 257. I want robotics. plan my next two semesters, 2 ECE classes each", ["**Semester 2**"]),
+        ("I'm retaking 210 actually, didn't pass it. what breaks in that plan?", ["Nothing breaks", "!after a pass"]),
+    ]),
+    "last_semester_400_only": (["CS 124", "CS 128", "CS 173", "CS 225", "CS 233", "CS 341", "CS 361"], [
+        ("last semester before I graduate, max 9 credits, no math heavy stuff, 400 level CS only. give me a schedule",
+         ["400-level CS", "!**Semester 2**", "!CS 374", "!CS 222"]),
+    ]),
+    "skip_on_the_way": (["CS 124", "CS 128"], [
+        ("whats the fastest way to get to CS 421", ["**CS 374**"]),
+        ("can I skip 374 somehow? I heard it's awful", ["No: **CS 421** requires"]),
+    ]),
+    "cpu_design_is_411": (["ECE 110", "ECE 120", "ECE 220", "ECE 385", "ECE 391"], [
+        ("between ECE 411 and ECE 425 which is safer, I like hardware", ["**ECE 425**"]),
+        ("does 411 matter for getting a CPU design job though?", ["I'd take **ECE 411** first"]),
+        ("ok convinced, 411. what should I pair with it that isn't a killer", ["restricted to Senior standing"]),
+    ]),
 }
 
 
@@ -381,6 +431,13 @@ def test_conversation(talk, name):
         ("what is ece 408 offered in spring?", [], ["Very likely", "spring grade records"]),
         ("i got a C in 120 am i gonna die in 220", ["ECE 110", "ECE 120"], ["no minimum grade", "2.99"]),
         ("whats the easiest ece class i can take next sem lol my gpa is dying", ["ECE 110"], ["**ECE 120"]),
+        ("Does ECE 563 cover error-correcting codes?", [], ["Not by name", "Shannon"]),
+        ("I'm looking for courses related to error correction and channel coding for my research", [], ["**ECE 556", "!**CS 124"]),
+        ("which ECE course needs MATH 417?", [], ["**ECE 556"]),
+        ("Since ECE 408 is an easy A, should I take it with CS 407 in the same semester?", ["CS 225"], ["isn't easy", "3.03"]),
+        ("What was the enrollment in ECE 470 each spring since 2021?", [], ["Spring 2021", "Spring 2024", "!Fall"]),
+        ("How many more students took CS 435 in spring 2026 than in fall 2021?", [], ["70 more", "it went up"]),
+        ("is ECE 220 all C coding?", [], ["Partly true", "C programming"]),
         ("Compare CS 411 and CS 412 by GPA and class size", [], ["7,619", "3,072", "higher average GPA"]),
     ],
 )

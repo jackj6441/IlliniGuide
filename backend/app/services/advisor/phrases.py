@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
@@ -130,6 +131,9 @@ def readiness(catalog: Catalog, course: CourseFacts, done: set[str]) -> str:
         return f"you still need {requirements(missing)}"
     if "graduate students only" in restrictions(course).lower():
         return "you have the listed courses, but it is for graduate students only"
+    standing = re.search(r"Restricted to [^.;]*", restrictions(course), re.I)
+    if standing:
+        return f"you have the listed prerequisites, but it is {standing.group()[0].lower()}{standing.group()[1:].strip()}"
     return "you have the listed prerequisites"
 
 

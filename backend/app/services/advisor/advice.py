@@ -212,8 +212,11 @@ def term_stats(session: Session, turn: Turn) -> Reply | None:
             rows = {t.term: t for t in course.terms}
             got = [rows[t] for t in dict.fromkeys(terms) if t in rows]
             if len(got) >= 2:
-                gap = got[-1].gpa - got[0].gpa
-                lines.append(f"**{course.course_id}**: average GPA {got[0].gpa:.2f} in {term_name(got[0].term)} and {got[-1].gpa:.2f} in {term_name(got[-1].term)}, so {'about the same' if abs(gap) < 0.05 else 'higher' if gap > 0 else 'lower'}.")
+                got.sort(key=lambda t: (t.term[:4], ("sp", "su", "fa").index(t.term[-2:])))
+                gap, more = got[-1].gpa - got[0].gpa, got[-1].students - got[0].students
+                if turn.has("students?|people|enrollment|how many"):
+                    lines.append(f"**{course.course_id}** had {got[-1].students:,} graded students in {term_name(got[-1].term)} and {got[0].students:,} in {term_name(got[0].term)}: {abs(more):,} {'more' if more >= 0 else 'fewer'} in the later term.")
+                lines.append(f"**{course.course_id}**: average GPA {got[0].gpa:.2f} in {term_name(got[0].term)} and {got[-1].gpa:.2f} in {term_name(got[-1].term)}, so {'about the same' if abs(gap) < 0.05 else 'it went up' if gap > 0 else 'it went down'}.")
             lines += [f"- {term_name(t)}, {course.course_id}: {f'{rows[t].gpa:.2f}, {rows[t].students:,} graded students' if t in rows else 'no grade record'}" for t in dict.fromkeys(terms)]
             if len(got) < 2 and course.terms:
                 last = course.terms[-1]
@@ -396,7 +399,8 @@ def next_steps(session: Session, turn: Turn) -> Reply | None:
         shown = turn.context.focus  # one start from each side: follow the one we advised
     if not turn.done and not shown and not turn.just_taken:
         return None
-    done = turn.catalog.expand([*turn.done_set, *shown, *turn.just_taken])
+    later = [*shown, *turn.just_taken]
+    done = turn.catalog.expand([*turn.done_set, *later, *turn.catalog.implied(later)])
     focus = main_course(turn) if shown and not turn.just_taken else None
     if focus and focus.number >= 400:  # past the common early courses
         builds = [c for c in turn.catalog.dependents(focus.course_id) if c.is_ordinary]
@@ -475,6 +479,11 @@ def what_if(session: Session, turn: Turn) -> Reply | None:
         return refine(session, turn)
     if turn.has("rough|heavy|busy|hard semester|already (?:have|taking)|load|job|work(?:ing)? (?:part|\\d)|research"):
         shown = [c for i in turn.context.courses if (c := turn.catalog.get(i)) and c.gpa is not None][:4]
+        shown = [c for c in shown if not turn.catalog.unmet(c, turn.done_set)] or shown
+        if shown and len(shown) == 1 and turn.catalog.unmet(shown[0], turn.done_set) and turn.done:
+            return answers.eligibility(session, turn)
+        if shown and not any(not turn.catalog.unmet(c, turn.done_set) for c in shown) and turn.done:
+            return _reply(turn, "eligibility", ["You can't take these yet, so the job isn't the first problem.", *(f"- {named(c)}: {readiness(turn.catalog, c, turn.done_set)}; average GPA {gpa(c)}." for c in shown), "Take what is missing first, one demanding course at a time next to a job. I have no workload data."], [c.course_id for c in shown])
         if shown:
             easy = max(shown, key=lambda c: c.gpa or 0)
             with_it = f" next to {listing(extra)}" if extra else ""
@@ -609,7 +618,7 @@ def refine(session: Session, turn: Turn) -> Reply | None:
     if not context.courses or context.kind == "plan":
         return find(session, turn)
     if context.selection is None:
-        if not turn.topics and not turn.named and not read_limits(turn)[1] and not turn.has("more|else|other|others|another|different|similar|swap|replace|instead"):
+        if not turn.topics and not turn.named and not read_limits(turn)[1] and not turn.has("more (?:\\w+ )?(?:courses?|classes|options)|else|others?|another|different|similar|swap|replace|instead"):
             return None  # nothing here says which list to continue
         tags = [t for i in context.courses if (c := turn.catalog.get(i)) for t in c.tags]
         selection = Selection(direction=max(tags, key=tags.count) if tags else None)
@@ -634,6 +643,11 @@ def refine(session: Session, turn: Turn) -> Reply | None:
             if best:
                 return lists.show(turn, limits, best)
         return Reply("course_search", f"No ECE/CS catalog text mentions {listing(rare, 'or')}. The courses above are still the closest.", [], context)
+    if turn.topics and turn.has("only|just") and context.kind == "list" and not goal_of(turn):
+        # "Only the ones about X" keeps the level, hours and GPA asked before.
+        narrow = limits.model_copy(update={"topics": turn.topics[:4], "direction": None, "any_topic": len(turn.topics) > 1})
+        if found := lists.select(session, turn, narrow):
+            return lists.show(turn, narrow, found)
     if turn.topics or find_direction(turn.text):
         return find(session, turn)
     limits.excluded = [*limits.excluded, *context.courses][-60:] if not changed else limits.excluded

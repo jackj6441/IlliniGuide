@@ -42,6 +42,7 @@ TOPICS: tuple[Topic, ...] = (
     _topic("image", "image processing", r"image processing|imaging|photography", r"image|imaging|photography"),
     _topic("robotics", "robotics", r"robots?|robotics|autonomous (?:vehicles?|driving|cars?)|self[- ]driving", r"robot|autonomous (?:vehicle|system)|safe autonomy"),
     _topic("machine_learning", "machine learning", r"machine learning|ml", r"machine learning|statistical learning"),
+    _topic("coding_theory", "coding theory and error correction", r"error[- ]correct\w*(?: codes?| coding)?|channel coding|coding theory", r"coding theory|(?:forward|channel)[- ]error|channel coding|trellis|convolutional codes"),
     _topic("crypto", "cryptography", r"cryptography|crypto|encryption", r"cryptograph"),
     _topic("privacy", "privacy", r"(?:differential )?privacy(?:[- ]preserving)?", r"privacy|trustworthy"),
     _topic("security", "computer security", r"(?:cyber ?|computer )?security|hacking", r"(?:computer|cyber)?\s?security"),

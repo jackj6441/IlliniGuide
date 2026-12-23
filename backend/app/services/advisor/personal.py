@@ -163,12 +163,16 @@ def keep_going(session: Session, turn: Turn) -> Reply | None:
 def both_interests(session: Session, turn: Turn) -> Reply | None:
     """"I like robots and also games", while choosing between ECE and CS."""
     before = " ".join(turn.history[-3:])
+    before = f"{before} {turn.text}"
     if turn.done or turn.named or not (re.search(r"\b(?:ece|ee)\b", before, re.I) and re.search(r"\bcs\b", before, re.I)):
         return None
     goals = [g for g in GOALS if g.asked.search(turn.text)][:3]
     if not goals:
         return None
     sides, lines = set(), []
+    if turn.has("(?:build\\w*|mak\\w+) (?:stuff|things)|hands[- ]on|with my hands|hardware|circuits?|solder\\w*"):
+        sides.add("ECE")
+        lines.append("- **Building things by hand** leans ECE: the ECE 110 lab works with circuits, sensors and motors, and ECE 385 builds digital hardware.")
     for goal in goals:
         side = "ECE" if goal.key in _ECE_GOALS else "CS"
         sides.add(side)
@@ -237,6 +241,108 @@ def skip_by_skill(session: Session, turn: Turn) -> Reply | None:
              else "Not officially. None of these is only about learning to code, so experience alone doesn't cover them."]
     lines.append("Discrete math, linear algebra and probability are math, so coding experience won't stand in for those.")
     return say(turn, "not_in_data", lines, coding or shown[:1])
+
+
+def for_science(session: Session, turn: Turn) -> Reply | None:
+    """"I'm in bio, which one": CS 101 or CS 124."""
+    if turn.named or not {"CS 101", "CS 124"} <= set(turn.context.courses):
+        return None
+    pair = known_courses(turn, ["CS 101", "CS 124"])
+    lines = ["Then **CS 101** fits: the catalog says it is meant for engineering and science majors.",
+             f"It needs {requirements(pair[0].clauses)}, so check that you have the calculus first.",
+             "Take **CS 124** if you might go on in CS: it lists only high-school math, and CS 128 accepts CS 124 but not CS 101.",
+             *(f"- {named(c)}: average GPA {gpa(c)}, {c.credit_hours}." for c in pair)]
+    return say(turn, "choose_course", lines, pair, "CS 101")
+
+
+_LANGUAGES = r"python|java|c\+\+|c|assembly|verilog|systemverilog|matlab|javascript|rust|coding|programming"
+
+
+def is_it_all(session: Session, turn: Turn) -> Reply | None:
+    """"Is 220 all C coding?": what the catalog says is in it."""
+    match = re.search(rf"\b(?:all|only|just|mostly|basically|entirely) ({_LANGUAGES})(?![\w+])", turn.text, re.I)
+    shown = known_courses(turn, turn.named or turn.context.focus[:1])
+    if match is None or len(shown) != 1:
+        return None
+    course, word = shown[0], match.group(1)
+    flags = 0 if len(word) == 1 else re.I
+    word = word.upper() if len(word) == 1 else word
+    parts = [p.strip() for p in re.split(r"[.;:]\s+", course.description) if p.strip()]
+    hits = [p for p in parts if re.search(rf"\b{re.escape(word)}(?![\w+#])", p, flags)]
+    if hits:
+        lines = [f"Partly true: {word} is a real part of {named(course)}, but the catalog lists other things too.", f"It covers: {answers.overview(course, 420)}"]
+    else:
+        lines = [f"The catalog text of {named(course)} doesn't mention {word}, so I can't confirm that.", f"It covers: {answers.overview(course, 420)}"]
+    return say(turn, "covers", lines, [course], course.course_id)
+
+
+def liked_it(session: Session, turn: Turn) -> Reply | None:
+    """"I actually liked 110 way more", "more of that stuff"."""
+    ids = turn.named or [i for text in turn.history[:-3:-1] if re.search(r"\b(?:liked|loved|enjoyed)\b", text, re.I) for i in turn.mentioned if i.split()[1] in text]
+    course = next((c for c in known_courses(turn, ids[:1])), None)
+    if course is None or turn.context.kind == "plan" or course.course_id not in turn.done_set | set(turn.context.courses):
+        return None
+    following = [c for c in turn.catalog.dependents(course.course_id) if c.is_ordinary and not c.is_dormant and c.number < 500 and c.course_id not in turn.done_set]
+    if not following:
+        return None
+    known = turn.done_set | turn.catalog.expand([course.course_id])
+    ready = [c for c in following if not turn.catalog.unmet(c, known)][:3]
+    waiting = [c for c in following if c not in ready][:3]
+    lines = [f"That's useful to know. These build directly on **{course.course_id}** ({course.title}):"]
+    lines += [f"- {named(c)}: average GPA {gpa(c)}; open to you." for c in ready]
+    lines += [f"- {named(c)}: average GPA {gpa(c)}; you still need {requirements(turn.catalog.unmet(c, known))}." for c in waiting]
+    if course.course_id == "ECE 110":
+        lines.append("ECE 110 is the circuits and electronics side, which points toward Electrical Engineering more than toward programming.")
+    return say(turn, "unlocks", lines, [*ready, *waiting], (ready or waiting)[0].course_id)
+
+
+def if_dropped(session: Session, turn: Turn) -> Reply | None:
+    """"Does it mess up 225 if I drop it?"."""
+    if len(turn.named) != 1 or not turn.context.focus or not any(re.search(r"\bdrop\w*\b", t, re.I) for t in [turn.text, *turn.history[-1:]]):
+        return None
+    goal, dropped = turn.catalog.get(turn.named[0]), turn.context.focus[0]
+    if goal is None or goal.course_id == dropped or turn.catalog.get(dropped) is None:
+        return None
+    needed = {i for clause in goal.clauses for i in clause.course_ids()}
+    without = turn.done_set - {dropped}
+    blocked = [c for c in turn.catalog.unmet(goal, without) if dropped in c.course_ids()]
+    if not blocked:
+        lead = f"Not directly: **{goal.course_id}** {'accepts something else you have' if dropped in needed else f'does not list **{dropped}**'}."
+    else:
+        lead = f"Yes: **{goal.course_id}** needs {requirements(blocked)}, so dropping **{dropped}** moves it back at least one semester."
+    lines = [lead, f"Prerequisites of {goal.course_id}: {requirements(goal.clauses)}."]
+    meanwhile = [requirements([c]) for c in turn.catalog.unmet(goal, without) if c not in blocked]
+    if blocked and meanwhile:
+        lines.append(f"You can use the time for the rest of what it needs: {listing(meanwhile)}.")
+    return say(turn, "eligibility", lines, [goal], dropped)
+
+
+def need_a_language(session: Session, turn: Turn) -> Reply | None:
+    if turn.named or turn.done:
+        return None
+    lines = ["No. The first courses start from zero: **CS 124** lists only high-school math, and **ECE 110** lists no prerequisites.",
+             "Trying a little programming over the summer makes the first weeks easier, but no course here asks for it."]
+    return say(turn, "start", lines, known_courses(turn, ["CS 124", "ECE 110"]))
+
+
+def did_not_pass(session: Session, turn: Turn) -> Reply | None:
+    """"I'm retaking 210, didn't pass it. What breaks in that plan?"."""
+    course = turn.catalog.get(turn.named[0]) if turn.named else None
+    if course is None:
+        return None
+    done = turn.done_set - {course.course_id}
+    if turn.context.kind != "plan":
+        return None
+    rows = []
+    for number, term in enumerate(turn.context.plan, 1):
+        rows += [(number, c) for i in term if (c := turn.catalog.get(i)) and any(course.course_id in k.course_ids() for k in turn.catalog.unmet(c, done))]
+    if rows:
+        lines = [f"These need **{course.course_id}** passed first: {listing(f'{c.course_id} (semester {n})' for n, c in rows)}."]
+    else:
+        lines = [f"Nothing breaks by prerequisites: no course in the plan lists **{course.course_id}**."]
+    hours = f"{course.credits[0]} credit hours" if course.credits else "a course"
+    lines.append(f"But the retake adds {hours} to a semester, and it averages {gpa(course)}. Say “add {course.course_id} to semester 1”, and move something else back if that is too much.")
+    return Reply("plan", "\n".join(lines), turn.context.courses, turn.context)
 
 
 def internship(session: Session, turn: Turn) -> Reply | None:
@@ -314,7 +420,14 @@ def too_much(session: Session, turn: Turn) -> Reply | None:
 
 _SHAPES: tuple[tuple[str, Callable[[Session, Turn], Reply | None]], ...] = (
     (r"\b(?:which|only|just|pick) (?:two|three|2|3)\b(?! (?:hours|credits?|semesters?|years?))", pick_some),
+    (r"\b(?:didn't|did not|never|don't) (?:actually )?pass(?:ed)?\b|\bfailed\b.*\bplan\b|\bplan\b.*\bfailed\b", did_not_pass),
     (r"\b(?:torn|between|decide|deciding|or)\b", two_tracks),
+    (r"\b(?:bio(?:logy)?|chem(?:istry)?|physics|science|math|stats?|neuro\w*|pre-?med)\b.*\bwhich\b", for_science),
+    (rf"\b(?:all|only|just|mostly|basically|entirely) (?:{_LANGUAGES})(?![\w+])", is_it_all),
+    (r"\b(?:liked|loved|enjoyed)\b|\bmore (?:of )?(?:that|this) (?:stuff|kind|sort|thing)\b", liked_it),
+    (r"\b(?:mess(?:es)? up|screw(?:s)? up|delay\w*|affect\w*|hurt\w*)\b", if_dropped),
+    (rf"\b(?:need|have|supposed) to (?:already )?(?:know|learn) (?:how to )?(?:code|{_LANGUAGES})\b", need_a_language),
+    (r"\btry (?:out )?first\b|\bsee if i like\b", one_of_each_side),
     (r"\bskip\b.*\b(?:know|good at|experience|self[- ]taught)\b.*\b(?:cod\w*|program\w*)\b", skip_by_skill),
     (r"\bap (?:calc\w*|math)\b", ap_calculus),
     (r"\b(?:skip|straight|jump|directly)\b.*\bap\b|\bap (?:comp|cs|computer)\b.*\b(?:skip|straight|directly)\b", skip_with_credit),
@@ -325,7 +438,7 @@ _SHAPES: tuple[tuple[str, Callable[[Session, Turn], Reply | None]], ...] = (
     (r"\b(?:swap|replace|switch|trade)\b.*\b(?:for|with) what\b|\bwhat (?:do|should|can) i (?:take|do) instead\b", instead_of_blocked),
     (r"\b(?:can|could|are|do)\b.{0,12}\b(?:cs|ece|ee|comp ?e|non-?\w+|other) (?:majors?|students?)\b.{0,12}\b(?:take|get into|allowed|register)\b", who_can_take),
     (r"\b(?:should|do) i (?:even |just |really )?(?:keep going|continue|stick with|give up|quit)\b|\bis (?:cs|ece|engineering) (?:even )?for me\b", keep_going),
-    (r"\b(?:i (?:like|love|enjoy|am into)|i'?m into|interested in)\b", both_interests),
+    (r"\b(?:i (?:also )?(?:like|love|enjoy|am into)|i'?m into|interested in)\b", both_interests),
     (r"\bfirst (?:class|course)\b.*\bboth\b", one_for_both),
     (r"\b(?:get|find|land|apply)\w*\b.{0,15}\binternships?\b", internship),
     (r"\b(?:in|over|during) (?:the )?summer\b", in_summer),

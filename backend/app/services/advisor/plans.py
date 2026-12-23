@@ -192,7 +192,7 @@ def make_plan(session: Session, turn: Turn, keep: list[str] | None = None, lead:
         options.terms = int(match.group(1))
     elif match := re.search(r"\b([1-3]) (?:years?|yrs?)\b", turn.text, re.I):
         options.terms = min(6, 2 * int(match.group(1)))
-    elif turn.has("next semester|this semester|next term"):
+    elif turn.has("next semester|this semester|next term|(?:my )?last (?:semester|term)|final (?:semester|term)"):
         options.terms = 1
     elif turn.has("year"):
         options.terms = 2
@@ -267,6 +267,10 @@ def wanted_courses(session: Session, turn: Turn, selection: Selection, subject: 
                 and c.number >= 200 and (not selection.min_gpa or (c.gpa or 0) >= selection.min_gpa)
                 and not (selection.no_math and c.is_math_heavy)]
         return [*ids, *fill]
+    if selection.level or selection.no_math:
+        pool = selection.model_copy(update={"open_only": False, "order": "gpa_high"})
+        if found := [c.course_id for c in select(session, turn, pool) if (c.number < 500 or selection.graduate) and (c.credits or (0, 0))[0] >= 2 and not c.is_dormant][:20]:
+            return found
     base = [i for i in FOUNDATIONS[subject] if i not in turn.done_set and not passed_by(turn, i) and i not in selection.excluded]
     if selection.min_gpa:
         base = [i for i in base if (c := turn.catalog.get(i)) and (c.gpa or 0) >= selection.min_gpa]
@@ -288,7 +292,7 @@ def show_plan(
     career = goal_by_key(selection.goal)
     goal = selection.direction or (selection.topics[0] if selection.topics else None)
     if not lead:
-        what = f"toward {career.label if career else topic_label(goal or '')}" if goal else f"with common early {subject} courses"
+        what = f"toward {career.label if career else topic_label(goal or '')}" if goal else f"with {selection.level}00-level {subject} courses" if selection.level else f"with common early {subject} courses"
         lead = f"Here is a {len(made.terms)}-semester plan {what}:" if len(made.terms) > 1 else f"For next semester, {what}:"
     if len(made.terms) < options.terms:
         lead += f" (I stopped at {len(made.terms)}: nothing else fits your goal and limits.)"
@@ -309,7 +313,7 @@ def render(
                 continue
             why = _reason(turn, item, planned)
             flag = " — the hard one" if is_hard(course) else ""
-            flag = f", {course.credit_hours}{flag}"
+            flag = f", {course.credit_hours.replace(" OR ", " or ")}{flag}"
             lines.append(f"- **{item}: {course.title}** — GPA {gpa(course)}{flag}. {why}")
     worst = max(sum(is_hard(turn.catalog.get(i)) for i in term) for term in terms)
     if worst <= options.max_hard:
@@ -325,7 +329,8 @@ def render(
     if selection.min_gpa:
         notes.append(f"Every ECE/CS course averages at least {selection.min_gpa:g}, except where another course needs it." if any((c := turn.catalog.get(i)) and (c.gpa or 0) < selection.min_gpa for i in planned) else f"Every ECE/CS course averages at least {selection.min_gpa:g}.")
     if selection.no_math:
-        notes.append("I left out courses that look math-heavy.")
+        mathy = [i for i in planned if (c := turn.catalog.get(i)) and c.is_math_heavy]
+        notes.append(f"Still math-heavy: {listing(mathy)}, because the plan needs {'it' if len(mathy) == 1 else 'them'}." if mathy else "I left out courses that look math-heavy.")
     if not turn.done:
         notes.append("Tell me what you've already completed and I'll adjust it.")
     lines.append("\n" + " ".join([*notes, NOT_A_DEGREE_MAP]))
@@ -338,7 +343,7 @@ def _reason(turn: Turn, item: str, planned: list[str]) -> str:
     assert course is not None
     later = [
         other for other in planned
-        if other != item and (c := turn.catalog.get(other))
+        if other in planned[planned.index(item) + 1:] and (c := turn.catalog.get(other))
         and any(turn.catalog.expand([item]) & clause.course_ids() for clause in c.clauses)
     ]
     if later:

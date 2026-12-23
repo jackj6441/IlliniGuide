@@ -64,6 +64,7 @@ _CHINESE: tuple[tuple[str, str], ...] = (
     ("量子", " quantum "), ("并行", " parallel programming "), ("算法", " algorithms "),
     ("体系结构", " computer architecture "), ("电力", " power systems "), ("控制", " control systems "),
     ("数据科学", " data science "), ("数据挖掘", " data mining "), ("软件工程", " software engineering "),
+    ("太累", " too much "), ("太重", " too much "), ("给分好吗", " is it easy "), ("给分好不好", " is it easy "),
     ("最难", " hardest "), ("更难", " harder "), ("难不难", " is it hard "), ("难", " hard "),
     ("最简单", " easiest "), ("最容易", " easiest "), ("简单", " easy "), ("容易", " easy "),
     ("推荐", " recommend courses "), ("规划", " plan "), ("计划", " plan "),
@@ -226,6 +227,9 @@ class Turn:
         return bool(_ONE.search(self.text))
 
 
+_HOPES = re.compile(r"\btransfer\w*|\bequivalen\w*|\bcommunity college\b|\bcounts? (?:as|for|toward)\b|抵|转学|社区大学", _I)
+
+
 def understand(
     message: str,
     completed: Sequence[str],
@@ -255,7 +259,10 @@ def understand(
     if held := _held(text, context, len(mentions.asked)):
         mentions = replace(mentions, completed=[*mentions.completed, *held], asked=[i for i in mentions.asked if i not in held])
     not_taken = _not_taken(text)
-    record = [*completed, *(item for turn in earlier for item in turn.completed), *mentions.completed]
+    # "Would my old class count as CS 225?" does not say that it is done.
+    settled = [turn for turn, item in zip(earlier, history) if not _HOPES.search(item)]
+    now_done = [] if _HOPES.search(message) else mentions.completed
+    record = [*completed, *(item for turn in settled for item in turn.completed), *now_done]
     return Turn(
         text=text,
         catalog=catalog,
@@ -453,11 +460,13 @@ def read_limits(turn: Turn, base: Selection | None = None) -> tuple[Selection, b
         selection.no_labs = True
     if _SAFE_GPA.search(text) and selection.min_gpa is None:
         selection.min_gpa = 3.5
-    if re.search(r"\bph\.?d\b|\bmaster'?s\b", text, _I):
+    if re.search(r"\b500\s*\+|\b500[- ]?level|\b500 (?:and|or) (?:up|above|higher)\b", text, _I):
+        selection.level, selection.max_level, selection.graduate = 5, None, False
+    elif re.search(r"\bph\.?d\b|\bmaster'?s\b", text, _I):
         selection.graduate = True
     if re.search(r"\b(?:have|with|has) (?:any |published )?(?:gpa|grade)s? data\b", text, _I):
         selection.min_students = max(selection.min_students or 0, 1)
-    if _GRADUATE.search(text) and not re.search(r"undergrad", text, _I):
+    if selection.level != 5 and _GRADUATE.search(text) and not re.search(r"undergrad", text, _I):
         selection.graduate = True
     if _EASY.search(text):
         selection.order = "gpa_high"

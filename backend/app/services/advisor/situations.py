@@ -82,6 +82,8 @@ def plan_total(session: Session, turn: Turn) -> Reply | None:
 
 def retake(session: Session, turn: Turn) -> Reply | None:
     """"Should I retake it or just go on?" is about the course already taken."""
+    if re.search(r"\b(?:didn't|did not|never|don't) (?:actually )?pass|\bfailed\b", turn.text, re.I) and turn.context.kind == "plan":
+        return None  # personal.did_not_pass checks the plan
     said = [*turn.named, *turn.just_taken, *turn.mentioned[::-1]]
     taken = [*(i for i in said if i in turn.done_set), *turn.named, *turn.done[::-1]]
     course = next(iter(known_courses(turn, taken)), None) or main_course(turn)

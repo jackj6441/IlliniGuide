@@ -33,7 +33,9 @@ def term_table(session: Session, turn: Turn) -> Reply | None:
         return None
     course = shown[0]
     since = re.search(r"\b(?:since|from|after) (?:\w+ )?(20\d\d)\b", turn.text)
-    rows = [t for t in course.terms if since is None or t.term[:4] >= since.group(1)]
+    season = re.search(r"\b(?:each|every|per|by) (spring|fall|summer)\b", turn.text, re.I)
+    code = {"spring": "sp", "fall": "fa", "summer": "su"}[season.group(1).lower()] if season else ""
+    rows = [t for t in course.terms if (since is None or t.term[:4] >= since.group(1)) and t.term.endswith(code)]
     if not rows:
         return None
     lines = [f"**{course.course_id}** by term{f' since {since.group(1)}' if since else ''}, average GPA and graded students:",
@@ -135,6 +137,27 @@ def accepts(session: Session, turn: Turn) -> Reply | None:
     return say(turn, "unlocks", lines, found[:8])
 
 
+def skip_on_the_way(session: Session, turn: Turn) -> Reply | None:
+    """"Can I skip 374 somehow?" on the way to another course."""
+    if len(turn.named) != 1 or turn.context.kind == "plan" or not turn.context.focus:
+        return None
+    goal = turn.catalog.get(turn.context.focus[0])
+    skipped = turn.catalog.expand(turn.named)
+    if goal is None or goal.course_id in skipped:
+        return None
+    clauses = [c for c in goal.clauses if skipped & c.course_ids()]
+    if not clauses:
+        return None
+    strict = [c for c in clauses if not c.course_ids() - skipped]
+    if strict:
+        lead = f"No: **{goal.course_id}** requires {requirements(strict)}, and the catalog gives no other way in."
+    else:
+        lead = f"Yes: for **{goal.course_id}** the catalog also accepts {listing(sorted(set().union(*(c.course_ids() for c in clauses)) - skipped), 'or')} in place of **{turn.named[0]}**."
+    course = turn.catalog.get(turn.named[0])
+    tail = f"**{turn.named[0]}** averages {gpa(course)}, so give it a lighter semester." if strict and course and (course.gpa or 4) < 3.3 else ""
+    return say(turn, "requires", [lead, tail], [goal], goal.course_id)
+
+
 def goes_deeper(session: Session, turn: Turn) -> Reply | None:
     """"Which one goes deeper into approximation algorithms?"."""
     match = re.search(r"\b(?:deeper|further|more depth|more detail)\b\s*(?:into|on|in|with)\s+(.+?)\W*$", turn.text, re.I)
@@ -227,12 +250,14 @@ def already_took_topic(session: Session, turn: Turn) -> Reply | None:
 
 
 _SHAPES: tuple[tuple[str, Callable[[Session, Turn], Reply | None]], ...] = (
-    (r"\b(?:gpa|average|grades?|students|enrollment)\b.*\b(?:each|every|per|by) (?:term|semester)\b", term_table),
+    (r"\b(?:gpa|average|grades?|students|enrollment)\b.*\b(?:each|every|per|by) (?:term|semester|spring|fall|summer)\b", term_table),
     (r"\b(?:lower|higher|better|worse|easier|harder)\b.*\bor\b.*\b(?:most recent|latest|last) (?:spring|fall)\b", same_term),
     (r"\bfrom the (?:fall|spring|summer|year|one) before\b|\b(?:up|down) from the (?:year|fall|spring) before\b", from_the_one_before),
     (r"\b(?:below|above|under|over|beat)\b.*\b(?:class |the )?average\b", against_average),
     (r"\b(?:assum\w+|suppos\w+|if|say) (?:it|that|they) (?:does |do |did )?counts?\b", if_it_counts),
     (r"\b(?:which|what)\b.*\b(?:classes|courses)\b.*\b(?:accepts?|takes?|allows?)\b.*\b[A-Z]{2,4} \d{3}\b.*\b(?:as|for|prereq\w*|requirement)\b", accepts),
+    (r"\b(?:which|what|any) (?:ece|cs)\b.*\b(?:course|class)(?:es|s)?\b.*\b(?:needs?|requires?|lists?) (?:it|that|this|(?:MATH|STAT|PHYS|IE) \d{3})\b", accepts),
+    (r"\b(?:skip|avoid|get around|dodge)\b", skip_on_the_way),
     (r"\b(?:deeper|more depth|more detail)\b", goes_deeper),
     (r"\bsame (?:thing|question|list|search)?\b.{0,12}\b(?:for|with|in) (?:ece|cs)\b|^\W*(?:and |now )?for (?:ece|cs)\W*$", for_other_subject),
     (r"\b(?:do|would) i (?:really |actually |even )?need\b.*\bfor\b", needed_for_goal),
