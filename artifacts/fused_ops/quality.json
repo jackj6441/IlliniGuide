@@ -1,0 +1,3 @@
+{"prompts": 50, "reference": "plugin off",
+ "concurrency_1": {"on": {"exact_match": 1.0, "similarity": 1.0}, "off_again": {"exact_match": 1.0, "similarity": 1.0}, "citations": 1.0},
+ "concurrency_16": {"on": {"exact_match": 0.86, "similarity": 0.973}, "off_again": {"exact_match": 0.90, "similarity": 0.989}, "citations": 1.0}}
