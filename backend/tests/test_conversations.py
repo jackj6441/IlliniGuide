@@ -497,3 +497,10 @@ def test_an_engine_failure_falls_back_to_the_tools(talk, monkeypatch):
     monkeypatch.setattr("app.services.advising_service.respond", broken)
     answer = talk(["What is ECE 391 about?"])[0]
     assert "ECE 391" in answer.answer and answer.used_tools[0] == "get_course_profile"
+
+
+@needs_model
+def test_an_answer_that_quotes_grades_cites_the_grade_data(talk):
+    grades, needs = talk(["What is the average GPA of ECE 391?", "What are the prerequisites of ECE 391?"])
+    assert {c.source_name for c in grades.citations} == {"UIUC Course Catalog", "UIUC GPA Dataset"}
+    assert {c.source_name for c in needs.citations} == {"UIUC Course Catalog"}

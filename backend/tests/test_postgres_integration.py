@@ -149,10 +149,10 @@ def test_api_answers_from_a_bootstrapped_database(engine, monkeypatch) -> None:
     prereq = client.post(
         "/api/chat", json={"message": "Can I take ECE 391?", "completed_courses": ["ECE 220"]}
     ).json()
-    assert "cover the listed prerequisites" in prereq["answer"]
+    assert "Yes, you have the listed prerequisites" in prereq["answer"]
 
     unknown = client.post("/api/chat", json={"message": "What is ECE 999?"}).json()
-    assert "couldn't find ECE 999" in unknown["answer"]
+    assert "can't find **ECE 999**" in unknown["answer"]
     assert unknown["citations"] == []
 
 

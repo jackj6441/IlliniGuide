@@ -91,7 +91,7 @@ def test_easiest_courses_are_filtered_and_sorted(ask):
     assert len(lines) == 5 and gpas == sorted(gpas, reverse=True)
     assert all(line.startswith("- **ECE 4") for line in lines)
     assert "Special Topics" not in response.answer
-    assert len(response.citations) == 5
+    assert len({c.course_id for c in response.citations}) == 5
 
 
 def test_next_courses_are_ones_the_student_just_unlocked(ask):

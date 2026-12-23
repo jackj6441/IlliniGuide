@@ -27,6 +27,7 @@ from app.services.llm import LLMClient, create_llm_client
 from app.services.llm.client import BACKEND_EVIDENCE_ONLY
 from app.services.tools.compare_tools import compare_courses
 from app.services.tools.course_tools import get_course_profile
+from app.services.tools.gpa_tools import get_gpa_stats
 from app.services.tools.directions import direction_label
 from app.services.tools.dispatcher import DispatchedResults, execute_plan
 from app.services.tools.recommend_tools import recommend_courses
@@ -108,6 +109,9 @@ def _ask_advisor(
         collector.set_intent(reply.intent)
         with collector.time_tool("advisor", {"kind": reply.kind}) as span:
             profiles = {item: get_course_profile(db_session, item) for item in reply.courses[:8]}
+            # An answer that quotes grades must cite the grade data, not only the catalog.
+            quotes_grades = any(word in reply.text for word in ("GPA", "averages", "graded students"))
+            grades = {item: get_gpa_stats(db_session, item) for item in reply.courses[:8]} if quotes_grades else {}
             summary: dict = {"n_courses": len(reply.courses)}
             if reply.readiness is not None:
                 summary["readiness"] = reply.readiness
@@ -119,7 +123,7 @@ def _ask_advisor(
     db_session.close()
     collector.answer_mode = MODE_EVIDENCE_ONLY
     plan = ToolPlan(reply.intent, reply.courses, None, request.completed_courses, [], [])
-    return (plan, DispatchedResults(course_profiles=profiles), reply), request.message
+    return (plan, DispatchedResults(course_profiles=profiles, gpa_stats=grades), reply), request.message
 
 
 def _remember(request: ChatRequest, context: ConversationContext) -> ConversationContext:
