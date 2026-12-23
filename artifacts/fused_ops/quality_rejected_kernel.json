@@ -1,0 +1,3 @@
+{"prompts": 50, "reference": "plugin off", "note": "first kernel, with exact exp and division",
+ "concurrency_1": {"on_exact_match": 0.16, "on_similarity": 0.788, "off_again_exact_match": 1.0, "citations": 1.0},
+ "concurrency_16": {"on_exact_match": 0.24, "on_similarity": 0.817, "off_again_exact_match": 0.88, "off_again_similarity": 0.971, "citations": 1.0}}

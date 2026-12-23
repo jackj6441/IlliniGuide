@@ -29,6 +29,8 @@ build/
 coverage/
 htmlcov/
 
+# Compiled GPU kernels
+kernels/**/*.so
 # Terraform and AWS packages
 .terraform/
 *.tfstate

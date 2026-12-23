@@ -24,6 +24,8 @@
 | `--max-num-seqs 16` on block-FP8 3B | 64 | TPOT 26.9 → 13.2 ms, TTFT p50 0.45 → 11.1 s, 2,214 → 1,131 tok/s | half the throughput; per-token speed bought with queueing delay | requests wait inside vLLM instead of in the batch |
 | n-gram speculative decoding, real RAG prompts | 1 / 64 | 71 → 95 tok/s / 2,128 → 2,008 tok/s | **+34% at batch 1, −6% at 64** | 42–47% draft acceptance; helps only while decode is bandwidth-bound with idle compute |
 
+Later work (2026-12-22) on the same block-FP8 model is in [fused_ops.md](fused_ops.md): CUDA graph sizes in multiples of 4 (−5.5% time per token at batch 1) and a fused SwiGLU + FP8 quantization kernel (−4% prefill time).
+
 ## 1. Hardware: what we actually have
 
 ICRN's GPU option is not a whole H200. `nvidia-smi -L` reports:

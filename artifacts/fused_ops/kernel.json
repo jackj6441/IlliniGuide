@@ -1,0 +1,10 @@
+{"gpu": "NVIDIA H200 NVL MIG 1g.18gb", "hidden": 11008,
+ "every_product": {"pairs": 4392192, "products_different": 0, "q_bytes_different": 0},
+ "random_input": [
+  {"tokens": 1, "q_bytes": 11008, "q_bytes_different": 0, "scales_different": 0, "separate_us": 35.49, "fused_us": 15.84},
+  {"tokens": 4, "q_bytes": 44032, "q_bytes_different": 0, "scales_different": 0, "separate_us": 36.18, "fused_us": 16.05},
+  {"tokens": 64, "q_bytes": 704512, "q_bytes_different": 0, "scales_different": 0, "separate_us": 39.01, "fused_us": 17.89},
+  {"tokens": 256, "q_bytes": 2818048, "q_bytes_different": 0, "scales_different": 0, "separate_us": 135.94, "fused_us": 58.94},
+  {"tokens": 1024, "q_bytes": 11272192, "q_bytes_different": 0, "scales_different": 0, "separate_us": 514.91, "fused_us": 219.01},
+  {"tokens": 4096, "q_bytes": 45088768, "q_bytes_different": 0, "scales_different": 0, "separate_us": 2036.62, "fused_us": 863.7}
+ ]}

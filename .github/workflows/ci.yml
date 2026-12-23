@@ -71,6 +71,18 @@ jobs:
         run: docker compose logs --tail 100
       - run: kubectl kustomize infra/k8s > /dev/null
 
+  # The graph rewrite only. The CUDA kernel itself needs a GPU to test.
+  fusion-pass:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install torch==2.10.0 pytest numpy --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+      - run: python -m pytest -q kernels/test_fuse.py
+
   # The Lambda package must build and serve from a clean checkout.
   serverless:
     runs-on: ubuntu-24.04-arm
