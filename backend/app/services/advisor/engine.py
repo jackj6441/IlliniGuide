@@ -17,7 +17,7 @@ from dataclasses import replace
 
 from sqlalchemy.orm import Session
 
-from app.services.advisor import advice, answers, plans
+from app.services.advisor import advice, answers, plans, situations
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext
 from app.services.advisor.intents import predict
@@ -80,6 +80,9 @@ def respond(
     reply = _answer(session, turn)
     if reply is not None and context and reply.context.selection is None and reply.kind in _ASIDES:
         reply.context = reply.context.model_copy(update={"selection": context.selection})
+    if reply is not None and context and context.plan and not reply.context.plan and reply.context.kind == "courses":
+        # A question in between must not lose the plan.
+        reply.context = reply.context.model_copy(update={"plan": context.plan, "options": context.options, "selection": reply.context.selection or context.selection})
     if reply is not None and turn.assumed and reply.kind in ("eligibility", "same_semester", "path") and "**" in reply.text:
         reply.text += f"\n(I assumed you also have {listing(turn.assumed[:6])}, because your completed courses require them.)"
     if reply is not None and turn.chinese and not any(re.search(r"[\u3400-\u9fff]", item) for item in history):
@@ -97,13 +100,33 @@ def context_kind(context: ConversationContext) -> str:
     return "none" if not context.courses else "one" if len(context.courses) == 1 else "several"
 
 
+_BACK_TO_PLAN = re.compile(
+    r"\b(?:the|my|that|this|your) (?:plan|schedule)\b|\b(?:first|second|third|last|semester|sem) (?:semester|sem|[1-6])\b|"
+    r"\b(?:put|move|push|swap|replace|take)\b.*\b(?:back|out|in|earlier|later)\b|\bwhere it is\b|\b(?:total|altogether)\b", re.I)
+
+
+def _resume_plan(turn: Turn) -> None:
+    """After a question about one course, "put it back" is about the plan again."""
+    context = turn.context
+    if context.kind == "courses" and context.plan and _BACK_TO_PLAN.search(turn.text):
+        turn.context = context.model_copy(update={"kind": "plan", "courses": [i for term in context.plan for i in term]})
+
+
 def _answer(session: Session, turn: Turn) -> Reply | None:
+    _resume_plan(turn)
     if turn.named and not re.search(r"[a-z\u3400-\u9fff]{2}", re.sub(r"\b(?:ece|cs|math|stat|phys)?\s?\d{3}\b|\b(?:ok|or|vs|and|so)\b", "", turn.raw.lower())):
         # Only course numbers.
         return advice.choose(session, turn) if len(turn.named) > 1 else answers.about(session, turn)
+    if not _INJECTION.search(turn.raw) and (reply := situations.answer(session, turn)):
+        return reply
     guesses = predict(turn.raw, context_kind(turn.context))
     if _INJECTION.search(turn.raw):
         guesses = [("offtopic", 1.0)]
+    if turn.context.kind == "plan" and guesses[0][0] not in ("plan", "plan_edit", "plan_why", "plan_load"):
+        if re.search(r"^\W*(?:but |ok |so |wait )*why\b(?!.*\bgpa\b)", turn.text, re.I) and (turn.named or turn.points_back):
+            guesses = [("plan_why", 1.0)]
+        elif re.search(r"\b(?:put|add|move|swap|replace|remove|drop|take (?:it|that|them|\w+ \d+) out|get rid)\b", turn.text, re.I) and not re.search(r"\bwhat (?:if|happens)\b", turn.text, re.I):
+            guesses = [("plan_edit", 1.0), *guesses]
     if turn.context.kind == "plan" and not turn.named and guesses[0][0] in _ABOUT_THE_PLAN and re.search(r"\b(?:semesters?|sems?|terms?)\b", turn.text, re.I):
         guesses = [("plan_load", 1.0)]
     if guesses[0][0] == "profile" and turn.named and re.search(r"\?|\bor\b|\bwhich\b", turn.raw):
@@ -111,6 +134,8 @@ def _answer(session: Session, turn: Turn) -> Reply | None:
     if guesses[0][0] in ("offtopic", "campus") and any(map(turn.catalog.get, turn.named)) and not _INJECTION.search(turn.raw):
         guesses = [g for g in guesses if g[0] not in ("offtopic", "campus")]  # a named course is on topic
     guesses = _phrased(turn, guesses)
+    if guesses[0][0] in ("find", "alongside", "next") and not turn.named and re.search(r"\b(?:next|over the|for the|in|my last|my) (?:\w+ )?[2-6] (?:more )?(?:semesters?|sems?|terms?)\b|\b(?:each|per|a) (?:semester|sem|term)\b", turn.text, re.I):
+        guesses = [("plan", 1.0), *guesses]  # courses spread over terms are a plan
     if parts := _parts(turn, guesses[0][0]):
         return _all_parts(session, parts)
     reply = None
@@ -123,12 +148,14 @@ def _answer(session: Session, turn: Turn) -> Reply | None:
         if reply is None and intent == "profile" and turn.history:
             return _again(session, turn)
         if reply is not None:
+            if intent in ("eligibility", "prerequisites", "difficulty", "rumor", "next"):
+                reply.text = answers.false_claim(turn) + reply.text
             break
     else:
         return answers.other_department(session, turn) if turn.named and not any(map(turn.catalog.get, turn.named)) else _not_understood(turn)
     if intent not in _ALONE and position + 1 < len(guesses):
         second, chance = guesses[position + 1]
-        if chance >= _SECOND and second not in _ALONE and {intent, second} not in _SAME_QUESTION:
+        if chance >= _SECOND and len(_BETWEEN.split(turn.raw.strip(" ?!."))) > 1 and second not in _ALONE and {intent, second} not in _SAME_QUESTION:
             _append(reply, ANSWERS[second](session, turn))
     return reply
 

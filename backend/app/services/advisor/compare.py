@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.services.advisor.catalog import CourseFacts
 from app.services.advisor.context import ConversationContext
 from app.services.advisor.language import Turn, _NO_MATH
+from app.services.advisor.goals import goal_of
 from app.services.advisor.phrases import (
     GPA_NOTE,
     Reply,
@@ -46,10 +47,16 @@ def share_a_semester(turn: Turn, courses: list[CourseFacts]) -> Reply:
         if c.concurrent_ok and c.course_ids() & turn.catalog.expand(i for i in chosen if i != course.course_id)
     ]
     unseen = [i for i in turn.named if turn.catalog.get(i) is None]
+    # "Plus PHYS 212": they plan it for the same term, but it has to come first.
+    early = [(c, i) for c in courses for k in turn.catalog.unmet(c, done, chosen) if not k.concurrent_ok for i in unseen if i in k.course_ids()]
     job = turn.has("job|part[- ]?time|work(?:ing)?|research|internship")
     doubt = job or turn.has("bad idea|too much|too hard|crazy|suicide|overkill|too heavy|realistic|doable|crazy|heavy|a lot|survive|insane|load|die|manageable")
     if blocked_by_pair:
         lead = f"No, not {bold(chosen)} together."
+    elif early:
+        course, item = early[0]
+        rest = [i for i in chosen if i != course.course_id]
+        lead = f"Not as planned: **{item}** has to be finished before **{course.course_id}**, not taken with it. Take {listing([*(f'**{i}**' for i in rest), *(i for i in unseen)])} now and **{course.course_id}** the semester after."
     elif problems and done:
         lead = f"Not yet. Nothing stops {bold(chosen)} from sharing a semester, but you're missing something first."
     elif problems:
@@ -96,7 +103,11 @@ def choose_from(turn: Turn, courses: list[CourseFacts]) -> Reply:
             f"**{first.course_id}** and **{second.course_id}** are the same class listed under two numbers, so you can only take one of them.",
             [first.course_id, second.course_id],
         )
+    twins = [(c, o) for n, c in enumerate(courses) for o in courses[n + 1:] if o.course_id in c.aliases]
+    courses = turn.catalog.merge_cross_listed(courses)
     verdict, winner = _verdict(turn, courses)
+    if twins:
+        verdict = f"**{twins[0][0].course_id}** and **{twins[0][1].course_id}** are one class under two numbers. {verdict}"
     lines = [verdict]
     for course in courses:
         lines.append(
@@ -164,6 +175,10 @@ def _verdict(turn: Turn, courses: list[CourseFacts]) -> tuple[str, CourseFacts |
         if away[near.course_id] < max(away.values()):
             pool = [near]
             reasons.append(f"neither needs the other, and it takes fewer courses to get there ({away[near.course_id]} against {max(away.values())})")
+    career = goal_of(turn)
+    if career and (places := {c.course_id: career.core.index(c.course_id) for c in pool if c.course_id in career.core}):
+        top = min((c for c in pool if c.course_id in places), key=lambda c: places[c.course_id])
+        return f"For {career.label} I'd take **{top.course_id}** first: it is the closest to that work.", top
     direction = find_direction(turn.text)
     goals = turn.topics
     scored = {c.course_id: sum(topic_score(c, t) for t in goals) + (1.0 if direction in c.tags else 0) for c in pool}

@@ -108,6 +108,9 @@ def choose(session: Session, turn: Turn) -> Reply | None:
     shown = _options(turn)[:4]
     if len(shown) > 2 and not turn.named and len(turn.mentioned) >= 2 and turn.has("which (?:one|should|do)|either"):
         shown = [c for i in turn.mentioned[-2:] if (c := turn.catalog.get(i))]
+    if not turn.named and turn.has("instead|else") and (turn.topics or goal_of(turn)):
+        turn.context = turn.context.model_copy(update={"kind": "courses"})
+        return find(session, turn)
     if len(shown) < 2 and (turn.topics or find_direction(turn.text) or goal_of(turn)):
         return find(session, turn)
     if len(shown) < 2:
@@ -202,6 +205,20 @@ def term_stats(session: Session, turn: Turn) -> Reply | None:
     courses = courses_of(turn)
     if not courses:
         return answers.other_department(session, turn)
+    terms = [f"{b or c}-{_CODES[(a or d).lower()]}" for a, b, c, d in _TERM.findall(turn.text) if b or c]
+    if len(dict.fromkeys(terms)) >= 2 and len(courses) <= 2:  # "fall 2024 versus fall 2025"
+        lines = []
+        for course in courses:
+            rows = {t.term: t for t in course.terms}
+            got = [rows[t] for t in dict.fromkeys(terms) if t in rows]
+            if len(got) >= 2:
+                gap = got[-1].gpa - got[0].gpa
+                lines.append(f"**{course.course_id}**: average GPA {got[0].gpa:.2f} in {term_name(got[0].term)} and {got[-1].gpa:.2f} in {term_name(got[-1].term)}, so {'about the same' if abs(gap) < 0.05 else 'higher' if gap > 0 else 'lower'}.")
+            lines += [f"- {term_name(t)}, {course.course_id}: {f'{rows[t].gpa:.2f}, {rows[t].students:,} graded students' if t in rows else 'no grade record'}" for t in dict.fromkeys(terms)]
+            if len(got) < 2 and course.terms:
+                last = course.terms[-1]
+                lines.append(f"The latest record of {course.course_id} is {term_name(last.term)}: {last.gpa:.2f}, {last.students:,} students. It averages {gpa(course)} overall.")
+        return _reply(turn, "grades_by_term", lines, [c.course_id for c in courses])
     extreme = turn.has("highest|lowest|best|worst|easiest|hardest|most|fewest|biggest|smallest|max|min|peak")
     term = term_of(turn, courses)
     if len(courses) == 1:
@@ -282,7 +299,10 @@ def _summer(turn: Turn, course: CourseFacts) -> Reply:
         return _reply(turn, "grades_by_term", [f"I have no summer grade records for {name}, so I can't compare. Spring and fall average {gpa(course)}."], [course.course_id])
     mean = lambda rows: sum(t.gpa * t.students for t in rows) / max(1, sum(t.students for t in rows))  # noqa: E731
     warm, regular = mean(summer), mean(course.regular_terms)
-    word = "Yes, a bit" if warm - regular >= 0.1 else "No, lower" if regular - warm >= 0.1 else "Not really"
+    if turn.has("worse|harder|lower|tougher"):
+        word = "By grades, yes" if regular - warm >= 0.1 else "By grades, no" if warm - regular >= 0.1 else "Not really"
+    else:
+        word = "Yes, a bit" if warm - regular >= 0.1 else "No, lower" if regular - warm >= 0.1 else "Not really"
     return _reply(turn, "grades_by_term", [
         f"{word}: summer sections of {name} average {warm:.2f}, against {regular:.2f} in spring and fall.",
         *(f"- {term_name(t.term)}: {t.gpa:.2f}, {t.students:,} students" for t in summer),
@@ -646,6 +666,8 @@ def plan_edit(session: Session, turn: Turn) -> Reply | None:
             return refine(session, turn)
         return plan(session, turn) if context.courses else None
     direction = find_direction(turn.text)
+    if turn.has("theor\\w+|proofs?|abstract") and turn.has("replace|swap|drop|remove|less|instead|cut|get rid") and (reply := plan_edits.edit(session, turn)):
+        return reply
     if goal_of(turn) and turn.has("redo|start over|instead|rather|actually|switch\\w*|change\\w*|forget|focus|now") and not turn.named and not turn.ordinal:
         return plans.make_plan(session, turn, None, f"Switched the goal to {goal_of(turn).label}. The new plan:")
     if turn.has("redo|start over|instead|change\\w* (?:my mind|it)|rather|switch(?:ed)? to|focus|more|mostly") and (direction or turn.topics) and not turn.named and not turn.ordinal:
@@ -665,7 +687,7 @@ def plan_edit(session: Session, turn: Turn) -> Reply | None:
 def plan_why(session: Session, turn: Turn) -> Reply | None:
     if turn.context.kind != "plan":
         return why(session, turn)
-    picked = turn.named or turn.ordinal or described(turn)
+    picked = turn.named or turn.ordinal or described(turn) or (turn.context.focus[:1] if turn.has("that one|this one|that course|it") else [])
     number = re.search(r"\b(?:semester|sem|term) ([1-6])\b|\b(first|second|third|last) (?:semester|term)\b", turn.text, re.I)
     if number and not turn.named:
         index = int(number.group(1)) - 1 if number.group(1) else {"first": 0, "second": 1, "third": 2, "last": -1}[number.group(2).lower()]
@@ -911,6 +933,20 @@ def rumor(session: Session, turn: Turn) -> Reply | None:
             f"I can't confirm that: I have no information about future schedules or changes for **{course.course_id}**.",
             f"It is in the Fall 2026 catalog.{ran} Check Course Explorer or ask the department.",
         ], [course.course_id])
+    if len(turn.named) > 1 and turn.has("easier|harder|tougher"):
+        reply = harder(session, turn)
+        claim = re.search(r"([A-Z]{2,4} \d{3}) (?:is|was) (?:way |much |a lot )?(easier|harder|tougher)", turn.text)
+        if reply and claim and (one := turn.catalog.get(claim.group(1))) and (two := next((c for i in turn.named if i != one.course_id and (c := turn.catalog.get(i))), None)) and one.gpa and two.gpa:
+            easier = one.gpa > two.gpa
+            lead = "Right, by grades" if easier == (claim.group(2) == "easier") else "No, by grades it is the other way round"
+            reply.text = f"{lead}: {one.course_id} averages {gpa(one)}, {two.course_id} {gpa(two)}.\n" + "\n".join(reply.text.splitlines()[1:])
+            if turn.has("everyone|every one|all|nobody|easy a|gets? an a"):
+                reply.text += f"\nAnd not everyone gets an A: a {gpa(one)} average means a typical grade is near {_letter(one.gpa)}."
+        return reply
     if len(turn.named) > 1 or turn.has("require\\w*|need\\w*|prerequisites?"):
         return answers.requires(session, turn)
-    return answers.difficulty(session, turn)
+    reply = answers.difficulty(session, turn)
+    if reply and course.gpa is not None and turn.has("true|weed\\w*|really|hear|heard|says?|said|right"):
+        word = "Going by grades, yes" if is_hard(course) else "Not by grades"
+        reply.text = f"{word}: **{course.course_id}** averages {gpa(course)} over {course.students:,} students.\n" + "\n".join(reply.text.splitlines()[1:])
+    return reply

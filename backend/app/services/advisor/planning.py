@@ -62,6 +62,7 @@ def _cost(catalog: Catalog, ids: set[str], subject: str) -> float:
     for item in ids:
         department = item.split()[0]
         if catalog.get(item) is not None:
+            total += 0 if catalog.courses[item].is_ordinary else 8.0  # not open to majors
             total += 1.0 if department == subject else 1.1
             if department != subject and catalog.courses[item].is_restricted:
                 total += 1.5  # reserved for the other major
@@ -131,7 +132,7 @@ def build_plan(
         passed: set[str] = set()
         while True:
             picked = sum(catalog.get(i) is not None for i in term)
-            queue = _with_prerequisites(catalog, wanted, finished, subject, max(0, options.per_term - 1 - picked), term)
+            queue = _with_prerequisites(catalog, wanted, finished, subject, max(0, options.per_term - 1 - picked), term, options.terms - number)
             course_id = next((i for i in queue if i not in passed and i not in term), None)
             if course_id is None:
                 break
@@ -201,7 +202,7 @@ def _blocked(
 
 
 def _with_prerequisites(
-    catalog: Catalog, wanted: list[str], finished: set[str], subject: str, ahead: int = 2, term: Sequence[str] = ()
+    catalog: Catalog, wanted: list[str], finished: set[str], subject: str, ahead: int = 2, term: Sequence[str] = (), left: int = 0
 ) -> list[str]:
     """``ahead`` open courses in order of preference, then what unlocks the
     others, so that every term leaves room for a prerequisite."""
@@ -227,7 +228,8 @@ def _with_prerequisites(
         if any(catalog.get(i) is None and i.split()[0] in ("ECE", "CS") for i in needed):
             continue  # its only way in is a number that no longer exists
         way = [*sorted(needed - {course_id}), course_id]
-        if len(needed) <= 3:
+        # Far enough away to fit: start on it now.
+        if len(needed) <= 3 or len(in_semesters(catalog, needed, finished)) <= left:
             unlocks += way
         elif not shortest or len(way) < len(shortest):
             shortest = way

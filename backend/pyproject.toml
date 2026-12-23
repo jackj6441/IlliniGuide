@@ -35,4 +35,4 @@ pythonpath = ["."]
 include = ["app*"]
 
 [tool.setuptools.package-data]
-"app.services.advisor" = ["intents.npz"]
+"app.services.advisor" = ["intents.npz", "chatter.txt"]

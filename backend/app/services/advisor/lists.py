@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -46,8 +47,8 @@ _CHATTER = frozenset(
     minimum moment month months nothing number numbers offers people person phd pretty previous question questions realistic
     really related requirement research right scared science second single slow specific specifically start started stuff
     summer super systems tough touch transfer undeclared understand university upcoming using week weeks whole working world
-    worried worth years practical theory technical early group modern professor simple state three types various write""".split()
-)
+    resume deciding prerequisite prerequisites worried worth years practical theory technical early group modern professor simple state three types various write""".split()
+) | frozenset(Path(__file__).with_name("chatter.txt").read_text(encoding="utf-8").split())
 _SUBJECTS_OF = {
     "ai_infra": ("gpu",), "ai_ml": ("machine_learning", "deep_learning"),
     "systems": ("operating_systems", "distributed"), "security": ("security", "crypto"),
@@ -92,6 +93,12 @@ def describe(selection: Selection) -> str:
     if selection.no_projects or selection.no_labs:
         what = listing([*(["projects or teamwork"] if selection.no_projects else []), *(["labs"] if selection.no_labs else [])], "or")
         parts.append(f"with no {what} in the catalog text,")
+    if selection.projects:
+        parts.append("with projects or teamwork in the catalog text")
+    if selection.no_prereqs:
+        parts.append("with no prerequisites listed")
+    if selection.recent_students:
+        parts.append(f"with more than {selection.recent_students} graded students in the latest regular term")
     if selection.open_only:
         parts.append("whose prerequisites you have")
     return " ".join(parts)
@@ -120,6 +127,12 @@ def select(session: Session, turn: Turn, selection: Selection) -> list[CourseFac
         if selection.no_math and course.is_math_heavy:
             continue
         if (selection.no_projects and course.has_projects) or (selection.no_labs and course.has_labs) or course.is_dormant:
+            continue
+        if selection.projects and not course.has_projects:
+            continue
+        if selection.no_prereqs and (course.clauses or course.prerequisite_text):
+            continue
+        if selection.recent_students and (not course.regular_terms or course.regular_terms[-1].students <= selection.recent_students):
             continue
         if selection.open_only and not catalog.is_open(course, turn.done_set):
             continue
@@ -206,7 +219,12 @@ def show(turn: Turn, selection: Selection, found: list[CourseFacts], lead: str =
     shown = found[: selection.limit]
     ids = [item.course_id for item in shown]
     lines = [lead or f"Here are {describe(selection)}:"]
-    lines += [fact_line(turn.catalog, item, turn.done_set) for item in shown]
+    sizes = bool(selection.recent_students) or turn.has("class sizes?|sizes?|enrollment|how (?:big|large)|how many (?:students|people)")
+    for item in shown:
+        size = f" Latest term with grades: {item.regular_terms[-1].students:,} students ({term_name(item.regular_terms[-1].term)})." if sizes and item.regular_terms else " No published class size." if sizes else ""
+        lines.append(fact_line(turn.catalog, item, turn.done_set) + size)
+    if turn.has("how many (?:[\\w-]+ ){0,5}(?:courses?|classes)"):
+        lines[0] = f"{len(found)}. {lines[0]}"
     notes = []
     if selection.order in ("gpa_high", "gpa_low"):
         least = selection.min_students if selection.min_students is not None else MIN_STUDENTS_FOR_ORDER
@@ -306,6 +324,9 @@ def nothing(session: Session, turn: Turn, selection: Selection) -> Reply:
             return show(turn, other, found, f"{selection.subject} has no such course, but {'CS' if selection.subject == 'ECE' else 'ECE'} does. Here are {describe(other)}:")
     for change in (
         {"open_only": False},
+        {"recent_students": None},
+        {"no_prereqs": False},
+        {"projects": False},
         {"credits": None},
         {"no_projects": False, "no_labs": False},
         {"no_math": False},

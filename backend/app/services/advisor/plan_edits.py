@@ -55,6 +55,10 @@ def edit(session: Session, turn: Turn) -> Reply | None:
     if reply := _move(turn, old):
         return reply
     wish = _read(turn, [i for term in old for i in term])
+    if not wish.add and turn.named and _DROP.search(turn.text):
+        held = turn.catalog.expand(i for term in old for i in term)
+        if not wish.drop and not set(turn.named) & held:
+            return _say(turn, [f"{bold(turn.named)} {'is' if len(turn.named) == 1 else 'are'}n't in the plan, so there is nothing to take out. The plan has {bold(i for term in old for i in term)}."])
     if not wish.drop and not wish.add:
         return _say(turn, wish.notes) if wish.notes else None
     return _rebuild(session, turn, old, wish)
@@ -65,6 +69,14 @@ def edit(session: Session, turn: Turn) -> Reply | None:
 
 def _read(turn: Turn, planned: list[str]) -> _Edit:
     wish = _Edit()
+    if re.search(r"\b(?:theory|theoretical|proofs?|mathy|abstract)\b", turn.text, re.I) and (_DROP.search(turn.text) or _SWAP.search(turn.text)):
+        wish.drop = [i for i in planned if (c := turn.catalog.get(i)) and (topic_score(c, "theory") >= 1 or "theory" in c.tags)]
+        if not wish.drop:
+            wish.notes.append("None of the planned courses is mainly theory, going by the catalog text.")
+        turn.context = turn.context.model_copy(deep=True)
+        if turn.context.selection:
+            turn.context.selection.excluded = [*turn.context.selection.excluded, *(c.course_id for c in turn.catalog.courses.values() if "theory" in c.tags)][-60:]
+        return wish
     verb = ""
     replacing = False
     for part in _SPLIT.split(turn.text):
@@ -284,11 +296,27 @@ def _move(turn: Turn, old: list[list[str]]) -> Reply | None:
         return _say(turn, [f"You've already completed **{item}**, so it doesn't need a place in the plan."])
     now = next((n for n, term in enumerate(old) if turn.catalog.expand(term) & {item}), None)
     rest = [[i for i in term if i not in turn.catalog.expand([item])] for term in old]
+    if place and now is None:  # "put 411 back, in the last semester"
+        word = (place.group(2) or "").lower()
+        slot = int(place.group(1)) - 1 if place.group(1) else len(old) - 1 if word == "last" else _WORDS[word]
+        direct = _put(turn, old, old, item, slot)
+        if direct and item in direct.context.courses:
+            return direct
+        reply = _rebuild(None, turn, old, _Edit(add=[item]))
+        if reply is None or not reply.context.plan:
+            return reply
+        old = [list(t) for t in reply.context.plan]
+        rest = [[i for i in term if i not in turn.catalog.expand([item])] for term in old]
+        word = (place.group(2) or "").lower()
+        slot = int(place.group(1)) - 1 if place.group(1) else len(old) - 1 if word == "last" else _WORDS[word]
+        return _put(turn, old, rest, item, slot) or reply
     if place:
         word = (place.group(2) or "").lower()
         slot = int(place.group(1)) - 1 if place.group(1) else len(old) - 1 if word == "last" else _WORDS[word]
+        if slot == now:
+            return _say(turn, [f"**{item}** is already in semester {slot + 1}, so nothing changes."])
         return _put(turn, old, rest, item, slot)
-    if now is None:
+    if now is None and not place:
         return _rebuild(None, turn, old, _Edit(add=[item], notes=[f"**{item}** wasn't in the plan yet."]))
     if late and not early:
         return _put(turn, old, rest, item, now + 1)
@@ -303,7 +331,10 @@ def _put(turn: Turn, old: list[list[str]], rest: list[list[str]], item: str, slo
     conflict = first_conflict(turn.catalog, terms, turn.done_set)
     if conflict is None:
         number = len([t for t in terms[: slot + 1] if t])
-        return _show(turn, terms, f"Done, **{item}** is in semester {number}:", [item])
+        most = _settings(turn)[1].per_term
+        size = len([i for i in terms[slot] if turn.catalog.get(i)])
+        over = f" That makes {size} courses there, more than the {most} per semester in this plan." if size > most else ""
+        return _show(turn, terms, f"Done, **{item}** is in semester {number}.{over}", [item])
     blocked, needs = conflict
     return _say(turn, [f"That doesn't work in semester {slot + 1}: **{blocked}** needs {requirements(needs)} in an earlier semester. I left the plan as it was."])
 

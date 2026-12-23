@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +22,7 @@ from sklearn.linear_model import LogisticRegression
 from app.services.advisor.intents import CHINESE, CONTEXTS, EMBEDDING_WEIGHT, HASH_SIZE, MODEL_PATH, hashed, plain
 from app.services.rag.embeddings import OnnxBackend
 
+CHATTER_PATH = MODEL_PATH.with_name("chatter.txt")
 DATA = Path(__file__).resolve().parents[1] / "data" / "intents.v1.jsonl"
 
 
@@ -90,6 +93,9 @@ def main() -> None:
             f"{name}_w": model.coef_.astype(np.float16), f"{name}_b": model.intercept_.astype(np.float32),
         }
     np.savez_compressed(MODEL_PATH, **saved)
+    # Words students use in every kind of question say nothing about a subject.
+    uses = Counter(word for row in rows for word in set(re.findall(r"[a-z][a-z-]{4,}", row["text"].lower())))
+    CHATTER_PATH.write_text("\n".join(sorted(word for word, count in uses.items() if count >= 3)) + "\n", encoding="utf-8")
     print(f"{len(rows)} examples, {len(saved["labels"])} intents, {MODEL_PATH.stat().st_size / 1e6:.1f} MB")
 
 

@@ -21,7 +21,7 @@ from app.services.advisor.phrases import (
     restrictions,
     summary,
 )
-from app.services.advisor.planning import HARD_GPA, build_plan, courses_needed, in_semesters, is_hard, same_term_outside
+from app.services.advisor.planning import _hours, HARD_GPA, build_plan, courses_needed, in_semesters, is_hard, same_term_outside
 from app.services.advisor.topics import topic_label, topic_score
 from app.services.tools.directions import find_direction
 
@@ -308,7 +308,11 @@ def render(
     else:
         notes = [f"One semester now has {worst} courses with an average GPA under {HARD_GPA}, which is a heavy load."]
     if options.max_credits:
-        notes.append(f"Each semester stays within {options.max_credits} credit hours, counting the lower option of variable-credit courses.")
+        over = [(n, h) for n, term in enumerate(terms, 1) if (h := _hours(turn.catalog, [i for i in term if turn.catalog.get(i)])) > options.max_credits]
+        if over:
+            notes.append(f"Careful: semester {over[0][0]} now has at least {over[0][1]} credit hours, over your limit of {options.max_credits}. Move or drop one to stay within it.")
+        else:
+            notes.append(f"Each semester stays within {options.max_credits} credit hours, counting the lower option of variable-credit courses.")
     if selection.min_gpa:
         notes.append(f"Every ECE/CS course averages at least {selection.min_gpa:g}, except where another course needs it." if any((c := turn.catalog.get(i)) and (c.gpa or 0) < selection.min_gpa for i in planned) else f"Every ECE/CS course averages at least {selection.min_gpa:g}.")
     if selection.no_math:

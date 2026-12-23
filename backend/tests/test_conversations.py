@@ -194,6 +194,35 @@ CONVERSATIONS = {
         ("Since CS 233 requires ECE 391, should I take 391 first?", ["not a prerequisite"]),
         ("ECE 418 has a 2.5 average right? why is it so brutal", ["not 2.5", "3.61"]),
     ]),
+    "plan_questions": (["ECE 110", "ECE 120", "ECE 220", "ECE 210", "ECE 313", "ECE 385", "MATH 257"], [
+        ("Plan my next 3 semesters for chip design, max 2 ECE classes a semester", ["Semester 3"]),
+        ("ECE 411 scares me, can you take it out and put something else", ["isn't in the plan"]),
+        ("actually put 411 back but in the last semester", ["**ECE 411** is in semester 3", "more than the 2"]),
+        ("how many credits is that total and what would the average gpa look like?", ["credit hours of ECE/CS courses", "average GPA is"]),
+        ("why is 425 where it is", ["**ECE 425** (semester 2)"]),
+    ]),
+    "taken_or_asked": (["CS 124", "CS 128", "CS 173", "CS 225"], [
+        ("how do i get from ECE 220 to ECE 408", ["**ECE 408** now"]),
+    ]),
+    "two_terms": ([], [
+        ("What was the average GPA for CS 225 in fall 2024 versus fall 2025?", ["Fall 2024", "Fall 2025"]),
+    ]),
+    "wrong_claims": ([], [
+        ("Since CS 374 is easier than CS 473, everyone gets an A in it, right?", ["No, by grades it is the other way round", "not everyone"]),
+        ("I heard ECE 391 has no prerequisites, so I'll take it my first semester. Good idea?", ["That's not right", "ECE 220 or CS 233"]),
+    ]),
+    "which_one_does": ([], [
+        ("Does ECE 470 cover Kalman filtering?", ["doesn't mention"]),
+        ("which course does, then?", ["**ECE 534"]),
+    ]),
+    "not_like_that": (["ECE 110", "ECE 120", "ECE 210", "ECE 220"], [
+        ("I hated ECE 210. im EE, what 300 levels wont feel like that", ["don't build on it", "**ECE 385"]),
+    ]),
+    "all_three_together": (["CS 225", "CS 341", "CS 374", "CS 361"], [
+        ("difference between CS 425 and CS 423?", ["Distributed Systems"]),
+        ("which one looks better for backend / infra jobs", ["I'd take **CS 425** first"]),
+        ("and if i took both with CS 438 would that be too much", ["**CS 438**", "3 technical courses"]),
+    ]),
     "undeclared": ([], [
         ("undeclared rn, thinking cs or ece idk. whats a class i can take to see if i like it", ["**CS 124**", "**ECE 110**"]),
         ("i never coded before btw", ["assume no experience"]),

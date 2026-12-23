@@ -50,6 +50,7 @@ _CHINESE: tuple[tuple[str, str], ...] = (
     ("内容", " what is it about "), ("平均分", " average GPA "), ("多少人", " how many students "), ("人数", " how many students "),
     ("一起上", " take together "), ("同时上", " take at the same time "), ("同时", " at the same time "), ("有用", " useful "),
     ("先上", " take first "), ("选课", " choose courses "), ("实习", " internship "), ("找工作", " job "), ("数学", " math "),
+    ("第一门", " the first one "), ("第二门", " the second one "), ("第三门", " the third one "), ("另一门", " the other one "), ("这两门", " these 2 courses "), ("那两门", " those 2 courses "),
     ("先修课", " prerequisites "), ("先修", " prerequisites "), ("前置课", " prerequisites "),
     ("有什么区别", " what is the difference "), ("区别", " difference "), ("比较", " compare "),
     ("自然语言处理", " natural language processing "), ("计算机视觉", " computer vision "),
@@ -129,6 +130,10 @@ _NO_PROJECTS = re.compile(
 _NO_LABS = re.compile(
     r"\b(?:no|not|without|avoid\w*|don't (?:like|want|do)|hate|isn't|aren't|can't stand|sick of)\b[^.?!]{0,20}\blabs?\b", _I)
 _SAFE_GPA = re.compile(r"\b(?:tank|hurt|ruin|kill|wreck|protect|save|risk)\w*\b[^.?!]{0,15}\b(?:it|gpa|grades?)\b|\bgpa[- ](?:safe|friendly)\b", _I)
+_WITH_PROJECTS = re.compile(r"\b(?:with|has|have|having|includes?|want|for)\b[^.?!]{0,20}\b(?:(?:group|team|final|big|real) )?projects?\b|\bproject[- ]based\b", _I)
+_NO_PREREQS = re.compile(r"\b(?:no|without|zero|any)\b[^.?!]{0,12}\bprerequisites?\b(?! (?:for|of))", _I)
+_RECENT = re.compile(r"\b(?:latest|last|most recent|recent|this) (?:term|semester)\b", _I)
+_NO_INTRO = re.compile(r"\b(?:skip|no|not|avoid|past|beyond|besides|don't (?:want|need)|already (?:know|did|done))\b[^.?!]{0,25}\b(?:intro\w*|basics?|beginner)\b", _I)
 _GRADUATE = re.compile(r"\b(?:graduate[- ]level|grad(?:uate)? (?:students?|courses?|classes|level)|master'?s|phd)\b", _I)
 _EASY = re.compile(r"\b(?:eas(?:y|ier|iest)|(?:highest|best|high|good) (?:average )?gpas?|raise (?:it|my gpa))\b", _I)
 _HARD = re.compile(r"\b(?:hardest|toughest|lowest (?:average )?gpas?)\b", _I)
@@ -173,8 +178,11 @@ class Turn:
             graded = [c for i in shown if (c := self.catalog.get(i)) and c.gpa is not None]
             low = bool(extreme.group("low"))
             return [sorted(graded, key=lambda c: c.gpa or 0, reverse=not low)[0].course_id] if graded else []
-        if re.search(r"\bthe other (?:one|course|class)\b", self.text, _I) and len(shown) == 2 and self.context.focus:
-            return [i for i in shown if i not in self.context.focus][:1]
+        if re.search(r"\bthe other (?:one|course|class)\b", self.text, _I) and 1 < len(shown) <= 4:
+            left = [c for i in shown if i not in self.context.focus and (c := self.catalog.get(i))]
+            return [max(left, key=lambda c: c.students).course_id] if left else []
+        if re.search(r"\bthe other (?:one|course|class)\b", self.text, re.I) and len(shown) == 3:
+            return shown[1:]
         if match is None or not shown:
             return []
         start = _ORDINALS[match.group(1).lower()]
@@ -241,6 +249,8 @@ def understand(
     if match := _WITH_ONLY.search(text):  # "with just ECE 310 done"
         only = extract_course_ids(match.group())
         mentions = replace(mentions, completed=only, asked=[i for i in mentions.asked if i not in only])
+    if held := _held(text, context, len(mentions.asked)):
+        mentions = replace(mentions, completed=[*mentions.completed, *held], asked=[i for i in mentions.asked if i not in held])
     not_taken = _not_taken(text)
     record = [*completed, *(item for turn in earlier for item in turn.completed), *mentions.completed]
     return Turn(
@@ -259,7 +269,7 @@ def understand(
     )
 
 
-_KNOWN = re.compile(r"\b(?:already know|know (?:the )?basic\w*|not into|bored (?:of|with)|done with|enough of|forget|besides|other than)\b([^.?!,]*)", _I)
+_KNOWN = re.compile(r"\b(?:already know|know (?:the )?basic\w*|not into|bored (?:of|with)|done with|enough of|forget|besides|other than|instead of|rather than|sick of|tired of|less|hate)\b([^.?!,]*)", _I)
 
 
 def _wanted_topics(text: str) -> list[str]:
@@ -301,6 +311,24 @@ def _same_question(text: str, previous: str) -> str:
         return text
     start, end, _ = before[0]
     return f"{previous[:start]}{found[0][2]}{previous[end:]}"
+
+
+_LISTED = r"((?:[A-Z]{2,4} \d{3}(?:,? (?:and )?)?)+)"
+_HELD = re.compile(rf"\b(?:from|already in|i'm in|i am in|i also have|i have|i've got|assume i (?:did|have|passed)|background (?:is|in)(?: only| just)?)(?: only| just| (?:currently |already )?in)? {_LISTED}", _I)
+
+
+def _held(text: str, context: ConversationContext, asked: int) -> list[str]:
+    """"From ECE 220 to ECE 408", "I'm already in 391": taken, not asked."""
+    match = _HELD.search(text)
+    if match is None:
+        return []
+    ids = extract_course_ids(match.group(1))
+    if re.match(r"\s*(?:next|this|in the|for|planned|coming|left)\b", text[match.end():], _I):
+        return []  # "I have 220 and 210 next semester"
+    if match.group(0).lower().startswith("from") and not re.match(r"\s*(?:to|into|up to|towards?)\b", text[match.end():], _I):
+        return []
+    others = [i for i in [*context.focus, *context.courses] if i not in ids]
+    return ids if asked > len(ids) or others else []
 
 
 def _not_taken(text: str) -> list[str]:
@@ -371,6 +399,8 @@ def read_limits(turn: Turn, base: Selection | None = None) -> tuple[Selection, b
         selection.level, selection.max_level = sorted((int(match.group(1)), int(match.group(2))))
     elif _LEVEL.search(text):
         selection.max_level = None
+    elif _NO_INTRO.search(text):
+        selection.level, selection.max_level = max(selection.level or 3, 3), 4
     elif _UPPER.search(text):
         selection.level, selection.max_level = 3, 4
     elif _BEGINNER.search(text):
@@ -378,7 +408,14 @@ def read_limits(turn: Turn, base: Selection | None = None) -> tuple[Selection, b
     if match := _CREDITS.search(text):
         selection.credits = int(match.group(1))
     if match := _STUDENTS.search(text):
-        selection.min_students = min(5000, int(match.group(1)))
+        if _RECENT.search(text):
+            selection.recent_students = min(5000, int(match.group(1)))
+        else:
+            selection.min_students = min(5000, int(match.group(1)))
+    if _NO_PROJECTS.search(text) is None and _WITH_PROJECTS.search(text):
+        selection.projects = True
+    if _NO_PREREQS.search(text) and re.search(r"\bcourses?|classes|which|list|any\b", text, _I):
+        selection.no_prereqs = True
     if match := _NOT_BELOW.search(text):
         selection.min_gpa = min(4.0, float(match.group(1)))
     elif match := _MIN_GPA.search(text):

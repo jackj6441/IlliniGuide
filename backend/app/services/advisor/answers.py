@@ -82,6 +82,7 @@ def eligibility(session: Session, turn: Turn) -> Reply | None:
     courses = courses_of(turn)
     if not courses:
         return other_department(session, turn)
+    courses = turn.catalog.merge_cross_listed(courses)
     if len(courses) > 1:
         ready = [c for c in courses if turn.catalog.is_open(c, turn.done_set)]
         blocked = [c for c in courses if c not in ready]
@@ -90,7 +91,7 @@ def eligibility(session: Session, turn: Turn) -> Reply | None:
         elif not blocked:
             lead = f"Yes, you have the listed prerequisites for {'both' if len(courses) == 2 else 'all of them'}."
         elif ready:
-            lead = f"Only {bold(c.course_id for c in ready)}. You're missing something for {bold(c.course_id for c in blocked)}."
+            lead = f"{'Only' if turn.has('all|both|every|each') else 'Right now:'} {bold(c.course_id for c in ready)}. You're missing something for {bold(c.course_id for c in blocked)}."
         else:
             lead = "None yet."
             nearest = min(courses, key=lambda c: (len(steps_to(turn, c)), sum(map(len, steps_to(turn, c)))))
@@ -107,6 +108,8 @@ def eligibility(session: Session, turn: Turn) -> Reply | None:
         steps = steps_to(turn, course)
         if len(steps) > 1:
             first = [i for i in steps[0]]
+            if len(steps) == 2 and turn.has("possible|by (?:next )?(?:fall|spring|summer)|next (?:fall|spring|year)"):
+                reply.text = reply.text.replace("Not yet.", f"Yes, if you take {bold(first)} in the semester before.", 1)
             reply.text = reply.text.replace("\nCatalog text:", f"\nQuickest order: {steps_text(steps)}. You could take {bold(first)} next.\nCatalog text:")
     if note := recommended(course):
         reply.text += f"\nThe catalog also says: {note}"
@@ -126,6 +129,18 @@ def _consent(turn: Turn, course: CourseFacts) -> Reply:
         lines.append(f"{_name(skipped)} covers what it builds on: {overview(skipped, 160)}")
     lines.append("Only the instructor or department can waive a prerequisite. Email them early and say what you know that covers it.")
     return _about(turn, "eligibility", lines, [target.course_id])
+
+
+def false_claim(turn: Turn) -> str:
+    """"I heard it has no prerequisites": say first that this is wrong."""
+    if not re.search(r"\b(?:heard|hear|told|says?|said|since|because|apparently|thought|i know)\b[^?]*\bno (?:\w+ )?prerequisites?", turn.text, re.I):
+        return ""
+    course = main_course(turn)
+    if course is None or not course.clauses:
+        return ""
+    ready = turn.done and not turn.catalog.unmet(course, turn.done_set)
+    tail = "You do have them, though." if ready else "So don't sign up for it before you have that."
+    return f"That's not right: {_name(course)} does have prerequisites. It needs {requirements(course.clauses)}. {tail}\n"
 
 
 def prerequisites(session: Session, turn: Turn) -> Reply | None:
@@ -307,6 +322,8 @@ def other_department(session: Session, turn: Turn) -> Reply | None:
     if not outside:
         return None
     item = outside[0]
+    if len(turn.named) > len(outside) and not turn.has("prerequisites?|require\\w*|needs?"):
+        return None
     if item.split()[0] in ("ECE", "CS"):
         return Reply("other_department", f"I can't find **{item}** in the Fall 2026 ECE/CS catalog, so I won't guess about it. Is the number right?", [], turn.context)
     needed_by = [c for c in turn.catalog.dependents(item) if c.number < 500]
@@ -336,7 +353,7 @@ def unlocks(session: Session, turn: Turn) -> Reply | None:
     outside = [i for i in turn.named if turn.catalog.get(i) is None]
     if not ids:
         return other_department(session, turn) if outside else None
-    if len(ids) > 1 and not turn.has("those|them|these|both"):
+    if len(ids) > 1 and len(turn.named) < 2 and not turn.has("those|them|these|both"):
         ids = ids[:1]
     return single.unlocked_by(turn, ids[:3], skipped=skipped)
 
@@ -406,7 +423,7 @@ def same_course(session: Session, turn: Turn) -> Reply | None:
             lines.append(f"The catalog also gives no credit for both it and {listing(first.no_credit_with, 'or')}.")
         done = [i for i in turn.done if i in first.no_credit_with]
         if done:
-            lines.insert(0, f"No. Credit is not given for both {_name(first)} and {bold(done)}, which you've completed.")
+            lines = [f"No. Credit is not given for both {_name(first)} and {bold(done)}, which you've completed."]
         if first.credits and turn.has("credits?|hours"):
             lines.append(f"It is {single.credit_text(first) or first.credit_hours}")
         return _about(turn, "cross_listing", lines, [first.course_id])
@@ -745,7 +762,7 @@ def bad_grade(session: Session, turn: Turn) -> Reply | None:
     courses = [c for i in ids if (c := turn.catalog.get(i))] or courses_of(turn)[:1]
     if not courses:
         return None
-    if len(courses) == 1 and turn.context.focus and turn.context.focus[0] != courses[0].course_id and turn.has("what if|if i"):
+    if len(courses) == 1 and turn.context.focus and turn.context.focus[0] != courses[0].course_id and turn.has("what if|if i|wait|should|ok for|ready|for it"):
         goal = turn.catalog.get(turn.context.focus[0])
         if goal is not None and clauses_with(goal, {courses[0].course_id}):
             courses.append(goal)
@@ -848,11 +865,17 @@ def difference(session: Session, turn: Turn) -> Reply | None:
     if turn.has("theor\\w+|coding|hands[- ]on|proofs?"):
         return covers(session, turn)
     shared = accepts_either(turn, ids[0], ids[1]) if len(ids) == 2 else []
+    twins = [(c, o) for n, c in enumerate(courses) for o in courses[n + 1:] if o.course_id in c.aliases]
+    courses = turn.catalog.merge_cross_listed(courses)
     lines = [f"The main difference: {'; '.join(f'{_name(c)} is {c.title}' for c in courses)}."] if len(courses) > 1 else []
     for course in courses:
         needs = requirements(course.clauses) if course.clauses else "no courses"
         limits = f" ({restrictions(course)})" if not course.is_ordinary and restrictions(course) else ""
         lines.append(f"- {named(course)}: {overview(course, 260)} Needs {needs}{limits}. {course.credit_hours or ''}, average GPA {gpa(course)}, {course.students:,} students.")
+    if twins:
+        lines.insert(0, f"{_name(twins[0][0])} and {_name(twins[0][1])} are one class listed under two numbers.")
+    if turn.has("workload|hours (?:per|a) week|how much work"):
+        lines.append("I have no workload data; the credit hours and the course text above are the nearest hint.")
     graded = sorted((c for c in courses if c.gpa is not None), key=lambda c: -(c.gpa or 0))
     if len(graded) > 1 and (graded[0].gpa or 0) - (graded[-1].gpa or 0) >= 0.1:
         lines.append(f"{graded[0].course_id} has the higher average GPA ({gpa(graded[0])} against {gpa(graded[-1])}).")
