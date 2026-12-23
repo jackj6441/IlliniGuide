@@ -57,6 +57,9 @@ SMALL_TALK_ANSWERS = {
     focus_kinds.GREETING: f"Hi! {CAPABILITIES}",
     focus_kinds.THANKS: "You're welcome! Ask me about another course any time.",
     focus_kinds.CAPABILITIES: CAPABILITIES,
+    focus_kinds.UNCLEAR_COURSE: (
+        "Which course do you mean? Please give its number, such as ECE 391."
+    ),
     focus_kinds.NOT_ENGLISH: (
         "Sorry, I only understand questions in English for now.\n"
         "抱歉，目前只支持英文提问。例如：What is ECE 391 about?"
@@ -298,7 +301,8 @@ def _course_list(result: CourseList) -> str:
         footer = "Most of them need other courses too. Ask me about one to see its full list."
     elif result.unlocked_only:
         done = ", ".join(result.completed_courses)
-        header = f"With {done}, your prerequisites are covered for these {kind}, largest first:"
+        first = "highest average GPA" if result.order == ORDER_GPA_HIGH else "largest"
+        header = f"With {done}, your prerequisites are covered for these {kind}, {first} first:"
         footer = "Tell me a direction, such as security or AI infrastructure, to narrow this down."
     elif result.order in (ORDER_GPA_HIGH, ORDER_GPA_LOW):
         extreme = "highest" if result.order == ORDER_GPA_HIGH else "lowest"
