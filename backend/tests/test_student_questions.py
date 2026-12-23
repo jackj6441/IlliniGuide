@@ -43,7 +43,7 @@ def ask(engine, monkeypatch):
         ("hi", ["Hi!", "What is ECE 391"], ["won't guess"]),
         ("thanks!", ["You're welcome"], ["won't guess"]),
         ("what can you do?", ["For example"], ["won't guess"]),
-        ("我想学操作系统", ["抱歉"], []),
+        ("我想学操作系统", ["用英文回答", "**CS 423"], []),
         ("How many credits is ECE 408?", ["Credit: 4 hours"], ["paradigms"]),
         ("who teaches CS 225", ["doesn't say who teaches"], ["Data abstractions"]),
         ("Does ECE 411 count as a tech elective?", ["can't tell whether it counts"], []),
@@ -61,13 +61,13 @@ def ask(engine, monkeypatch):
         ("difference between cs 440 and 446", ["**CS 440", "**CS 446"], []),
         ("I've taken ECE 391, ECE 408 and CS 225, what's next for AI infrastructure?",
          ["Courses to consider for **AI infrastructure**"], ["**ECE 408: Applied"]),
-        ("im a freshman what cs class should i start with", ["**CS 124"], ["**CS 225"]),
+        ("im a freshman what cs class should i start with", ["Start with **CS 124**"], ["- **CS 225"]),
         ("Can I take ECE 411 with only ECE 220?", ["**ECE 411**"], ["**ECE 220** requires"]),
         ("I got a C in ECE 210, should I take ECE 310?", ["**ECE 310"], ["**ECE 210:"]),
         ("CS225", ["Average GPA"], []),
         ("Tell me more about it", ["Which course do you mean"], []),
         ("prerequsites for ece391", ["ECE 220 or CS 233", "Confirm with"], ["Average GPA"]),
-        ("Which is harder, ECE 391 or CS 341?", ["lower grades in **ECE 391**"], []),
+        ("Which is harder, ECE 391 or CS 341?", ["**ECE 391** looks harder"], []),
     ],
 )
 def test_the_asked_fact_comes_first(ask, question, expected, unwanted):
@@ -81,11 +81,11 @@ def test_the_asked_fact_comes_first(ask, question, expected, unwanted):
 def test_easiest_courses_are_filtered_and_sorted(ask):
     response = ask("What are the easiest 400 level ECE classes?")
     lines = [line for line in response.answer.splitlines() if line.startswith("- **")]
-    gpas = [float(line.rsplit(" ", 1)[1]) for line in lines]
-    assert len(lines) == 6 and gpas == sorted(gpas, reverse=True)
+    gpas = [float(line.split("average GPA ")[1][:4]) for line in lines]
+    assert len(lines) == 5 and gpas == sorted(gpas, reverse=True)
     assert all(line.startswith("- **ECE 4") for line in lines)
     assert "Special Topics" not in response.answer
-    assert len(response.citations) == 6
+    assert len(response.citations) == 5
 
 
 def test_next_courses_are_ones_the_student_just_unlocked(ask):
@@ -142,5 +142,5 @@ def test_which_of_those_keeps_the_direction(ask):
 
 def test_easy_courses_after_a_record_are_ones_they_can_take(ask):
     answer = ask("something with a high gpa", history=["I've taken ECE 220 and CS 225"]).answer
-    assert "your prerequisites are covered" in answer and "highest average GPA first" in answer
+    assert "highest-GPA" in answer and "you have the listed prerequisites" in answer
     assert "Orientation" not in answer

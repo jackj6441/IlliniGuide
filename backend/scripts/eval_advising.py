@@ -30,7 +30,7 @@ def failures(case: dict, body: dict) -> list[str]:
         observed = [
             (call.get("result_summary") or {}).get("readiness")
             for call in trace.get("tool_calls", [])
-            if call["tool_name"] == "check_prerequisites"
+            if (call.get("result_summary") or {}).get("readiness") is not None
         ]
         if observed != [case["readiness"]]:
             problems.append(f"readiness {observed}, expected {case['readiness']!r}")

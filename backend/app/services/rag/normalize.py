@@ -8,8 +8,8 @@ COURSE_ID_PATTERN = re.compile(r"\b([A-Za-z]{2,4})\s*-?\s*(\d{3})\b")
 # IS and ME, which therefore only count as subjects when written in capitals.
 NON_SUBJECT_WORDS = frozenset(
     """
-    a am an and any are at both by can do does for from had has have if in is it
-    just like me my need no not of on one only or over per some take than that the
+    a also am an and any are as at but both by can do does for from had has have if in is it
+    just like me my need no not of on one only or over plus so per some take than that the
     then this to took top up vs was what when with year you
     """.upper().split()
 )

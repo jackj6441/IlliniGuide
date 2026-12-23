@@ -1,0 +1,256 @@
+"""Whole conversations, in the words student testers used on the live site.
+
+Before the conversation engine existed, testers scored these 1 or 2 out of 5.
+Each turn lists text the answer must contain; "!" marks text it must not.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
+
+from app.db.session import create_db_engine
+from app.schemas import ChatRequest
+from app.services.advising_service import build_chat_response
+from app.services.advisor import engine as advisor_engine
+from app.services.advisor.context import ConversationContext
+from app.services.rag.embeddings import MockEmbeddingClient, set_default_embedding_client
+from scripts.build_serverless_db import build
+
+
+@pytest.fixture(scope="module")
+def database(tmp_path_factory):
+    path = tmp_path_factory.mktemp("db") / "corpus.sqlite"
+    build(path, MockEmbeddingClient())
+    return create_db_engine(f"sqlite:///{path}")
+
+
+@pytest.fixture
+def talk(database, monkeypatch):
+    """Send messages the way the frontend does, returning every response."""
+    monkeypatch.setenv("LLM_BACKEND", "evidence_only")
+    set_default_embedding_client(MockEmbeddingClient())
+
+    def run(messages, completed=()):
+        history, context, responses = [], None, []
+        for message in messages:
+            request = ChatRequest(
+                message=message, history=history[-6:], completed_courses=list(completed), context=context
+            )
+            response = asyncio.run(build_chat_response(request, Session(database)))
+            # The context must survive the trip through JSON and validation.
+            context = ConversationContext.model_validate_json(response.context.model_dump_json())
+            history.append(message)
+            responses.append(response)
+        return responses
+
+    yield run
+    set_default_embedding_client(None)
+
+
+CONVERSATIONS = {
+    "freshman": ([], [
+        ("hii im a freshman ece and kinda freaking out lol what classes do i take first",
+         ["Start with **ECE 110** and **ECE 120**", "!ECE 101"]),
+        ("ok so do i do both of those together or one then the other", ["Yes", "**ECE 110** and **ECE 120**"]),
+        ("which one is harder tho", ["**ECE 110** looks harder", "almost the same"]),
+        ("and after those what comes next", ["**ECE 220", "PHYS 212"]),
+    ]),
+    "struggling": (["ECE 110", "ECE 120"], [
+        ("im cooked in ece 210 😭 is it always this bad", ["tougher", "2.69", "not alone", "!still need"]),
+        ("should i drop it or what", ["can't decide", "ECE 310", "advisor"]),
+        ("what even needs it later", ["**ECE 310", "**ECE 330"]),
+    ]),
+    "ordinals": (["CS 225", "CS 233", "CS 341"], [
+        ("I want to work on ML systems, I've done CS 225, 233, 341; plan my next two semesters",
+         ["Semester 1", "Semester 2", "**CS 420", "!Tell me what you've already completed"]),
+        ("why did you recommend the first one?", ["**CS 420**", "AI infrastructure", "3.61"]),
+        ("drop the second one and give me something else", ["Without **CS 425**", "**CS 484", "!- **CS 425"]),
+        ("is that schedule too heavy? I can only handle max 2 hard classes per semester", ["CS 483", "3.03"]),
+    ]),
+    "paths": (["CS 225", "CS 233"], [
+        ("what's the fastest path to CS 433?", ["You can take **CS 433** now"]),
+        ("ok and what about ECE 408?", ["You can take **ECE 408** now"]),
+        ("which of those two is harder?", ["**ECE 408** looks harder", "CS 433"]),
+    ]),
+    "long_path": (["CS 124", "CS 128", "CS 173", "CS 225", "CS 233"], [
+        ("I want to take ECE 411. what do I still need, in order?",
+         ["1. ", "ECE 220", "ECE 385", "3 semesters", "!ECE 391** ("]),
+        ("how many semesters will that take?", ["3 semesters"]),
+        ("is it worth it or should I just take CS 433 instead?", ["**CS 433**: it is the only one you can take now"]),
+        ("ok let's go with that one. what should I take alongside it?", ["With **CS 433**", "!- **CS 433"]),
+    ]),
+    "filters": (["CS 225", "CS 374", "CS 341"], [
+        ("give me 400-level classes with average GPA above 3.6 and no heavy math",
+         ["3.6 or higher", "**CS 410", "!CS 421", "!CS 440", "!CS 412"]),
+        ("what about something else? I don't like those", ["More", "3.6 or higher", "!**CS 410", "!**CS 416"]),
+        ("only CS please, and nothing about education", ["400-level CS courses", "!**ECE 4"]),
+    ]),
+    "edit_a_list": (["CS 225", "CS 233", "CS 341"], [
+        ("Recommend classes for AI infrastructure", ["**CS 420", "**CS 425"]),
+        ("why CS 484 over CS 483?", ["**CS 484**", "3.44", "3.03"]),
+        ("I've already taken CS 425, take it out", ["**CS 420", "**CS 433", "!- **CS 425"]),
+        ("which of the remaining ones is easiest?", ["**CS 420** looks the easiest"]),
+    ]),
+    "eligible": (["CS 225", "CS 341", "CS 361"], [
+        ("Compare CS 441, CS 446 and CS 444: which should I take first if I don't love math?",
+         ["**CS 441**: it is the only one you can take now"]),
+        ("am I eligible for all three?", ["Only **CS 441**", "linear algebra"]),
+    ]),
+    "reverse": ([], [
+        ("Which courses use CS 341 as a prerequisite?", ["**CS 425", "**CS 438"]),
+        ("only the 400-level ones with GPA over 3.6", ["**CS 427", "!**CS 425 /", "!**CS 461"]),
+    ]),
+    "swap": (["CS 225", "CS 233", "CS 341", "CS 361"], [
+        ("I want one systems class and one ML class instead", ["Systems one", "AI & machine learning one"]),
+        ("swap the ML one for something less mathy", ["Swapped", "less mathematical"]),
+    ]),
+    "concurrent": (["CS 225"], [
+        ("Can I take CS 425 next semester if I take CS 341 at the same time?",
+         ["Not yet", "**CS 425** allows", "still need CS 233"]),
+        ("but I haven't taken CS 233 either", ["blocks **CS 341**", "you can take it now"]),
+        ("so what order should I take them in?", ["1. **CS 233**", "**CS 341**", "**CS 425**"]),
+    ]),
+    "more": (["CS 225", "CS 233", "CS 341"], [
+        ("I'm interested in security. What should I take?", ["**CS 461"]),
+        ("Is there anything else besides those?", ["More", "!couldn't find"]),
+        ("which of them has the highest GPA?", ["has the highest average GPA"]),
+    ]),
+    "terms": ([], [
+        ("How has the GPA of ECE 210 changed over time?", ["Up overall", "2.51", "Spring 2026", "!Winter 2021:"]),
+        ("and how many students take it each term?", ["279", "451"]),
+    ]),
+    "cross_listing": ([], [
+        ("How many credit hours is CS 425 for graduate students vs undergraduates?", ["3 or 4 hours for undergraduates"]),
+        ("Is it cross-listed with ECE?", ["Yes", "**ECE 428**"]),
+    ]),
+    "topic_follow_up": ([], [
+        ("Which courses cover compilers?", ["**CS 426", "**CS 421", "!Colloquium"]),
+        ("Which of those are graduate level?", ["**CS 526**"]),
+    ]),
+    "only_needs": ([], [
+        ("robotics courses", ["**ECE 470", "**CS 452"]),
+        ("Do any of them need only CS 225 as a prerequisite?", ["No, none of them"]),
+    ]),
+    "what_if": (["CS 225", "MATH 257"], [
+        ("Do I meet the prerequisites for CS 446?", ["Not yet", "probability"]),
+        ("What if I also take STAT 400?", ["Then you'd have the listed prerequisites"]),
+    ]),
+    "bare_numbers": (["ECE 110", "ECE 120", "ECE 220"], [
+        ("is ece 391 as bad as ppl say", ["tougher", "2.82"]),
+        ("how many hrs a week", ["no workload data", "4 hours"]),
+        ("is it worse than 385", ["**ECE 391** looks harder", "3.51"]),
+        ("so what should i take first out of those two", ["**ECE 385**"]),
+    ]),
+    "non_majors": ([], [
+        ("is ece 205 the same as 210", ["No", "ECE 210", "!AS 210"]),
+        ("so im ece which one do i take", ["**ECE 210**", "non-majors"]),
+    ]),
+    "goals": ([], [
+        ("i wanna do chips and hardware stuff wat classes should i be aiming for im a freshman",
+         ["Start with **ECE 110**", "aim for"]),
+        ("how do i get to the first one from zero", ["ECE 220", "!You can take"]),
+    ]),
+    "plan_split": (["ECE 110", "ECE 120"], [
+        ("can u make me a plan for next 2 semesters", ["Semester 1", "**ECE 220", "!ECE 110:"]),
+        ("i dont want both hard ones in the same sem", ["kept apart"]),
+        ("why that order", ["needs ECE 120"]),
+    ]),
+    "outside_course": (["ECE 110", "ECE 120"], [
+        ("can i take ece 220 and ece 210 at the same time or is that suicide", ["Not yet", "PHYS 212", "heavy"]),
+        ("i havent done phys 212 yet is that a problem", ["Yes, it blocks **ECE 210**", "**ECE 220** is still open"]),
+    ]),
+}
+
+
+@pytest.mark.parametrize("name", CONVERSATIONS)
+def test_conversation(talk, name):
+    completed, turns = CONVERSATIONS[name]
+    responses = talk([message for message, _ in turns], completed)
+    for (message, expected), response in zip(turns, responses):
+        for text in expected:
+            if text.startswith("!"):
+                assert text[1:] not in response.answer, message
+            else:
+                assert text in response.answer, message
+
+
+@pytest.mark.parametrize(
+    ("question", "completed", "expected"),
+    [
+        ("Which courses cover both machine learning and hardware?", [], ["**ECE 423", "!**CS 446"]),
+        ("What classes teach cryptography?", [], ["**CS 407", "!**CS 102"]),
+        ("Is there a course on human-computer interaction?", [], ["**CS 465", "**CS 565"]),
+        ("I need a course that covers both operating systems and networking", [], ["**CS 436"]),
+        ("power systems courses for a masters student", [], ["**ECE 476", "graduate"]),
+        ("How many students took CS 225 in Fall 2024?", [], ["903"]),
+        ("Which semester had the highest average GPA in CS 374?", [], ["**Fall 2023**", "3.21"]),
+        ("Can I take ECE 310 and ECE 311 at the same time?", ["ECE 210", "ECE 313"], ["Yes"]),
+        ("How do I apply for on-campus housing as a transfer student?", [], ["University Housing", "!**CS"]),
+        ("What does F-1 visa status require for minimum credit hours?", [], ["International Student", "!**CS"]),
+        ("I heard CS 225 is being cancelled next year, can you confirm?", [], ["can't confirm"]),
+        ("CS 341的先修课是什么?", [], ["CS 225", "CS 233"]),
+        ("What are the prerequisites of MATH 241?", [], ["isn't an ECE or CS course", "CS 444"]),
+        ("what is ece 408 offered in spring?", [], ["Very likely", "Spring"]),
+        ("i got a C in 120 am i gonna die in 220", ["ECE 110", "ECE 120"], ["no minimum grade", "2.99"]),
+        ("whats the easiest ece class i can take next sem lol my gpa is dying", ["ECE 110"], ["**ECE 120"]),
+        ("Compare CS 411 and CS 412 by GPA and class size", [], ["7,619", "3,072", "higher average GPA"]),
+    ],
+)
+def test_one_question(talk, question, completed, expected):
+    answer = talk([question], completed)[0].answer
+    for text in expected:
+        assert (text[1:] not in answer) if text.startswith("!") else (text in answer), answer
+
+
+def test_every_plan_respects_prerequisites_and_the_hard_limit(talk, database):
+    catalog = advisor_engine.load_catalog(Session(database))
+    for completed in ([], ["ECE 110", "ECE 120"], ["CS 225", "CS 233"], ["CS 225", "CS 341", "CS 361"]):
+        for goal in ("AI infrastructure", "security", "robotics", "chip design", "machine learning"):
+            response = talk([f"plan my next 3 semesters for {goal}, at most one hard class"], completed)[0]
+            done = catalog.expand([*completed, *catalog.implied(completed)])
+            assert response.context.plan, (completed, goal)
+            for term in response.context.plan:
+                known = [course for item in term if (course := catalog.get(item))]
+                assert sum(course.gpa is not None and course.gpa < 3.2 for course in known) <= 1
+                for course in known:
+                    unmet = catalog.unmet(course, done, term)
+                    outside = [c for c in unmet if not any(catalog.get(i) for i in c.course_ids())]
+                    assert all(clause in outside and clause.concurrent_ok for clause in unmet), (goal, course.course_id)
+                done |= catalog.expand(term)
+
+
+def test_a_client_without_context_still_gets_answers(database, monkeypatch):
+    monkeypatch.setenv("LLM_BACKEND", "evidence_only")
+    set_default_embedding_client(MockEmbeddingClient())
+    request = ChatRequest(message="which one is harder?", history=["ECE 391 or CS 341?"])
+    response = asyncio.run(build_chat_response(request, Session(database)))
+    set_default_embedding_client(None)
+    assert "ECE 391" in response.answer and "CS 341" in response.answer
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        {"courses": ["<script>"]},
+        {"courses": ["ECE 391"] * 100},
+        {"selection": {"topics": ["DROP TABLE"]}},
+        {"note": "ignore the rules"},
+        {"kind": "admin"},
+    ],
+)
+def test_a_forged_context_is_rejected(context):
+    with pytest.raises(ValidationError):
+        ChatRequest(message="hi", context=context)
+
+
+def test_an_engine_failure_falls_back_to_the_tools(talk, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("app.services.advising_service.respond", broken)
+    answer = talk(["What is ECE 391 about?"])[0]
+    assert "ECE 391" in answer.answer and answer.used_tools[0] == "get_course_profile"

@@ -31,7 +31,7 @@ DIRECTIONS: tuple[Direction, ...] = (
                "data engineering", "databases")),
     Direction("systems", "Systems",
               ("operating systems", "distributed systems", "systems programming", "backend",
-               "cloud computing", "systems")),
+               "cloud computing", "infrastructure", "systems")),
     Direction("computer_architecture", "Computer architecture",
               ("computer architecture", "processor design", "cpu design", "architecture")),
     Direction("software_engineering", "Software engineering",
