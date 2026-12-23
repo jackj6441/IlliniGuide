@@ -140,7 +140,7 @@ def _evidence_for(db_session: Session, courses: list[str], text: str) -> Dispatc
 
 
 # Greetings, thanks and questions about other things: nothing to look up.
-_CHAT_KINDS = frozenset({"hello", "thanks", "offtopic", "campus"})
+_CHAT_KINDS = frozenset({"small_talk", "out_of_scope"})
 _LLM_KINDS = frozenset({
     "about", "choose_course", "difference", "course_search", "pick_course", "eligibility", "prerequisites", "requires", "covers",
 })
