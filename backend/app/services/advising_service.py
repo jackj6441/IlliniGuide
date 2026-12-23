@@ -101,7 +101,7 @@ async def _prepare_agent_chat(
     answer = await run_agent(
         client, box, request.message, collector,
         history=request.history, answers=request.answers[-len(request.history):] if request.history else (),
-        draft=reply.text if _enabled("LLM_TOOLS_DRAFT", "false") else None,
+        draft=reply.text if _enabled("LLM_TOOLS_DRAFT", "true") else None,
         chat_only=reply.kind in _CHAT_KINDS,
     )
     if answer is None:

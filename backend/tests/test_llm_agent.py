@@ -153,6 +153,7 @@ def test_schemas_are_openai_functions():
         ("**ECE 391** averages about 2.8.", None),
         ("**ECE 391** averages 3.91.", "3.91"),
         ("**ECE 391** is harder than 411, which averages 2.99.", None),
+        ("Grades stay above 3.4 in recent terms.", None),
         ("You already meet its prerequisites, and it is easier compared to CS 421.", None),
         ("You have already completed **CS 374**, so relax.", "did not say they completed CS 374"),
         ("Once you have completed **CS 374**, take CS 421.", None),

@@ -27,6 +27,7 @@ _ADVISES = re.compile(
 _HEDGED = re.compile(r"\b(?:if|once|after|unless|until|when|not|can't|cannot|don't|need|needs|missing|except|then|still|compared|than)\b", re.I)
 
 
+_LIMIT = re.compile(r"\b(?:above|below|under|over|between|at least|at most)\b", re.I)
 _COMPLETED = re.compile(r"\byou(?:'ve| have) (?:already )?(?:completed|taken|finished|passed) it\b|\byou (?:already )?(?:completed|took|finished|passed) it\b", re.I)
 _OTHER_NUMBER = re.compile(r"(?<![\d.,])[1-5]\d\d(?![\d,]|\.\d| (?:students|people))")
 _TITLE = re.compile(r"\b((?:ECE|CS) \d{3})\W{0,4}(?::|\(|–|—|-)\s*\W{0,2}([A-Z][A-Za-z&,'/ -]{5,80})")
@@ -60,6 +61,8 @@ def _wrong_gpas(sentence: str, ids: list[str], box: Toolbox, evidence: set[str])
             continue
         if number in own or _is_rounded(number, own):
             continue
+        if number not in evidence and len(number) == 3 and (_is_rounded(number, evidence) or _LIMIT.search(sentence)):
+            continue  # "around 3.3", "never above 3.5"
         if number not in evidence:
             wrong.append(f"the number {number} is in no tool result")
         elif len(facts) == 1 and not _OTHER_NUMBER.search(re.sub(r"(?:ECE|CS) \d{3}", "", sentence)):
