@@ -135,6 +135,17 @@ INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
 
 ---
 
+### Tool calling (optional)
+
+`LLM_TOOLS=true` needs a server that parses tool calls. Tested on the 16 GiB H200 slice:
+
+```bash
+vllm serve Qwen/Qwen3-14B-AWQ --port 8000 --max-model-len 12288 --gpu-memory-utilization 0.93 --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3
+```
+
+If startup fails with `PermissionError: 'nvcc'`, `torch.compile` found an `nvcc` it may not run; put an
+executable stub named `nvcc` earlier in `PATH`. See [llm_agent.md](llm_agent.md).
+
 ## Step 5 — Verify vLLM with `curl` (from a second terminal)
 
 Open **Terminal 2** in JupyterLab (keep Terminal 1 running vLLM). Activate the venv:

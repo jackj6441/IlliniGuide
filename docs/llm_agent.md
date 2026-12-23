@@ -1,6 +1,6 @@
 # LLM + 工具：让自托管模型理解问题，事实仍由代码给出
 
-Status: Partial（代码和测试已完成；质量对比见第 5 节；公网站点**没有**使用，它仍是 `evidence_only`）
+Status: Implemented（在 ICRN 的 vLLM 上跑过并评测；默认关闭；公网站点**没有**使用，它仍是 `evidence_only`）
 
 ## 1. 为什么做
 
@@ -10,16 +10,20 @@ Status: Partial（代码和测试已完成；质量对比见第 5 节；公网�
 
 | 工作 | 谁做 |
 |---|---|
-| 看懂整段对话、决定查什么、组织语言、给出取舍 | vLLM 上的 LLM |
-| 课程事实、先修判断、排课、筛选 | 现有确定性代码（工具） |
+| 解释课程内容、比较两门课、二选一、回答引擎没看懂的问题 | vLLM 上的 LLM |
+| 把中文提问译给引擎、把引擎的回答译回中文 | vLLM 上的 LLM，课号和数字逐个核对 |
+| 排课、筛选、排序、统计、能不能上 | 规则引擎直接回答，不经过 LLM |
+| LLM 需要的课程事实 | 同一套确定性代码，包装成工具 |
 | 发出前检查事实 | `grounding.py` |
 | LLM 出错或服务不可用时的回答 | 规则引擎 |
 
 ## 2. 一次请求
 
 ```text
-question + history + previous answers
-  -> rules engine draft            (~10 ms, also the fallback)
+question (Chinese: translated to English first, ids and numbers checked)
+  -> rules engine answer and the kind of question
+  -> plan / list / count / eligibility: show it (translated back if needed), done
+  -> meaning, comparison, choice, not understood:
   -> prefetch facts of the courses named
   -> LLM --tool call--> Toolbox --text--> LLM ... (at most 4 rounds)
   -> grounding check -> ok: show
@@ -32,9 +36,10 @@ question + history + previous answers
 | `services/agent/toolbox.py` | 6 个工具：参数用 Pydantic 定义，返回短文本，参数错误也返回文本让模型重试 |
 | `services/agent/loop.py` | 提示词、工具循环、重写一次、放弃 |
 | `services/agent/grounding.py` | 可以精确检查的说法：课号、课名、GPA、先修关系、“你现在能上” |
+| `services/agent/translate.py` | 中英互译；课号、数字有任何不同就弃用译文 |
 | `services/llm/vllm_backend.py` 的 `chat()` | OpenAI 格式的 function calling |
 
-开关：`LLM_TOOLS=true`（默认关）、`LLM_THINKING`、`LLM_TOOLS_DRAFT`。
+开关：`LLM_TOOLS=true`（默认关）、`LLM_TOOLS_ALL`（所有问题都交给 LLM，用来做对照）、`LLM_THINKING`、`LLM_TOOLS_DRAFT`。
 vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3`。
 
 ## 3. 关键取舍
@@ -53,7 +58,38 @@ vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-par
 
 ## 5. 结果
 
-<!-- RESULTS -->
+评分：LLM 评委盲评，每段对话随机标 A/B，1–5 分，5 = 不比拿到同样数据的 ChatGPT 差。
+模型 Qwen3-14B-AWQ，vLLM 0.19.1，16 GiB H200 MIG 切片，不开 thinking。
+
+| 题目 | 系统 | 规则引擎 | 对比系统 |
+|---|---|---|---|
+| 开发集 126 轮，每轮 1 位评委 | 全部交给 LLM + 工具 | **3.67** | 3.44 |
+| 留出题 63 轮，每轮 2 位评委 | 按问题分流 | 2.44 | **2.71** |
+
+| 题目 | 按问题分流 | 全部交给 LLM + 工具 |
+|---|---|---|
+| 留出题 63 轮，每轮 2 位评委（另一批） | 2.75 | 2.95 |
+
+- 留出题的差值是 +0.27，按对话重采样的 95% 区间是 0.04 到 0.53。只看答案不同的 22 轮：2.02 → 2.75。
+- **规则引擎很可能过拟合了开发集**：看过的题 3.67，没看过的 2.44。两套题的难度也可能不同，所以这是推测，不是证明。[advisor_engine.md](advisor_engine.md) 里第 7 轮的 3.06 也是在修复之前测的新题；同一套题在修复后升到 3.67，新题没有得到同样的好处。
+- 离 ChatGPT 水平（5 分）仍然很远。
+- 分流规则是看了开发集结果后定的，所以开发集上的数字不能证明分流有效，只有留出题可以。
+- 分流和全部交给 LLM 分不出高下：差值 +0.20，95% 区间 −0.30 到 0.73。开发集上“计算类问题引擎更好”的结论没有在留出题上得到证实。默认仍用分流，理由是延迟（中位 0.2 s 对 10 s），不是质量。
+- 两种 LLM 方案共同的失分点：否定条件（“不要半导体”变成搜半导体）、没修的课当成已修、CS 340 不能代替 CS 341 这类间接后果。
+- 这套留出题已经看过结果，下次改进必须出新题。
+
+原始回答和逐轮评分：`artifacts/advisor_eval/20261223-llm-tools/`。
+
+服务指标（同一个 vLLM 进程，包含开发时的全部请求）：
+
+| 指标 | 值 |
+|---|---|
+| prompt token 命中 prefix cache | 76.6%（2.04M / 2.66M） |
+| KV cache | 24,304 token，抢占 0 次（客户端并发最多 8） |
+| 延迟，全部交给 LLM，并发 6 | p50 10.0 s，p95 21.2 s |
+| 延迟，分流版，并发 4 | p50 0.2 s（多数问题不用 LLM），最长 14.4 s |
+| 开 thinking | 40 轮跑了 5 分多钟仍未完成，6 次超过 120 s；放弃 |
+| 检查不通过而退回规则引擎，全部交给 LLM，开发集 | 1/126 |
 
 ## 6. 开发中发现的问题
 
@@ -71,11 +107,17 @@ vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-par
 
 ### 60-second explanation
 
-"My rules engine was accurate but plateaued at about 3 out of 5 in blind tests, because it could not
-follow a conversation. So I put a self-hosted Qwen3-14B on vLLM in front of the same deterministic
-functions, using OpenAI-style tool calling. The model decides what to look up and how to explain it;
-prerequisites, grades and planning still come from code. Every answer passes a grounding check before
-the student sees it. If the check fails twice, or the GPU is down, the rules engine's answer is shown."
+"My rules engine was accurate but plateaued at about 3 out of 5 in blind tests. I put a self-hosted
+Qwen3-14B on vLLM in front of the same functions with tool calling, and a blind A/B showed it was
+no better on the questions I had tuned the rules on. So I route by question type: the engine computes
+plans and lists in milliseconds; the model explains, compares and translates. On unseen questions routing
+raised the score from 2.44 to 2.71, which is significant but still far from ChatGPT level. Every model answer passes a
+grounding check before the student sees it. If the check fails twice, or the GPU is down, the rules engine's answer is shown."
+
+### Resume bullet
+
+Built a tool-calling advisor on self-hosted vLLM (Qwen3-14B-AWQ, 16 GB H200 slice) with a catalog grounding
+check and rules-engine fallback; raised blind held-out scores from 2.44 to 2.71 of 5 and reached a 77% prefix-cache hit rate.
 
 ### Level 1
 
@@ -91,7 +133,7 @@ the student sees it. If the check fails twice, or the GPU is down, the rules eng
 3. Why does the rules engine still run first?
    Answer: It takes about 10 ms, gives the model a factual draft, and is the fallback if anything fails.
 4. How do you stop hallucinated facts?
-   Answer: Three layers: facts are looked up before the first model call, the first round must call a tool, and
+   Answer: For answers the model writes, three layers: facts are looked up before the first model call, the first round must call a tool, and
    the answer is checked against the catalog. The check covers ids, titles, GPAs, prerequisites and
    eligibility. It cannot check opinions, and wrong reasoning over correct facts still gets through.
 5. Why no token streaming?
@@ -104,12 +146,13 @@ the student sees it. If the check fails twice, or the GPU is down, the rules eng
    That is why the last round keeps the tool definitions and sets `tool_choice` to `none`: removing them
    would change the prefix and lose the cache.
 7. How many users can this slice serve?
-   Answer: With the 14B AWQ weights loaded, vLLM reported 24,304 tokens of KV cache, 1.98 requests at the full
-   12,288-token context. Real requests are shorter and share the prefix, so 6 in parallel fit. Beyond that
-   requests queue or are preempted; the next step is a smaller model or a second replica.
-8. How do you know the judges are fair?
+   Answer: I have not load-tested it. With the 14B AWQ weights loaded, vLLM reported 24,304 tokens of KV cache, 1.98 requests at the full
+   12,288-token context. Real requests are shorter and share the prefix, so 8 in parallel ran without preemption. Beyond that
+   I expect queueing; the next step is a smaller model or a second replica.
+8. How do you know the result is real?
    Answer: Pairs are blind and the A/B order is random per conversation, with a held-out set I didn't read.
-   The judges are still LLMs, so I report it as LLM-judged, not as user satisfaction.
+   It suggested my rules had overfitted: 3.67 on
+   seen questions, 2.44 on unseen ones, though the two sets may differ in difficulty. The judges are still LLMs, so I report it as LLM-judged, not as user satisfaction.
 
 ### Tradeoffs and failure modes
 

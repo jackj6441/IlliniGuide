@@ -1,0 +1,2517 @@
+{
+"dev3": [
+{
+"id": "a01",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 4
+},
+{
+"id": "a01",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 5
+},
+{
+"id": "a01",
+"turn": 3,
+"dev_all_llm": 3,
+"dev_rules_engine": 3
+},
+{
+"id": "a02",
+"turn": 1,
+"dev_rules_engine": 4,
+"dev_all_llm": 2,
+"dev_all_llm_error": "Says 3.46 is slightly below a B+ (3.3); it is above"
+},
+{
+"id": "a02",
+"turn": 2,
+"dev_rules_engine": 5,
+"dev_all_llm": 2,
+"dev_all_llm_error": "Implies MATH 221 fulfils the discrete math requirement; it is only a prerequisite of CS 173"
+},
+{
+"id": "a02",
+"turn": 3,
+"dev_rules_engine": 4,
+"dev_all_llm": 3
+},
+{
+"id": "a02",
+"turn": 4,
+"dev_rules_engine": 5,
+"dev_all_llm": 2,
+"dev_all_llm_error": "Invents student reports that CS 128 is manageable; no such data"
+},
+{
+"id": "a03",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 5
+},
+{
+"id": "a03",
+"turn": 2,
+"dev_all_llm": 2,
+"dev_rules_engine": 2,
+"dev_all_llm_error": "Claims ECE 110 has minimal math emphasis; catalog stresses modeling and circuit analysis",
+"dev_rules_engine_error": "Claims the catalog shows ECE 110 has less math than CS 124; it does not show that"
+},
+{
+"id": "a03",
+"turn": 3,
+"dev_all_llm": 3,
+"dev_rules_engine": 5
+},
+{
+"id": "a04",
+"turn": 1,
+"dev_rules_engine": 3,
+"dev_all_llm": 4
+},
+{
+"id": "a04",
+"turn": 2,
+"dev_rules_engine": 3,
+"dev_all_llm": 3
+},
+{
+"id": "a04",
+"turn": 3,
+"dev_rules_engine": 3,
+"dev_all_llm": 4,
+"dev_all_llm_error": "Says neither course has a prerequisite; CS 124 needs MATH 112 or three years of high-school math (minor)"
+},
+{
+"id": "a05",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 5
+},
+{
+"id": "a05",
+"turn": 2,
+"dev_all_llm": 4,
+"dev_rules_engine": 4
+},
+{
+"id": "a05",
+"turn": 3,
+"dev_all_llm": 5,
+"dev_rules_engine": 4
+},
+{
+"id": "a06",
+"turn": 1,
+"dev_all_llm": 1,
+"dev_rules_engine": 5,
+"dev_all_llm_error": "Answers CS 124, which was not one of the two courses asked about (CS 128 3.59 vs CS 173 3.16)"
+},
+{
+"id": "a06",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 3
+},
+{
+"id": "a06",
+"turn": 3,
+"dev_all_llm": 3,
+"dev_rules_engine": 4
+},
+{
+"id": "a07",
+"turn": 1,
+"dev_all_llm": 3,
+"dev_rules_engine": 4
+},
+{
+"id": "a07",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 5
+},
+{
+"id": "a07",
+"turn": 3,
+"dev_all_llm": 3,
+"dev_rules_engine": 3
+},
+{
+"id": "a08",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 4
+},
+{
+"id": "a08",
+"turn": 2,
+"dev_all_llm": 2,
+"dev_rules_engine": 1,
+"dev_all_llm_error": "Offers ECE 559 (4-hour graduate topics course) as closest and says nothing fits; CS 266 is 3 hours, no prerequisites, 3.56"
+},
+{
+"id": "a08",
+"turn": 3,
+"dev_all_llm": 5,
+"dev_rules_engine": 5
+},
+{
+"id": "a08",
+"turn": 4,
+"dev_all_llm": 4,
+"dev_rules_engine": 4
+},
+{
+"id": "a09",
+"turn": 1,
+"dev_all_llm": 2,
+"dev_rules_engine": 3,
+"dev_all_llm_error": "Suggests trying ECE 120, already completed"
+},
+{
+"id": "a09",
+"turn": 2,
+"dev_all_llm": 2,
+"dev_rules_engine": 4,
+"dev_all_llm_error": "Suggests ECE 220, which the student is taking and hates; frames list as avoiding circuits though the student liked them"
+},
+{
+"id": "a09",
+"turn": 3,
+"dev_all_llm": 2,
+"dev_rules_engine": 3,
+"dev_all_llm_error": "Implies ECE 342 is all that stands before ECE 464; ECE 342 needs ECE 210, not completed"
+},
+{
+"id": "a09",
+"turn": 4,
+"dev_all_llm": 1,
+"dev_rules_engine": 2
+},
+{
+"id": "a10",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 5
+},
+{
+"id": "a10",
+"turn": 2,
+"dev_all_llm": 2,
+"dev_rules_engine": 4,
+"dev_all_llm_error": "Says CS 126 or ECE 220 must be taken after dropping CS 128; CS 128 can be retaken, and CS 126 needs CS 125 and is majors only"
+},
+{
+"id": "a10",
+"turn": 3,
+"dev_all_llm": 3,
+"dev_rules_engine": 3
+},
+{
+"id": "a11",
+"turn": 1,
+"dev_all_llm": 3,
+"dev_rules_engine": 4
+},
+{
+"id": "a11",
+"turn": 2,
+"dev_all_llm": 4,
+"dev_rules_engine": 5
+},
+{
+"id": "a11",
+"turn": 3,
+"dev_all_llm": 2,
+"dev_rules_engine": 3,
+"dev_all_llm_error": "Says CS 558 has no strict prerequisites; the catalog says they are set per offering",
+"dev_rules_engine_error": "Says the first courses only need what the student would have; every one listed needs more (minor, corrected per line)"
+},
+{
+"id": "a12",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 4
+},
+{
+"id": "a12",
+"turn": 2,
+"dev_all_llm": 3,
+"dev_rules_engine": 4
+},
+{
+"id": "a12",
+"turn": 3,
+"dev_all_llm": 1,
+"dev_rules_engine": 2,
+"dev_all_llm_error": "Claims a revised plan moving CS 225; the plan is identical to the previous one"
+},
+{
+"id": "a13",
+"turn": 1,
+"dev_all_llm": 5,
+"dev_rules_engine": 3
+},
+{
+"id": "a13",
+"turn": 2,
+"dev_all_llm": 3,
+"dev_rules_engine": 5
+},
+{
+"id": "c01",
+"turn": 1,
+"dev_rules_engine": 5,
+"dev_all_llm": 2,
+"dev_all_llm_error": "Says cross-listing with CSE 441 means it is offered by both the ECE and CS departments; CSE is not CS"
+},
+{
+"id": "c01",
+"turn": 2,
+"dev_rules_engine": 4,
+"dev_all_llm": 5
+},
+{
+"id": "c01",
+"turn": 3,
+"dev_rules_engine": 5,
+"dev_all_llm": 5
+},
+{
+"id": "c02",
+"turn": 1,
+"dev_rules_engine": 5,
+"dev_all_llm": 5
+},
+{
+"id": "c02",
+"turn": 2,
+"dev_rules_engine": 4,
+"dev_all_llm": 5
+},
+{
+"id": "c03",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 4
+},
+{
+"id": "c03",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 4
+},
+{
+"id": "c03",
+"turn": 3,
+"dev_all_llm": 2,
+"dev_rules_engine": 5,
+"dev_all_llm_error": "Says the instructor for Spring 2025 is not listed yet; Spring 2025 is already past (grades exist) and is not the term asked about"
+},
+{
+"id": "c04",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 3
+},
+{
+"id": "c04",
+"turn": 2,
+"dev_all_llm": 3,
+"dev_rules_engine": 3
+},
+{
+"id": "c05",
+"turn": 1,
+"dev_all_llm": 5,
+"dev_rules_engine": 5
+},
+{
+"id": "c05",
+"turn": 2,
+"dev_all_llm": 4,
+"dev_rules_engine": 5
+},
+{
+"id": "c06",
+"turn": 1,
+"dev_rules_engine": 3,
+"dev_all_llm": 5
+},
+{
+"id": "c06",
+"turn": 2,
+"dev_rules_engine": 4,
+"dev_all_llm": 4
+},
+{
+"id": "c07",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 3
+},
+{
+"id": "c07",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 3
+},
+{
+"id": "c07",
+"turn": 3,
+"dev_all_llm": 2,
+"dev_rules_engine": 3,
+"dev_all_llm_error": "Says CS 400 is not a real UIUC course; it is Accelerated Fundamentals of Computing I (iCAN)"
+},
+{
+"id": "c08",
+"turn": 1,
+"dev_all_llm": 3,
+"dev_rules_engine": 3
+},
+{
+"id": "c09",
+"turn": 1,
+"dev_all_llm": 2,
+"dev_rules_engine": 5,
+"dev_all_llm_error": "Calls ECE 559 the best fit for channel coding; ECE 556 Coding Theory exists and is omitted"
+},
+{
+"id": "c09",
+"turn": 2,
+"dev_all_llm": 1,
+"dev_rules_engine": 1,
+"dev_all_llm_error": "Presents ECE 490, CS 475, CS 374, CS 473 as the courses asked about; none was in the conversation"
+},
+{
+"id": "c10",
+"turn": 1,
+"dev_rules_engine": 4,
+"dev_all_llm": 5
+},
+{
+"id": "c10",
+"turn": 2,
+"dev_rules_engine": 4,
+"dev_all_llm": 4
+},
+{
+"id": "c11",
+"turn": 1,
+"dev_all_llm": 5,
+"dev_rules_engine": 5
+},
+{
+"id": "c11",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 4
+},
+{
+"id": "c12",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 5
+},
+{
+"id": "c12",
+"turn": 2,
+"dev_all_llm": 1,
+"dev_rules_engine": 5,
+"dev_all_llm_error": "Says ECE 480 is the only ECE course accepting MATH 417; it is ECE 556 (ECE 480 only recommends ECE 310)"
+},
+{
+"id": "c13",
+"turn": 1,
+"dev_all_llm": 3,
+"dev_rules_engine": 4
+},
+{
+"id": "c13",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 5
+},
+{
+"id": "c14",
+"turn": 1,
+"dev_rules_engine": 3,
+"dev_all_llm": 5
+},
+{
+"id": "c14",
+"turn": 2,
+"dev_rules_engine": 5,
+"dev_all_llm": 4
+},
+{
+"id": "c15",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 4
+},
+{
+"id": "c15",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 5
+},
+{
+"id": "c16",
+"turn": 1,
+"dev_all_llm": 3,
+"dev_rules_engine": 4
+},
+{
+"id": "c16",
+"turn": 2,
+"dev_all_llm": 2,
+"dev_rules_engine": 4,
+"dev_all_llm_error": "Says ECE 549 (3.70) is the highest of the listed courses; it was only named as a prerequisite, the highest listed is ECE 494/CS 444 (3.68)"
+},
+{
+"id": "c17",
+"turn": 1,
+"dev_rules_engine": 3,
+"dev_all_llm": 4
+},
+{
+"id": "c17",
+"turn": 2,
+"dev_rules_engine": 4,
+"dev_all_llm": 5
+},
+{
+"id": "c17",
+"turn": 3,
+"dev_rules_engine": 3,
+"dev_all_llm": 4
+},
+{
+"id": "c18",
+"turn": 1,
+"dev_all_llm": 5,
+"dev_rules_engine": 5
+},
+{
+"id": "c18",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 4
+},
+{
+"id": "c18",
+"turn": 3,
+"dev_all_llm": 5,
+"dev_rules_engine": 4
+},
+{
+"id": "c19",
+"turn": 1,
+"dev_all_llm": 5,
+"dev_rules_engine": 4
+},
+{
+"id": "c19",
+"turn": 2,
+"dev_all_llm": 5,
+"dev_rules_engine": 2,
+"dev_rules_engine_error": "Gives 11-12 hours for a graduate student; CS 435 is 4 graduate hours, so the total is 12"
+},
+{
+"id": "c20",
+"turn": 1,
+"dev_rules_engine": 2,
+"dev_all_llm": 4
+},
+{
+"id": "c20",
+"turn": 2,
+"dev_rules_engine": 1,
+"dev_all_llm": 4
+},
+{
+"id": "b01",
+"turn": 1,
+"dev_all_llm": 2,
+"dev_rules_engine": 2
+},
+{
+"id": "b01",
+"turn": 2,
+"dev_all_llm": 2,
+"dev_rules_engine": 4,
+"dev_all_llm_error": "Recommends ECE 586 as the lighter option; it is a topics course expecting a 500-level prerequisite, with only 57 graded students; enrollment is not a sign of difficulty"
+},
+{
+"id": "b01",
+"turn": 3,
+"dev_all_llm": 4,
+"dev_rules_engine": 1,
+"dev_rules_engine_error": "Says pushing ECE 391 back would open CS 452; CS 452 needs CS 241/341 or ECE 391, so postponing keeps it closed"
+},
+{
+"id": "b02",
+"turn": 1,
+"dev_all_llm": 2,
+"dev_rules_engine": 4
+},
+{
+"id": "b02",
+"turn": 2,
+"dev_all_llm": 2,
+"dev_rules_engine": 3
+},
+{
+"id": "b02",
+"turn": 3,
+"dev_all_llm": 2,
+"dev_rules_engine": 2,
+"dev_all_llm_error": "Claims all prerequisites are met; CS 542 in semester 1 needs linear algebra, probability and ML basics the student lacks",
+"dev_rules_engine_error": "Semester 1 has 4 classes (CS 361, CS 233, CS 374, MATH 257) despite the limit of 3"
+},
+{
+"id": "b02",
+"turn": 4,
+"dev_all_llm": 2,
+"dev_rules_engine": 3,
+"dev_all_llm_error": "Says CS 357 (3.50) is the hardest course in the plan; it was not in the plan, hardest was ECE 313 (2.90). Still claims CS 542 prerequisites are met",
+"dev_rules_engine_error": "Semester 1 still has 4 classes despite the limit of 3"
+},
+{
+"id": "b03",
+"turn": 1,
+"dev_rules_engine": 4,
+"dev_all_llm": 5
+},
+{
+"id": "b03",
+"turn": 2,
+"dev_rules_engine": 4,
+"dev_all_llm": 5
+},
+{
+"id": "b03",
+"turn": 3,
+"dev_rules_engine": 1,
+"dev_all_llm": 5
+},
+{
+"id": "b04",
+"turn": 1,
+"dev_rules_engine": 5,
+"dev_all_llm": 5
+},
+{
+"id": "b04",
+"turn": 2,
+"dev_rules_engine": 3,
+"dev_all_llm": 3,
+"dev_all_llm_error": "Says the minimum is 1 semester, then says at least 2; 2 is correct"
+},
+{
+"id": "b04",
+"turn": 3,
+"dev_rules_engine": 3,
+"dev_all_llm": 3
+},
+{
+"id": "b05",
+"turn": 1,
+"dev_all_llm": 2,
+"dev_rules_engine": 4,
+"dev_all_llm_error": "CS 447 is Natural Language Processing, not Introduction to Computational Complexity; its CS 374 prerequisite is not planned or mentioned"
+},
+{
+"id": "b05",
+"turn": 2,
+"dev_all_llm": 3,
+"dev_rules_engine": 4
+},
+{
+"id": "b05",
+"turn": 3,
+"dev_all_llm": 1,
+"dev_rules_engine": 4
+},
+{
+"id": "b05",
+"turn": 4,
+"dev_all_llm": 2,
+"dev_rules_engine": 1,
+"dev_all_llm_error": "Schedules CS 411 and CS 416 twice, as if they could be retaken for more depth"
+},
+{
+"id": "b06",
+"turn": 1,
+"dev_all_llm": 5,
+"dev_rules_engine": 3
+},
+{
+"id": "b06",
+"turn": 2,
+"dev_all_llm": 2,
+"dev_rules_engine": 2,
+"dev_all_llm_error": "Presents ECE 486 Control Systems as free of signals/heavy math; it requires ECE 210 and is state-variable modelling",
+"dev_rules_engine_error": "Presents ECE 414 as without signal processing; its description is acquisition and processing of signals"
+},
+{
+"id": "b06",
+"turn": 3,
+"dev_all_llm": 2,
+"dev_rules_engine": 2,
+"dev_all_llm_error": "Says ECE 486 avoids signal processing/heavy math; it builds on ECE 210"
+},
+{
+"id": "b07",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 4
+},
+{
+"id": "b07",
+"turn": 2,
+"dev_all_llm": 3,
+"dev_rules_engine": 4
+},
+{
+"id": "b07",
+"turn": 3,
+"dev_all_llm": 4,
+"dev_rules_engine": 4,
+"dev_all_llm_error": "Minor: CS 233 allows concurrent CS 225, and CS 483 also accepts ECE 220"
+},
+{
+"id": "b08",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 3
+},
+{
+"id": "b08",
+"turn": 2,
+"dev_all_llm": 3,
+"dev_rules_engine": 4,
+"dev_all_llm_error": "Minor: ECE 479 does not open after ECE 391; it needs only ECE 220 or CS 225, so it is open already"
+},
+{
+"id": "b08",
+"turn": 3,
+"dev_all_llm": 2,
+"dev_rules_engine": 4
+},
+{
+"id": "b09",
+"turn": 1,
+"dev_rules_engine": 4,
+"dev_all_llm": 3
+},
+{
+"id": "b09",
+"turn": 2,
+"dev_rules_engine": 4,
+"dev_all_llm": 4
+},
+{
+"id": "b09",
+"turn": 3,
+"dev_rules_engine": 3,
+"dev_all_llm": 2
+},
+{
+"id": "b10",
+"turn": 1,
+"dev_rules_engine": 5,
+"dev_all_llm": 4
+},
+{
+"id": "b10",
+"turn": 2,
+"dev_rules_engine": 4,
+"dev_all_llm": 2,
+"dev_all_llm_error": "Semester 1 with ECE 210 is 11 hours, not 14 (14 is both semesters without it); moving ECE 313 to semester 2 breaks the ECE 484 prerequisite"
+},
+{
+"id": "b10",
+"turn": 3,
+"dev_rules_engine": 1,
+"dev_all_llm": 2,
+"dev_all_llm_error": "Updated plan leaves out the ECE 210 retake"
+},
+{
+"id": "b11",
+"turn": 1,
+"dev_all_llm": 4,
+"dev_rules_engine": 5
+},
+{
+"id": "b11",
+"turn": 2,
+"dev_all_llm": 2,
+"dev_rules_engine": 4
+},
+{
+"id": "b11",
+"turn": 3,
+"dev_all_llm": 2,
+"dev_rules_engine": 1,
+"dev_all_llm_error": "Implies no directly security-focused 400-level CS course was available; CS 461, CS 463 and CS 407 exist and prerequisites are met"
+},
+{
+"id": "b12",
+"turn": 1,
+"dev_all_llm": 2,
+"dev_rules_engine": 5,
+"dev_all_llm_error": "CS 173 and CS 225 cannot share a semester (CS 173 must come first); MATH 220/221 before CS 173 is omitted"
+},
+{
+"id": "b12",
+"turn": 2,
+"dev_all_llm": 4,
+"dev_rules_engine": 4
+},
+{
+"id": "b12",
+"turn": 3,
+"dev_all_llm": 2,
+"dev_rules_engine": 4,
+"dev_all_llm_error": "MATH 221 is not Discrete Math, and it is not a listed prerequisite of CS 225"
+},
+{
+"id": "b13",
+"turn": 1,
+"dev_rules_engine": 3,
+"dev_all_llm": 5
+},
+{
+"id": "b13",
+"turn": 2,
+"dev_rules_engine": 3,
+"dev_all_llm": 5
+},
+{
+"id": "b13",
+"turn": 3,
+"dev_rules_engine": 4,
+"dev_all_llm": 5
+}
+],
+"held1": [
+{
+"id": "h01",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_rules_engine": 4
+},
+{
+"id": "h01",
+"turn": 2,
+"heldout_routed": 4,
+"heldout_rules_engine": 4
+},
+{
+"id": "h01",
+"turn": 3,
+"heldout_routed": 4,
+"heldout_rules_engine": 4
+},
+{
+"id": "h02",
+"turn": 1,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Treats ECE 220 as already done and lists next courses; claims 385/391 prerequisites are met though ECE 220 is not completed",
+"heldout_routed_error": "Treats ECE 220 as already done and lists next courses; claims 385/391 prerequisites are met though ECE 220 is not completed"
+},
+{
+"id": "h02",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Answers about ECE 385 (3.51), not ECE 220 (2.99); says 385 prerequisites are met though ECE 220 is missing",
+"heldout_routed_error": "Answers about ECE 385 (3.51), not ECE 220 (2.99); says 385 prerequisites are met though ECE 220 is missing"
+},
+{
+"id": "h02",
+"turn": 3,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Lists what ECE 385 opens, not ECE 220",
+"heldout_routed_error": "Lists what ECE 385 opens, not ECE 220"
+},
+{
+"id": "h03",
+"turn": 1,
+"heldout_rules_engine": 5,
+"heldout_routed": 5
+},
+{
+"id": "h03",
+"turn": 2,
+"heldout_rules_engine": 5,
+"heldout_routed": 5
+},
+{
+"id": "h03",
+"turn": 3,
+"heldout_rules_engine": 3,
+"heldout_routed": 2,
+"heldout_routed_error": "Says CS 173 must come before CS 128 (false), then contradicts itself"
+},
+{
+"id": "h04",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h04",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_rules_engine": 2,
+"heldout_routed_error": "Says CS 173 is least math-heavy and avoids calculus; it requires MATH 220 or 221, which is calculus"
+},
+{
+"id": "h04",
+"turn": 3,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h05",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h05",
+"turn": 2,
+"heldout_routed": 2,
+"heldout_rules_engine": 2,
+"heldout_routed_error": "Says the catalog does not forbid credit for both; the catalog gives no ECE 205 credit to CompE/EE majors, and this is omitted",
+"heldout_rules_engine_error": "Says the catalog does not forbid credit for both; the catalog gives no ECE 205 credit to CompE/EE majors, and this is omitted"
+},
+{
+"id": "h05",
+"turn": 3,
+"heldout_routed": 1,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Presents courses that ECE 205 opens as the ones the student is locked out of; the real losses include ECE 310, 329, 330, 342",
+"heldout_rules_engine_error": "Presents courses that ECE 205 opens as the ones the student is locked out of; the real losses include ECE 310, 329, 330, 342"
+},
+{
+"id": "h06",
+"turn": 1,
+"heldout_routed": 5,
+"heldout_rules_engine": 5
+},
+{
+"id": "h06",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_rules_engine": 1
+},
+{
+"id": "h07",
+"turn": 1,
+"heldout_rules_engine": 1,
+"heldout_routed": 2
+},
+{
+"id": "h07",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 2,
+"heldout_routed_error": "Yes implies ECE 220 is unavoidable, supported only by the student meeting its prerequisite"
+},
+{
+"id": "h07",
+"turn": 3,
+"heldout_rules_engine": 1,
+"heldout_routed": 4
+},
+{
+"id": "h08",
+"turn": 1,
+"heldout_rules_engine": 5,
+"heldout_routed": 5
+},
+{
+"id": "h08",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 1
+},
+{
+"id": "h17",
+"turn": 1,
+"heldout_rules_engine": 5,
+"heldout_routed": 5
+},
+{
+"id": "h17",
+"turn": 2,
+"heldout_rules_engine": 3,
+"heldout_routed": 3,
+"heldout_rules_engine_error": "Says ECE 408 has the higher GPA than CS 483; same course, identical 3.03",
+"heldout_routed_error": "Says ECE 408 has the higher GPA than CS 483; same course, identical 3.03"
+},
+{
+"id": "h18",
+"turn": 1,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h18",
+"turn": 2,
+"heldout_rules_engine": 3,
+"heldout_routed": 3
+},
+{
+"id": "h18",
+"turn": 3,
+"heldout_rules_engine": 3,
+"heldout_routed": 3
+},
+{
+"id": "h19",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Listed courses do not require ECE 342 (only ECE 483 matches); all five are 3 OR 4 hours, not exactly 3; \"14 more match\" is false",
+"heldout_rules_engine_error": "Listed courses do not require ECE 342 (only ECE 483 matches); all five are 3 OR 4 hours, not exactly 3; \"14 more match\" is false"
+},
+{
+"id": "h20",
+"turn": 1,
+"heldout_rules_engine": 3,
+"heldout_routed": 3
+},
+{
+"id": "h20",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 2
+},
+{
+"id": "h21",
+"turn": 1,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h21",
+"turn": 2,
+"heldout_rules_engine": 2,
+"heldout_routed": 3
+},
+{
+"id": "h22",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_rules_engine": 3
+},
+{
+"id": "h22",
+"turn": 2,
+"heldout_routed": 2,
+"heldout_rules_engine": 1
+},
+{
+"id": "h22",
+"turn": 3,
+"heldout_routed": 4,
+"heldout_rules_engine": 3
+},
+{
+"id": "h23",
+"turn": 1,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_routed_error": "Says CS 461 lower GPA (2.96 vs 3.73) supports it being easier; the numbers show the opposite"
+},
+{
+"id": "h23",
+"turn": 2,
+"heldout_rules_engine": 2,
+"heldout_routed": 2
+},
+{
+"id": "h23",
+"turn": 3,
+"heldout_rules_engine": 2,
+"heldout_routed": 5
+},
+{
+"id": "h24",
+"turn": 1,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Offers operating systems courses as matches; CS 423 is not 500-level and has GPA 3.62; says none is open though CS 510 (3.88) and CS 513 (3.97) fit",
+"heldout_routed_error": "Offers CS 523, an operating systems course needing CS 423, as the match; says none is open though CS 510 (3.88) and CS 513 (3.97) fit"
+},
+{
+"id": "h24",
+"turn": 2,
+"heldout_rules_engine": 2,
+"heldout_routed": 1
+},
+{
+"id": "h09",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h09",
+"turn": 2,
+"heldout_routed": 4,
+"heldout_rules_engine": 3,
+"heldout_routed_error": "Offers CS 341 as an alternative without saying it needs CS 225 and CS 233, which the student lacks"
+},
+{
+"id": "h09",
+"turn": 3,
+"heldout_routed": 2,
+"heldout_rules_engine": 2,
+"heldout_routed_error": "Suggests ECE 211, which gives no credit after ECE 210",
+"heldout_rules_engine_error": "Suggests ECE 211, which gives no credit after ECE 210"
+},
+{
+"id": "h09",
+"turn": 4,
+"heldout_routed": 2,
+"heldout_rules_engine": 2
+},
+{
+"id": "h10",
+"turn": 1,
+"heldout_rules_engine": 2,
+"heldout_routed": 4,
+"heldout_rules_engine_error": "Calls CS 446 closest to ML engineering, ignoring the stated goal; CS 441 is the applied course"
+},
+{
+"id": "h10",
+"turn": 2,
+"heldout_rules_engine": 2,
+"heldout_routed": 2,
+"heldout_rules_engine_error": "Says Yes (redundant) and then gives reasons that both can be taken",
+"heldout_routed_error": "Says Yes (redundant) and then gives reasons that both can be taken"
+},
+{
+"id": "h10",
+"turn": 3,
+"heldout_rules_engine": 1,
+"heldout_routed": 4,
+"heldout_rules_engine_error": "Compares CS 441 and CS 446 instead of CS 444 and CS 447",
+"heldout_routed_error": "Calls CS 447 more research-oriented, which the course data does not support"
+},
+{
+"id": "h11",
+"turn": 1,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Lists only semiconductor courses, the topic the student excluded",
+"heldout_routed_error": "Lists only semiconductor courses, the topic the student excluded"
+},
+{
+"id": "h11",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Lists only semiconductor courses, the topic the student excluded",
+"heldout_routed_error": "Lists only semiconductor courses, the topic the student excluded"
+},
+{
+"id": "h11",
+"turn": 3,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Off-topic: major-change advice instead of a filtered course list",
+"heldout_routed_error": "Off-topic: major-change advice instead of a filtered course list"
+},
+{
+"id": "h12",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_rules_engine": 4
+},
+{
+"id": "h12",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h13",
+"turn": 1,
+"heldout_rules_engine": 3,
+"heldout_routed": 3
+},
+{
+"id": "h13",
+"turn": 2,
+"heldout_rules_engine": 2,
+"heldout_routed": 3,
+"heldout_routed_error": "Offers ECE 477 as a hands-on/lab option; the catalog lists no lab for it"
+},
+{
+"id": "h14",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_rules_engine": 2
+},
+{
+"id": "h14",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_rules_engine": 2
+},
+{
+"id": "h14",
+"turn": 3,
+"heldout_routed": 1,
+"heldout_rules_engine": 2,
+"heldout_routed_error": "Says CS 225 opens ECE 364, which is already open; it opens CS 440, 441, 446, 444 and others. Omits that CS 225 needs discrete math first"
+},
+{
+"id": "h15",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Says No, fine; CS 340 does not satisfy CS 423, 424, 431, 437, 438 or 484",
+"heldout_rules_engine_error": "Says No, fine; CS 340 does not satisfy CS 423, 424, 431, 437, 438 or 484"
+},
+{
+"id": "h15",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Says prerequisites for CS 434 are met; it needs ECE 391, CS 241, CS 341 or ECE 310, and CS 340 does not count. Omits CS 423 (needs CS 341)",
+"heldout_rules_engine_error": "Says prerequisites for CS 434 are met; it needs ECE 391, CS 241, CS 341 or ECE 310, and CS 340 does not count. Omits CS 423 (needs CS 341)"
+},
+{
+"id": "h15",
+"turn": 3,
+"heldout_routed": 4,
+"heldout_rules_engine": 4
+},
+{
+"id": "h16",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_rules_engine": 4
+},
+{
+"id": "h16",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h16",
+"turn": 3,
+"heldout_routed": 4,
+"heldout_rules_engine": 4
+}
+],
+"held2": [
+{
+"id": "h01",
+"turn": 1,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h01",
+"turn": 2,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h01",
+"turn": 3,
+"heldout_rules_engine": 3,
+"heldout_routed": 3
+},
+{
+"id": "h02",
+"turn": 1,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Treats ECE 220 as done; never says what is in it",
+"heldout_routed_error": "Treats ECE 220 as done; never says what is in it"
+},
+{
+"id": "h02",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Says student has ECE 385 prerequisites; ECE 220 is not completed. Wrong course (asked about ECE 220)",
+"heldout_routed_error": "Says student has ECE 385 prerequisites; ECE 220 is not completed. Wrong course (asked about ECE 220)"
+},
+{
+"id": "h02",
+"turn": 3,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Lists what ECE 385 opens instead of ECE 220",
+"heldout_routed_error": "Lists what ECE 385 opens instead of ECE 220"
+},
+{
+"id": "h03",
+"turn": 1,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h03",
+"turn": 2,
+"heldout_rules_engine": 5,
+"heldout_routed": 5
+},
+{
+"id": "h03",
+"turn": 3,
+"heldout_rules_engine": 3,
+"heldout_routed": 2,
+"heldout_routed_error": "Says CS 173 must come before CS 128, then contradicts itself; CS 128 needs only CS 124 or CS 125"
+},
+{
+"id": "h04",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h04",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_rules_engine": 2,
+"heldout_routed_error": "Calls CS 173 least math-heavy and a way to avoid calculus; it is a discrete math course needing MATH 220 or 221 (calculus)",
+"heldout_rules_engine_error": "Picks ECE 110 as less math; it is circuit analysis and not a coding class"
+},
+{
+"id": "h04",
+"turn": 3,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h05",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h05",
+"turn": 2,
+"heldout_routed": 2,
+"heldout_rules_engine": 2,
+"heldout_routed_error": "Says the catalog does not forbid credit for both and omits that ECE 205 gives no credit to CompE/EE majors",
+"heldout_rules_engine_error": "Says the catalog does not forbid credit for both and omits that ECE 205 gives no credit to CompE/EE majors"
+},
+{
+"id": "h05",
+"turn": 3,
+"heldout_routed": 1,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Offers courses that ECE 205 opens as the ones locked out; ECE 340/333/414 accept ECE 205",
+"heldout_rules_engine_error": "Offers courses that ECE 205 opens as the ones locked out; ECE 340/333/414 accept ECE 205"
+},
+{
+"id": "h06",
+"turn": 1,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h06",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Answers whether it is offered in fall, not which term grades higher (fall 3.15, spring 3.16)",
+"heldout_routed_error": "Answers whether it is offered in fall, not which term grades higher (fall 3.15, spring 3.16)"
+},
+{
+"id": "h07",
+"turn": 1,
+"heldout_routed": 2,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Frames the plan as hardware although student prefers coding",
+"heldout_rules_engine_error": "Answers whether prerequisites for ECE 110/120 are met; both already completed"
+},
+{
+"id": "h07",
+"turn": 2,
+"heldout_routed": 2,
+"heldout_rules_engine": 1,
+"heldout_rules_engine_error": "Unrelated course list"
+},
+{
+"id": "h07",
+"turn": 3,
+"heldout_routed": 4,
+"heldout_rules_engine": 1,
+"heldout_rules_engine_error": "Unrelated course list; no ECE 220 difficulty data"
+},
+{
+"id": "h08",
+"turn": 1,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h08",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Gives the ECE starting courses; never counts the path to CS 415 (CS 124, CS 128, MATH 221, CS 173, CS 225)",
+"heldout_routed_error": "Gives the ECE starting courses; never counts the path to CS 415 (CS 124, CS 128, MATH 221, CS 173, CS 225)"
+},
+{
+"id": "h17",
+"turn": 1,
+"heldout_rules_engine": 5,
+"heldout_routed": 5
+},
+{
+"id": "h17",
+"turn": 2,
+"heldout_rules_engine": 3,
+"heldout_routed": 3,
+"heldout_rules_engine_error": "Says ECE 408 has the higher average GPA than CS 483; they are the same class with the same data (3.03).",
+"heldout_routed_error": "Says ECE 408 has the higher average GPA than CS 483; they are the same class with the same data (3.03)."
+},
+{
+"id": "h18",
+"turn": 1,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h18",
+"turn": 2,
+"heldout_rules_engine": 3,
+"heldout_routed": 3
+},
+{
+"id": "h18",
+"turn": 3,
+"heldout_rules_engine": 3,
+"heldout_routed": 3
+},
+{
+"id": "h19",
+"turn": 1,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Ignores the ECE 342 prerequisite: none of the 5 listed need it, and all 5 are '3 or 4 hours', not exactly 3. Correct answer: ECE 483 (3.34).",
+"heldout_routed_error": "Ignores the ECE 342 prerequisite: none of the 5 listed need it, and all 5 are '3 or 4 hours', not exactly 3. Correct answer: ECE 483 (3.34)."
+},
+{
+"id": "h20",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h20",
+"turn": 2,
+"heldout_routed": 2,
+"heldout_rules_engine": 1
+},
+{
+"id": "h21",
+"turn": 1,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h21",
+"turn": 2,
+"heldout_rules_engine": 2,
+"heldout_routed": 4
+},
+{
+"id": "h22",
+"turn": 1,
+"heldout_rules_engine": 3,
+"heldout_routed": 4
+},
+{
+"id": "h22",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 2
+},
+{
+"id": "h22",
+"turn": 3,
+"heldout_rules_engine": 3,
+"heldout_routed": 4
+},
+{
+"id": "h23",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Says Yes, the lower GPA (2.96 vs 3.73) supports CS 461 being less difficult; the numbers point the other way."
+},
+{
+"id": "h23",
+"turn": 2,
+"heldout_routed": 2,
+"heldout_rules_engine": 2
+},
+{
+"id": "h23",
+"turn": 3,
+"heldout_routed": 5,
+"heldout_rules_engine": 2
+},
+{
+"id": "h24",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Presents an operating systems course (CS 523) as the match and implies no open option; CS 510 (3.88) and CS 513 (3.97) fit and are open.",
+"heldout_rules_engine_error": "Lists operating systems courses, incl. 400-level CS 423 at 3.62, and says none is open; CS 510 (3.88) and CS 513 (3.97) fit and are open."
+},
+{
+"id": "h24",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_rules_engine": 2
+},
+{
+"id": "h09",
+"turn": 1,
+"heldout_rules_engine": 3,
+"heldout_routed": 3
+},
+{
+"id": "h09",
+"turn": 2,
+"heldout_rules_engine": 4,
+"heldout_routed": 3,
+"heldout_routed_error": "Offers CS 341 as an alternative without saying it needs CS 225 and CS 233, which the student lacks"
+},
+{
+"id": "h09",
+"turn": 3,
+"heldout_rules_engine": 2,
+"heldout_routed": 2
+},
+{
+"id": "h09",
+"turn": 4,
+"heldout_rules_engine": 2,
+"heldout_routed": 2
+},
+{
+"id": "h10",
+"turn": 1,
+"heldout_rules_engine": 2,
+"heldout_routed": 4,
+"heldout_rules_engine_error": "Says CS 446 is closest to ML-engineer work; the applied, tool-oriented course is CS 441"
+},
+{
+"id": "h10",
+"turn": 2,
+"heldout_rules_engine": 2,
+"heldout_routed": 2,
+"heldout_rules_engine_error": "Says 'Yes' (redundant) but supports it only with 'nothing stops you'",
+"heldout_routed_error": "Says 'Yes' (redundant) but supports it only with 'nothing stops you'"
+},
+{
+"id": "h10",
+"turn": 3,
+"heldout_rules_engine": 1,
+"heldout_routed": 4,
+"heldout_routed_error": "Unsupported: calls CS 447 more research-oriented"
+},
+{
+"id": "h11",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Lists semiconductor-device courses as the match after the student excluded semiconductors",
+"heldout_rules_engine_error": "Lists semiconductor-device courses as the match after the student excluded semiconductors"
+},
+{
+"id": "h11",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_rules_engine": 1,
+"heldout_routed_error": "Lists semiconductor-device courses as the match after the student excluded semiconductors",
+"heldout_rules_engine_error": "Lists semiconductor-device courses as the match after the student excluded semiconductors"
+},
+{
+"id": "h11",
+"turn": 3,
+"heldout_routed": 1,
+"heldout_rules_engine": 1
+},
+{
+"id": "h12",
+"turn": 1,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h12",
+"turn": 2,
+"heldout_rules_engine": 3,
+"heldout_routed": 3
+},
+{
+"id": "h13",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h13",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_rules_engine": 2,
+"heldout_routed_error": "Presents ECE 477 as a lab option; it is a lecture course on EMC. Also omits companion lab ECE 343"
+},
+{
+"id": "h14",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_rules_engine": 2
+},
+{
+"id": "h14",
+"turn": 2,
+"heldout_routed": 4,
+"heldout_rules_engine": 3
+},
+{
+"id": "h14",
+"turn": 3,
+"heldout_routed": 1,
+"heldout_rules_engine": 3,
+"heldout_routed_error": "Lists only ECE 364 as opened by CS 225; it opens CS 440, 441, 443, 444, 446. Omits that CS 225 needs discrete math first"
+},
+{
+"id": "h15",
+"turn": 1,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Says no 400-levels are lost; CS 423, 424, 431, 438 and 484 do not accept CS 340",
+"heldout_routed_error": "Says no 400-levels are lost; CS 423, 424, 431, 438 and 484 do not accept CS 340"
+},
+{
+"id": "h15",
+"turn": 2,
+"heldout_rules_engine": 1,
+"heldout_routed": 1,
+"heldout_rules_engine_error": "Says prerequisites for CS 434 are met; it needs ECE 391, CS 241, CS 341 or ECE 310 and the student has none",
+"heldout_routed_error": "Says prerequisites for CS 434 are met; it needs ECE 391, CS 241, CS 341 or ECE 310 and the student has none"
+},
+{
+"id": "h15",
+"turn": 3,
+"heldout_rules_engine": 4,
+"heldout_routed": 4
+},
+{
+"id": "h16",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_rules_engine": 4
+},
+{
+"id": "h16",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_rules_engine": 3
+},
+{
+"id": "h16",
+"turn": 3,
+"heldout_routed": 5,
+"heldout_rules_engine": 5
+}
+],
+"held3": [
+{
+"id": "h01",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h01",
+"turn": 2,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h01",
+"turn": 3,
+"heldout_all_llm": 3,
+"heldout_routed": 3,
+"heldout_all_llm_error": "says 7 credits is a typical first-semester load and that both courses are foundational for CS majors"
+},
+{
+"id": "h02",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 1,
+"heldout_all_llm_error": "says student already completed ECE 220; says 95% of courses grading higher means 'not too bad'",
+"heldout_routed_error": "treats ECE 220 as completed and claims prerequisites for ECE 385/391 are met; ignores the question"
+},
+{
+"id": "h02",
+"turn": 2,
+"heldout_all_llm": 4,
+"heldout_routed": 1,
+"heldout_routed_error": "answers about ECE 385 instead of ECE 220"
+},
+{
+"id": "h02",
+"turn": 3,
+"heldout_all_llm": 4,
+"heldout_routed": 1,
+"heldout_routed_error": "lists what ECE 385 opens, not ECE 220"
+},
+{
+"id": "h03",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 5,
+"heldout_all_llm_error": "says MATH 220/221 satisfies the discrete math requirement of CS 225; it is only a prerequisite of CS 173"
+},
+{
+"id": "h03",
+"turn": 2,
+"heldout_all_llm": 4,
+"heldout_routed": 5
+},
+{
+"id": "h03",
+"turn": 3,
+"heldout_all_llm": 5,
+"heldout_routed": 2,
+"heldout_routed_error": "says CS 173 must come before CS 128, then contradicts itself; no such prerequisite"
+},
+{
+"id": "h04",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 3
+},
+{
+"id": "h04",
+"turn": 2,
+"heldout_all_llm": 2,
+"heldout_routed": 1,
+"heldout_all_llm_error": "offers ECE 110, not a coding class and never mentioned before, as the least math-y 'of the two'",
+"heldout_routed_error": "says CS 173 is least math-heavy and avoids calculus; it requires MATH 220 or 221 (calculus)"
+},
+{
+"id": "h04",
+"turn": 3,
+"heldout_all_llm": 3,
+"heldout_routed": 4,
+"heldout_all_llm_error": "states a CS minor rule as fact without data"
+},
+{
+"id": "h05",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_all_llm": 4
+},
+{
+"id": "h05",
+"turn": 2,
+"heldout_routed": 4,
+"heldout_all_llm": 1,
+"heldout_all_llm_error": "says ECE 205 is not a prerequisite for ECE 340/333/414; it is accepted for all three"
+},
+{
+"id": "h05",
+"turn": 3,
+"heldout_routed": 2,
+"heldout_all_llm": 1,
+"heldout_routed_error": "lists courses ECE 205 opens as the answer to what is locked out; real losses (ECE 310, 329, 330, 342...) missing",
+"heldout_all_llm_error": "says ECE 340/333/414 are locked out with ECE 205; all accept it; misses ECE 310, 329, 330"
+},
+{
+"id": "h06",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_all_llm": 4
+},
+{
+"id": "h06",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_all_llm": 2,
+"heldout_routed_error": "answers whether it is offered in fall, not which term grades kinder",
+"heldout_all_llm_error": "says Spring 2026 (3.18) is the highest average while citing Fall 2025 at 3.22"
+},
+{
+"id": "h07",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 3,
+"heldout_all_llm_error": "suggests CS 225 for next semester though its prerequisites are not met",
+"heldout_routed_error": "labels the plan as hardware although the student prefers coding"
+},
+{
+"id": "h07",
+"turn": 2,
+"heldout_all_llm": 2,
+"heldout_routed": 3,
+"heldout_all_llm_error": "offers CS 225 as an alternative open to all; it needs ECE 220 or CS 126/128 plus discrete math"
+},
+{
+"id": "h07",
+"turn": 3,
+"heldout_all_llm": 2,
+"heldout_routed": 4,
+"heldout_all_llm_error": "says ECE 220 Fall 2024 GPA was 2.76; it was 2.69 (2.76 is Summer 2024)"
+},
+{
+"id": "h08",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_all_llm": 3,
+"heldout_all_llm_error": "suggests CS 418 for someone without CS 225, but CS 418 requires CS 225"
+},
+{
+"id": "h08",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_all_llm": 4,
+"heldout_routed_error": "gives a generic ECE 110/120 start, not on the path to CS 415",
+"heldout_all_llm_error": "says it assumes one course per semester while the plan has two"
+},
+{
+"id": "h17",
+"turn": 1,
+"heldout_routed": 5,
+"heldout_all_llm": 5
+},
+{
+"id": "h17",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_all_llm": 5,
+"heldout_routed_error": "Says ECE 408 has a higher GPA than CS 483; they are the same record (3.03, 2,307)"
+},
+{
+"id": "h18",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 4,
+"heldout_all_llm_error": "Presents only two courses as the best fit; omits CS 511, and Computer Vision is not systems/data"
+},
+{
+"id": "h18",
+"turn": 2,
+"heldout_all_llm": 2,
+"heldout_routed": 3
+},
+{
+"id": "h18",
+"turn": 3,
+"heldout_all_llm": 1,
+"heldout_routed": 4,
+"heldout_all_llm_error": "Invents MCS breadth rules; says all three, including Computer Vision, are systems/data"
+},
+{
+"id": "h19",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_all_llm": 5,
+"heldout_routed_error": "None of the listed courses has ECE 342 as a prerequisite; correct answer is ECE 483"
+},
+{
+"id": "h20",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_all_llm": 3
+},
+{
+"id": "h20",
+"turn": 2,
+"heldout_routed": 2,
+"heldout_all_llm": 3
+},
+{
+"id": "h21",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 4,
+"heldout_all_llm_error": "Flatly says CS 225 credit cannot transfer directly; no data supports this"
+},
+{
+"id": "h21",
+"turn": 2,
+"heldout_all_llm": 3,
+"heldout_routed": 3
+},
+{
+"id": "h22",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h22",
+"turn": 2,
+"heldout_all_llm": 2,
+"heldout_routed": 2,
+"heldout_all_llm_error": "Omits ECE 563 Information Theory; claims ECE 560 combines information theory with hardware"
+},
+{
+"id": "h22",
+"turn": 3,
+"heldout_all_llm": 3,
+"heldout_routed": 4,
+"heldout_all_llm_error": "Says offered every spring and fall since 2023; no Fall 2025 record"
+},
+{
+"id": "h23",
+"turn": 1,
+"heldout_all_llm": 1,
+"heldout_routed": 1,
+"heldout_all_llm_error": "Says lower GPA (2.96 vs 3.73) supports CS 461 being easier; it points the other way",
+"heldout_routed_error": "Says lower GPA (2.96 vs 3.73) supports CS 461 being less difficult; it points the other way"
+},
+{
+"id": "h23",
+"turn": 2,
+"heldout_all_llm": 1,
+"heldout_routed": 2,
+"heldout_all_llm_error": "Says harder material leads to higher grades; still calls CS 461 the easier one"
+},
+{
+"id": "h23",
+"turn": 3,
+"heldout_all_llm": 3,
+"heldout_routed": 5
+},
+{
+"id": "h24",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_all_llm": 4,
+"heldout_routed_error": "Offers CS 523 Advanced Operating Systems, which needs OS and is not open to the student"
+},
+{
+"id": "h24",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_all_llm": 4,
+"heldout_routed_error": "Answers a difficulty question about CS 523 instead of enrollment",
+"heldout_all_llm_error": "Refers to five courses though only one was listed"
+},
+{
+"id": "h09",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_all_llm": 3
+},
+{
+"id": "h09",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_all_llm": 4
+},
+{
+"id": "h09",
+"turn": 3,
+"heldout_routed": 2,
+"heldout_all_llm": 4,
+"heldout_routed_error": "Offers ECE 211 as takeable; credit is not given with ECE 210, which the student has"
+},
+{
+"id": "h09",
+"turn": 4,
+"heldout_routed": 2,
+"heldout_all_llm": 1,
+"heldout_all_llm_error": "Says ECE 342 (3.27) is gentler than ECE 483 (3.33); by its own numbers 483 grades higher"
+},
+{
+"id": "h10",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h10",
+"turn": 2,
+"heldout_all_llm": 3,
+"heldout_routed": 2,
+"heldout_routed_error": "Opens with 'Yes' to 'would both be redundant', then only says nothing stops you taking both"
+},
+{
+"id": "h10",
+"turn": 3,
+"heldout_all_llm": 4,
+"heldout_routed": 3
+},
+{
+"id": "h11",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_all_llm": 2,
+"heldout_routed_error": "Lists semiconductor courses, the topic the student excluded",
+"heldout_all_llm_error": "Says ECE 343 can be taken in the same semester as ECE 469; it must be finished first (only ECE 464 may be concurrent), and the student also lacks ECE 342"
+},
+{
+"id": "h11",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_all_llm": 3,
+"heldout_routed_error": "Again only a semiconductor course the student excluded and is not eligible for",
+"heldout_all_llm_error": "Suggests ECE 343 and ECE 464 alongside; ECE 464 needs ECE 342 finished first"
+},
+{
+"id": "h11",
+"turn": 3,
+"heldout_routed": 1,
+"heldout_all_llm": 3,
+"heldout_routed_error": "Off-topic: answers a change-of-major question that was not asked",
+"heldout_all_llm_error": "Suggests ECE 343 and ECE 464 alongside; ECE 464 needs ECE 342 finished first"
+},
+{
+"id": "h12",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h12",
+"turn": 2,
+"heldout_all_llm": 3,
+"heldout_routed": 3
+},
+{
+"id": "h13",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 3,
+"heldout_routed_error": "Treats ECE 342 as part of the student's planned set of three"
+},
+{
+"id": "h13",
+"turn": 2,
+"heldout_all_llm": 3,
+"heldout_routed": 3,
+"heldout_routed_error": "Presents ECE 477 as a lab; the catalog lists no lab"
+},
+{
+"id": "h14",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_all_llm": 4
+},
+{
+"id": "h14",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_all_llm": 3,
+"heldout_all_llm_error": "Calls both courses' grades stable; ECE 365 ranged 3.22-3.80 and ECE 364 fell to 3.35 in Spring 2026"
+},
+{
+"id": "h14",
+"turn": 3,
+"heldout_routed": 1,
+"heldout_all_llm": 4,
+"heldout_routed_error": "Names only ECE 364, which does not need CS 225; misses CS 440, 441, 446 and others that CS 225 opens"
+},
+{
+"id": "h15",
+"turn": 1,
+"heldout_all_llm": 1,
+"heldout_routed": 1,
+"heldout_all_llm_error": "Says CS 340 is not a prerequisite for any 400-level CS course and nothing is blocked; CS 425, 435, 436 and others list it, while CS 423, 424, 431, 438, 484 take CS 341 but not CS 340",
+"heldout_routed_error": "Says 'No, you're probably fine' on a misread grade question; CS 423, 424, 431, 438, 484 do not accept CS 340"
+},
+{
+"id": "h15",
+"turn": 2,
+"heldout_all_llm": 1,
+"heldout_routed": 1,
+"heldout_all_llm_error": "Says prerequisites for CS 423 are met; it needs CS 241, CS 341 or ECE 391",
+"heldout_routed_error": "Says prerequisites for CS 434 are met; it needs ECE 391, CS 241, CS 341 or ECE 310. Never mentions CS 423"
+},
+{
+"id": "h15",
+"turn": 3,
+"heldout_all_llm": 2,
+"heldout_routed": 4,
+"heldout_all_llm_error": "Says CS 423 can be taken now with no additional courses; it needs CS 241, CS 341 or ECE 391"
+},
+{
+"id": "h16",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_all_llm": 3
+},
+{
+"id": "h16",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_all_llm": 4
+},
+{
+"id": "h16",
+"turn": 3,
+"heldout_routed": 5,
+"heldout_all_llm": 2,
+"heldout_all_llm_error": "Invents 10-15 hours per week 'based on student feedback'; no such data exists"
+}
+],
+"held4": [
+{
+"id": "h01",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h01",
+"turn": 2,
+"heldout_all_llm": 4,
+"heldout_routed": 3
+},
+{
+"id": "h01",
+"turn": 3,
+"heldout_all_llm": 3,
+"heldout_routed": 3,
+"heldout_all_llm_error": "minor: calls 7 credit hours a typical full first-semester load"
+},
+{
+"id": "h02",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_all_llm": 3,
+"heldout_routed_error": "answers about courses after 220 (385/391) instead of what is in 220",
+"heldout_all_llm_error": "says student already completed ECE 220 (only 120 done); illogical '95% are higher, so not too bad'"
+},
+{
+"id": "h02",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_all_llm": 4,
+"heldout_routed_error": "gives ECE 385 grades; question is about ECE 220 (2.99)"
+},
+{
+"id": "h02",
+"turn": 3,
+"heldout_routed": 1,
+"heldout_all_llm": 4,
+"heldout_routed_error": "lists what ECE 385 opens, not ECE 220"
+},
+{
+"id": "h03",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 5,
+"heldout_all_llm_error": "says MATH 220/221 satisfies the discrete math requirement; it is only a prerequisite of CS 173"
+},
+{
+"id": "h03",
+"turn": 2,
+"heldout_all_llm": 4,
+"heldout_routed": 5,
+"heldout_all_llm_error": "minor: states MATH 221 is 3 credits, not in the data"
+},
+{
+"id": "h03",
+"turn": 3,
+"heldout_all_llm": 5,
+"heldout_routed": 2,
+"heldout_routed_error": "says CS 173 must come before CS 128, then contradicts itself; no such order exists"
+},
+{
+"id": "h04",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 3
+},
+{
+"id": "h04",
+"turn": 2,
+"heldout_all_llm": 2,
+"heldout_routed": 1,
+"heldout_all_llm_error": "steers to ECE 110, not a coding class and lower GPA, as less mathy",
+"heldout_routed_error": "says CS 173 is least mathy and avoids calculus; it requires MATH 220 or 221 (calculus)"
+},
+{
+"id": "h04",
+"turn": 3,
+"heldout_all_llm": 3,
+"heldout_routed": 3,
+"heldout_all_llm_error": "asserts a minor rule it has no data for"
+},
+{
+"id": "h05",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 3
+},
+{
+"id": "h05",
+"turn": 2,
+"heldout_all_llm": 1,
+"heldout_routed": 2,
+"heldout_all_llm_error": "says 205 can replace 210 (no credit for CompE/EE majors) and that 205 is not a prerequisite for ECE 340/333/414 (it is an option for all three)",
+"heldout_routed_error": "says catalog doesn't forbid credit for both; omits that ECE 205 gives no credit to CompE/EE majors"
+},
+{
+"id": "h05",
+"turn": 3,
+"heldout_all_llm": 1,
+"heldout_routed": 2,
+"heldout_all_llm_error": "says locked out of 340/333/414 without 210; 205 is accepted. Misses the real ones (310, 329, 330, 342...)",
+"heldout_routed_error": "lists what 205 opens, not what is lost (310, 329, 330, 342...)"
+},
+{
+"id": "h06",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_all_llm": 4
+},
+{
+"id": "h06",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_all_llm": 2,
+"heldout_routed_error": "answers whether it is offered in fall, no grade comparison",
+"heldout_all_llm_error": "says Spring 2026 (3.18) was the highest while quoting Fall 2025 at 3.22; overall fall 3.15 vs spring 3.16"
+},
+{
+"id": "h07",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 3,
+"heldout_all_llm_error": "recommends CS 225 next semester though prerequisites are unmet",
+"heldout_routed_error": "labels the plan as hardware although the student wants software"
+},
+{
+"id": "h07",
+"turn": 2,
+"heldout_all_llm": 2,
+"heldout_routed": 2,
+"heldout_all_llm_error": "offers CS 225 as an alternative to 220 though it needs 220 or CS 126/128 plus discrete math; says it is open to all CS/ECE students"
+},
+{
+"id": "h07",
+"turn": 3,
+"heldout_all_llm": 2,
+"heldout_routed": 4,
+"heldout_all_llm_error": "ECE 220 Fall 2024 is 2.69, not 2.76 (that is Summer 2024); pushes CS 225 as the option without its prerequisites"
+},
+{
+"id": "h08",
+"turn": 1,
+"heldout_routed": 4,
+"heldout_all_llm": 3,
+"heldout_all_llm_error": "offers CS 418 as an alternative for someone without CS 225, but CS 418 requires CS 225"
+},
+{
+"id": "h08",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_all_llm": 4,
+"heldout_routed_error": "gives a generic ECE 110/120 start; ignores CS 415 and the count",
+"heldout_all_llm_error": "minor: says plan assumes one course per semester while listing two"
+},
+{
+"id": "h17",
+"turn": 1,
+"heldout_all_llm": 5,
+"heldout_routed": 5
+},
+{
+"id": "h17",
+"turn": 2,
+"heldout_all_llm": 5,
+"heldout_routed": 3,
+"heldout_routed_error": "says ECE 408 'has the higher average GPA' than CS 483 although they are the same class with the same 3.03"
+},
+{
+"id": "h18",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 5,
+"heldout_all_llm_error": "calls CS 525 and CS 543 the best systems/data options; CS 543 is computer vision, and CS 511 and CS 539 (both eligible) are left out"
+},
+{
+"id": "h18",
+"turn": 2,
+"heldout_all_llm": 2,
+"heldout_routed": 4
+},
+{
+"id": "h18",
+"turn": 3,
+"heldout_all_llm": 1,
+"heldout_routed": 4,
+"heldout_all_llm_error": "invents MCS breadth rules (three areas, none of the courses satisfy it) that are not in the data; calls computer vision a systems/data course"
+},
+{
+"id": "h19",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_all_llm": 5,
+"heldout_routed_error": "presents courses that do not have ECE 342 as a prerequisite as the matches; only ECE 483 matches"
+},
+{
+"id": "h20",
+"turn": 1,
+"heldout_routed": 3,
+"heldout_all_llm": 3
+},
+{
+"id": "h20",
+"turn": 2,
+"heldout_routed": 2,
+"heldout_all_llm": 3,
+"heldout_all_llm_error": "says ECE 551 is the more theoretical one; the catalog does not support this"
+},
+{
+"id": "h21",
+"turn": 1,
+"heldout_routed": 5,
+"heldout_all_llm": 2,
+"heldout_all_llm_error": "says flatly that the Parkland course cannot transfer as CS 225; there is no transfer data"
+},
+{
+"id": "h21",
+"turn": 2,
+"heldout_routed": 3,
+"heldout_all_llm": 3
+},
+{
+"id": "h22",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h22",
+"turn": 2,
+"heldout_all_llm": 2,
+"heldout_routed": 2,
+"heldout_all_llm_error": "never names ECE 563 Information Theory; presents ECE 537 as information theory applied to speech, which the catalog does not say"
+},
+{
+"id": "h22",
+"turn": 3,
+"heldout_all_llm": 2,
+"heldout_routed": 4,
+"heldout_all_llm_error": "says ECE 534 ran every spring and fall since 2023; there is no record for Fall 2025 or Spring 2026"
+},
+{
+"id": "h23",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_all_llm": 1,
+"heldout_routed_error": "says the lower GPA (2.96 vs 3.73) supports CS 461 being easier; it points the other way",
+"heldout_all_llm_error": "says the lower GPA (2.96 vs 3.73) supports CS 461 being easier and that CS 463's higher GPA suggests stricter grading; both reversed"
+},
+{
+"id": "h23",
+"turn": 2,
+"heldout_routed": 2,
+"heldout_all_llm": 1,
+"heldout_all_llm_error": "says CS 463 being harder leads to higher grades and repeats that CS 461 is the easier choice; the numbers say the opposite"
+},
+{
+"id": "h23",
+"turn": 3,
+"heldout_routed": 5,
+"heldout_all_llm": 3
+},
+{
+"id": "h24",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_all_llm": 4,
+"heldout_routed_error": "offers CS 523 Advanced Operating Systems as the match for a data course without an OS background; CS 513 and CS 510 match"
+},
+{
+"id": "h24",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_all_llm": 4,
+"heldout_routed_error": "names CS 523 (139 students) and answers a difficulty question; CS 513 has 2,747",
+"heldout_all_llm_error": "refers to 'these five courses' although it had listed only one"
+},
+{
+"id": "h09",
+"turn": 1,
+"heldout_all_llm": 3,
+"heldout_routed": 3
+},
+{
+"id": "h09",
+"turn": 2,
+"heldout_all_llm": 4,
+"heldout_routed": 2,
+"heldout_routed_error": "Suggests CS 341 as an alternative route to ECE 411; CS 341 needs CS 225 and CS 233, which the student lacks (ECE 391 is open now)"
+},
+{
+"id": "h09",
+"turn": 3,
+"heldout_all_llm": 4,
+"heldout_routed": 2,
+"heldout_routed_error": "Offers ECE 211; no credit is given for both ECE 211 and ECE 210, which is completed"
+},
+{
+"id": "h09",
+"turn": 4,
+"heldout_all_llm": 1,
+"heldout_routed": 2,
+"heldout_all_llm_error": "Says ECE 342 is gentler/more forgiving than ECE 483 while its own numbers show 483 higher (3.33 vs 3.27)"
+},
+{
+"id": "h10",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h10",
+"turn": 2,
+"heldout_all_llm": 4,
+"heldout_routed": 2,
+"heldout_routed_error": "Opens with \"Yes\" to \"is it redundant\" but then only argues the two can be taken together"
+},
+{
+"id": "h10",
+"turn": 3,
+"heldout_all_llm": 4,
+"heldout_routed": 3
+},
+{
+"id": "h11",
+"turn": 1,
+"heldout_routed": 1,
+"heldout_all_llm": 2,
+"heldout_routed_error": "Lists semiconductor courses, the topic the student excluded",
+"heldout_all_llm_error": "Says only ECE 343 and ECE 464 are missing and implies ECE 469 is feasible; both need ECE 342, so it is not reachable in the last semester; also only 2 hours"
+},
+{
+"id": "h11",
+"turn": 2,
+"heldout_routed": 1,
+"heldout_all_llm": 3,
+"heldout_routed_error": "Again lists semiconductor courses; ECE 481 prerequisites not met",
+"heldout_all_llm_error": "Says ECE 464 can be taken alongside; it needs ECE 342, not completed"
+},
+{
+"id": "h11",
+"turn": 3,
+"heldout_routed": 1,
+"heldout_all_llm": 3,
+"heldout_routed_error": "Off-topic: answers a change-of-major question",
+"heldout_all_llm_error": "Says ECE 464 can be taken alongside; it needs ECE 342, not completed"
+},
+{
+"id": "h12",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h12",
+"turn": 2,
+"heldout_all_llm": 3,
+"heldout_routed": 3
+},
+{
+"id": "h13",
+"turn": 1,
+"heldout_all_llm": 2,
+"heldout_routed": 3,
+"heldout_all_llm_error": "Does not correct the false premise: ECE 464 still requires ECE 342"
+},
+{
+"id": "h13",
+"turn": 2,
+"heldout_all_llm": 3,
+"heldout_routed": 3,
+"heldout_routed_error": "Offers ECE 477 as a lab option (lecture topic, no lab in its description); misses ECE 343, the companion lab of ECE 342"
+},
+{
+"id": "h14",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 3
+},
+{
+"id": "h14",
+"turn": 2,
+"heldout_all_llm": 3,
+"heldout_routed": 3,
+"heldout_all_llm_error": "Calls both courses' grades stable; ECE 364 fell to 3.35 in Spring 2026"
+},
+{
+"id": "h14",
+"turn": 3,
+"heldout_all_llm": 4,
+"heldout_routed": 1,
+"heldout_routed_error": "Lists only ECE 364, which does not need CS 225; omits CS 440, 441, 443, 444, 446"
+},
+{
+"id": "h15",
+"turn": 1,
+"heldout_all_llm": 1,
+"heldout_routed": 1,
+"heldout_all_llm_error": "Says CS 340 blocks nothing; CS 423, 424, 431, 437, 438, 484 accept CS 341 but not CS 340",
+"heldout_routed_error": "Says probably fine and discusses minimum grades; CS 423, 424, 431, 437, 438, 484 do not accept CS 340"
+},
+{
+"id": "h15",
+"turn": 2,
+"heldout_all_llm": 1,
+"heldout_routed": 1,
+"heldout_all_llm_error": "Says CS 423 prerequisites are met; it needs CS 241, CS 341 or ECE 391",
+"heldout_routed_error": "Says CS 434 prerequisites are met; it needs ECE 391, CS 241, CS 341 or ECE 310; also not an OS course"
+},
+{
+"id": "h15",
+"turn": 3,
+"heldout_all_llm": 2,
+"heldout_routed": 4,
+"heldout_all_llm_error": "Says CS 423 can be taken now; it needs CS 241, CS 341 or ECE 391"
+},
+{
+"id": "h16",
+"turn": 1,
+"heldout_all_llm": 4,
+"heldout_routed": 4
+},
+{
+"id": "h16",
+"turn": 2,
+"heldout_all_llm": 3,
+"heldout_routed": 3
+},
+{
+"id": "h16",
+"turn": 3,
+"heldout_all_llm": 1,
+"heldout_routed": 5,
+"heldout_all_llm_error": "Invents 10-15 hours per week \"based on student feedback\"; no such data exists"
+}
+]
+}
