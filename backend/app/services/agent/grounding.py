@@ -37,7 +37,7 @@ _NOT = re.compile(r"\b(?:not|isn't|no|never|neither)\b|n't\b", re.I)
 
 def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
     """What is wrong, in words the model can act on. Empty when it is sound."""
-    found: list[str] = []
+    found: list[str] = ["it holds a broken character; write that word again"] if "\ufffd" in answer else []
     known = set(extract_course_ids(evidence)) | set(box.shown) | box.done_set
     for item in dict.fromkeys(extract_course_ids(answer)):
         if item not in known:

@@ -53,7 +53,7 @@ async def _translate(client: ToolCallingClient, prompt: str, source: str, collec
         log_failure("translate", exc)
         return None
     text = reply.content.strip()
-    if same_facts(source, text):
+    if "\ufffd" not in text and same_facts(source, text):
         return text
     collector.add_note("a translation changed a fact and was not used")
     return None
