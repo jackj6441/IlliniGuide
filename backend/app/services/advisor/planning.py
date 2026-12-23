@@ -15,7 +15,7 @@ _OUTSIDE_COST = 1.2
 _UNUSUAL_COST = 3.0
 _RETIRED_COST = 6.0
 # When several outside courses would do, name the one students usually take.
-_USUAL = ("MATH 257", "STAT 400", "MATH 285", "PHYS 212", "MATH 241", "MATH 221")
+_USUAL = ("MATH 257", "STAT 400", "MATH 285", "PHYS 212", "MATH 241", "MATH 221", "MATH 231")
 _MAX_TERMS = 10
 
 
@@ -65,7 +65,7 @@ def _cost(catalog: Catalog, ids: set[str], subject: str) -> float:
         else:
             total += (
                 _RETIRED_COST if department in ("ECE", "CS")
-                else _OUTSIDE_COST if department in ("MATH", "STAT", "PHYS")
+                else _OUTSIDE_COST if item in _USUAL
                 else _UNUSUAL_COST
             )
     return total
@@ -132,6 +132,8 @@ def build_plan(
                 break
             if course_id in taken or (course and _blocked(catalog, course, finished, term)):
                 continue
+            if options.max_credits and _hours(catalog, [*term, course_id]) > options.max_credits:
+                continue
             if is_hard(course) and sum(is_hard(catalog.get(i)) for i in term) >= options.max_hard:
                 continue
             term.append(course_id)
@@ -140,6 +142,27 @@ def build_plan(
         plan.terms.append(term)
         finished |= catalog.expand(term)
     return plan
+
+
+def _hours(catalog: Catalog, ids: list[str]) -> int:
+    """Lowest total; courses outside the catalog are assumed to be 3 hours."""
+    return sum(c.credits[0] if (c := catalog.get(item)) and c.credits else 3 for item in ids)
+
+
+def first_conflict(
+    catalog: Catalog, terms: list[list[str]], done: set[str]
+) -> tuple[str, list[PrereqClause]] | None:
+    """The first planned course whose prerequisites come too late, if any."""
+    finished = set(done)
+    for term in terms:
+        for item in term:
+            course = catalog.get(item)
+            unmet = catalog.unmet(course, finished, term) if course else []
+            blocking = [clause for clause in unmet if not same_term_outside(catalog, clause)]
+            if blocking:
+                return item, blocking
+        finished |= catalog.expand(term)
+    return None
 
 
 def same_term_outside(catalog: Catalog, clause: PrereqClause) -> bool:

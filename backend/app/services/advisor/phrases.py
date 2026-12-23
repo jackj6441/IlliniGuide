@@ -33,7 +33,8 @@ class Reply:
 
 _INTENTS = {
     "eligibility": "prereq_check", "same_semester": "prereq_check", "background": "prereq_check",
-    "choose_course": "comparison", "course_search": "recommendation", "pick_course": "recommendation",
+    "prerequisites": "prereq_check", "requires": "prereq_check",
+    "choose_course": "comparison", "difference": "comparison", "course_search": "recommendation", "pick_course": "recommendation",
     "plan": "recommendation", "start": "recommendation", "path": "recommendation",
 }
 
@@ -102,6 +103,8 @@ def _short(clause: PrereqClause) -> str:
     ids = clause.course_ids()
     if len(ids) >= 4 and {"MATH 257", "MATH 415"} <= ids:
         return "linear algebra such as MATH 257"
+    if len(ids) >= 4 and {"CS 173", "MATH 213"} <= ids:
+        return "discrete math such as CS 173"
     if len(ids) >= 4 and "STAT 400" in ids:
         return "probability such as CS 361 or ECE 313" if "ECE 313" in ids else "probability such as STAT 400"
     return str(clause.expr)

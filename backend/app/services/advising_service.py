@@ -76,6 +76,11 @@ async def _prepare_chat(
     return _PreparedChat(plan, results, collector, client, started_at, _remember(request, _context_of(plan, results)))
 
 
+_LLM_KINDS = frozenset({
+    "about", "choose_course", "difference", "course_search", "pick_course", "eligibility", "prerequisites", "requires", "covers",
+})
+
+
 def _ask_advisor(
     db_session: Session | None,
     request: ChatRequest,
@@ -90,9 +95,15 @@ def _ask_advisor(
         reply, question = respond(
             db_session, request.message, request.completed_courses, request.history, request.context
         )
-        # An LLM writes a better comparison when nothing depends on the last answer.
-        first_comparison = reply is not None and reply.kind == "choose_course" and not request.context
-        if reply is None or (first_comparison and client.backend_name != BACKEND_EVIDENCE_ONLY):
+        # A real LLM writes a better answer to a first question about facts:
+        # the tools find the evidence and the model explains it.
+        for_llm = (
+            client.backend_name != BACKEND_EVIDENCE_ONLY
+            and request.context is None
+            and reply is not None
+            and reply.kind in _LLM_KINDS
+        )
+        if reply is None or for_llm:
             return None, question or request.message
         collector.set_intent(reply.intent)
         with collector.time_tool("advisor", {"kind": reply.kind}) as span:

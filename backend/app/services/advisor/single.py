@@ -6,7 +6,7 @@ import re
 
 from app.services.advisor.catalog import CourseFacts, TermGrades
 from app.services.advisor.context import Selection
-from app.services.advisor.language import Turn
+from app.services.advisor.language import Turn, read_limits
 from app.services.advisor.phrases import (
     GPA_NOTE,
     Reply,
@@ -24,6 +24,8 @@ from app.services.advisor.phrases import (
     term_name,
 )
 from app.services.advisor.planning import is_hard
+from app.services.advisor.needs import is_strict
+from app.services.advisor.topics import topic_label, topic_score
 from app.services.tools.directions import find_direction
 
 _TERM = re.compile(r"\b(spring|summer|fall|winter)\s*(?:of\s*)?(20\d\d)\b|\b(20\d\d)\s*(spring|summer|fall|winter)\b", re.I)
@@ -176,19 +178,35 @@ def unlocks(turn: Turn) -> Reply | None:
     group = turn.context.courses if turn.context.kind == "courses" or turn.has("those|these|them") else []
     ids = turn.named[:1] or turn.just_taken or (group if turn.has("those|these|them") else turn.context.focus or group)
     known = [item for item in ids if turn.catalog.get(item)]
-    if not known:
-        return None
+    return unlocked_by(turn, known) if known else None
+
+
+def unlocked_by(turn: Turn, known: list[str], skipped: bool = False) -> Reply:
+    """What the courses lead to, narrowed by the limits in the question."""
+    limits, _ = read_limits(turn)
+    direction = find_direction(turn.text)
     done = turn.catalog.expand([*turn.done, *known])
-    after = turn.has("next|after")
+    if alone := turn.has("on its own|by itself|alone|just that|only that|only needs?|nothing else"):
+        done |= turn.catalog.expand(turn.catalog.implied(known))
+    after = turn.has("next|after") and not skipped and not alone
     found: dict[str, CourseFacts] = {}
     for item in known:
         for course in turn.catalog.dependents(item):
-            if course.is_ordinary and course.course_id not in done:
+            if not course.is_ordinary or course.course_id in done:
+                continue
+            if limits.level and not limits.level <= course.number // 100 <= (limits.max_level or limits.level):
+                continue
+            if alone and not turn.catalog.is_open(course, done):
+                continue
+            if limits.min_gpa is None or (course.gpa or 0) >= limits.min_gpa:
                 found.setdefault(course.course_id, course)
     courses = sorted(found.values(), key=lambda c: (c.number >= 500, after and not turn.catalog.is_open(c, done), -c.students))
     if after:
         courses = [c for c in courses if c.number < 500]
     names = bold(known)
+    matching = [c for c in courses if direction in c.tags or any(topic_score(c, t) > 0 for t in turn.topics)]
+    if matching:
+        courses = matching
     if not courses:
         others = [i for i in turn.context.courses if i not in done][:4]
         rest = f" So nothing depends on it. From the courses we discussed, {bold(others)} could come next." if others and after else ""
@@ -197,11 +215,20 @@ def unlocks(turn: Turn) -> Reply | None:
             reply.context = turn.context
         return reply
     shown = courses[:8]
-    if after:
+    goal = f" for {topic_label(turn.topics[0] if turn.topics else direction or '')}" if matching else ""
+    if skipped:
+        only = [c for c in courses if any(is_strict(k, turn.catalog.expand(known)) for k in c.clauses)]
+        lead = f"Skipping {names} closes {len(only)} of the {len(courses)} courses that mention it; the others accept an alternative."
+        lines = [f"- {named(c)}: closed without it" for c in only[:5]]
+        lines += [f"- {named(c)}: {requirements([k for k in c.clauses if k.course_ids() & set(known)])}" for c in courses if c not in only][:5]
+    elif alone:
+        lead = f"With only {names}{' and what it requires' if len(known) == 1 else ''}, you could take {len(courses)}{f' {limits.level}00-level' if limits.level else ''} ECE/CS courses. The largest:"
+        lines = [f"- {named(c)}: {gpa_fact(c)}" for c in shown]
+    elif after:
         lead = f"After {names}, these come next. The first ones only need what you'd have by then:"
         lines = [fact_line(turn.catalog, c, done) for c in shown[:6]]
     else:
-        lead = f"{len(courses)} ECE/CS courses list {names} as a prerequisite or one of the options. The largest:"
+        lead = f"{len(courses)} ECE/CS courses{goal} list {names} as a prerequisite or one of the options{'. The largest:' if len(courses) > 1 else ':'}"
         lines = [f"- {named(c)}: {gpa_fact(c)}" for c in shown]
     rest = len(courses) - len(shown)
     more = f"Also: {', '.join(c.course_id for c in courses[len(shown):len(shown) + 12])}." if rest > 0 and not after else ""
@@ -228,7 +255,7 @@ def one_fact(turn: Turn) -> Reply | None:
         return _reply("cross_listing", course, f"No, the catalog doesn't list {name} under another ECE or CS number.")
     if turn.has("credits?|credit hours?") and turn.has("grad\\w*|undergrad\\w*|extra|3|4|4th|fourth"):
         hours = re.search(r"\d[^.]*undergraduate hours?\.?[^.]*(?:graduate hours?\.?|No graduate credit\.?)?", course.description, re.I)
-        text = _credit_text(course) or (hours.group().strip() if hours else course.credit_hours or "not listed")
+        text = credit_text(course) or (hours.group().strip() if hours else course.credit_hours or "not listed")
         extra = "What the extra hour requires isn't in my data; the instructor or syllabus will say." if turn.has("extra|4th|fourth") else ""
         return _reply("credits", course, f"{name}: {text}", extra)
     if turn.has("(?:need|require|have to know|know|without|any) (?:any )?(?:physics|calculus|math|programming|coding|circuits?|experience|prerequisites?)|do i need .* (?:for|before) (?:it|that|this|\\w+ \\d+)"):
@@ -238,13 +265,13 @@ def one_fact(turn: Turn) -> Reply | None:
             "advice", course,
             f"I can't tell: placement and waiver rules for {name} aren't in my data. Ask your department's advising office before you skip it.",
             f"To judge what you'd miss, it covers: {summary(course)}",
-            _why_it_matters(turn, course),
+            why_it_matters(turn, course),
         )
     if turn.has("drop (?:it|this|that|the class)|should i drop|withdraw"):
         return _reply(
             "advice", course,
             f"I can't decide that for you, but here is what depends on {name}.",
-            _why_it_matters(turn, course),
+            why_it_matters(turn, course),
             _difficulty(course),
             "Before dropping, talk to the instructor and your advisor, and check the drop deadline and your credit load.",
         )
@@ -258,7 +285,7 @@ def one_fact(turn: Turn) -> Reply | None:
             "Students who took it, or the course website, can tell you about weekly work.",
         )
     if turn.has("why|what (?:is|even is) .{0,20}for|what is the point|do i (?:really |actually |even )?need (?:it|to (?:take|know))|what .{0,12}learn|useful"):
-        return _reply("purpose", course, f"{name} ({course.title}): {summary(course)}", _why_it_matters(turn, course))
+        return _reply("purpose", course, f"{name} ({course.title}): {summary(course)}", why_it_matters(turn, course))
     if turn.has(_JUDGE):
         return _judge(turn, course)
     if turn.has("(?:do|am|will) i (?:have|meet|ready|be ready)|can i take|am i (?:ready|eligible)|meet|qualify") and (not turn.named or turn.done) and not turn.has("what|which|classes|courses"):
@@ -266,7 +293,7 @@ def one_fact(turn: Turn) -> Reply | None:
     return None
 
 
-def _credit_text(course: CourseFacts) -> str:
+def credit_text(course: CourseFacts) -> str:
     under = re.search(r"([\w ]+?) undergraduate hours", course.description)
     grad = re.search(r"([\w ]+?) graduate hours", course.description)
     if not under and not grad:
@@ -296,6 +323,8 @@ def eligibility(turn: Turn, course: CourseFacts) -> Reply:
     )
     if turn.done:
         reply.readiness = "missing_prerequisites" if missing else "likely_ready"
+    else:
+        reply.readiness = "not_evaluated"
     return reply
 
 
@@ -334,7 +363,7 @@ def _after_bad_grade(turn: Turn, course: CourseFacts) -> Reply:
     )
 
 
-def _why_it_matters(turn: Turn, course: CourseFacts) -> str:
+def why_it_matters(turn: Turn, course: CourseFacts) -> str:
     after = [item for item in turn.catalog.dependents(course.course_id) if item.is_ordinary and item.number < 500]
     if not after:
         return "No other undergraduate ECE/CS course lists it as a prerequisite."
@@ -370,7 +399,7 @@ def _judge(turn: Turn, course: CourseFacts) -> Reply:
             recent = f"It has been kinder lately ({last.gpa:.2f} in {term_name(last.term)})."
         elif course.gpa - last.gpa >= 0.08:
             recent = f"It was lower recently ({last.gpa:.2f} in {term_name(last.term)})."
-    worth = _why_it_matters(turn, course) if turn.has("worth|cooked|bad|scared|worr\\w+") else ""
+    worth = why_it_matters(turn, course) if turn.has("worth|cooked|bad|scared|worr\\w+") else ""
     comfort = "You're not alone in finding it hard." if turn.has("cooked|always this|struggl\\w+|dying|drowning|failing") else ""
     enrolled = turn.has("cooked|i'm (?:in|taking)|currently|dying in|struggling in|failing")
     ready = "" if enrolled else f"- Prerequisites: {readiness(turn.catalog, course, turn.done_set)}."

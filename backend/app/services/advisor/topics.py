@@ -44,6 +44,7 @@ TOPICS: tuple[Topic, ...] = (
     _topic("machine_learning", "machine learning", r"machine learning|ml", r"machine learning|statistical learning"),
     _topic("crypto", "cryptography", r"cryptography|crypto|encryption", r"cryptograph"),
     _topic("security", "computer security", r"(?:cyber ?|computer )?security|hacking", r"(?:computer|cyber)?\s?security"),
+    _topic("fault_tolerance", "fault tolerance and reliability", r"fault[- ]toleran\w+|reliability|dependab\w+", r"fault[- ]toleran|reliab|dependab"),
     _topic("hci", "human-computer interaction", r"hci|human[- ]computer interaction|user interfaces?|ui|ux|user experience", r"human-computer|user interface|user-centered|usability"),
     _topic("compilers", "compilers", r"compilers?", r"compiler"),
     _topic("prog_lang", "programming languages", r"programming languages?", r"programming language|progrmg lang"),

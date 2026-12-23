@@ -21,12 +21,17 @@ class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     direction: Key | None = None
-    topics: list[Key] = Field(default_factory=list, max_length=3)
+    topics: list[Key] = Field(default_factory=list, max_length=4)
+    # Courses on any of the topics, instead of on all of them.
+    any_topic: bool = False
     words: list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{2,30}$")]] = Field(
         default_factory=list, max_length=4
     )
     subject: Literal["ECE", "CS"] | None = None
     level: int | None = Field(default=None, ge=1, le=5)
+    max_level: int | None = Field(default=None, ge=1, le=5)
+    credits: int | None = Field(default=None, ge=0, le=5)
+    min_students: int | None = Field(default=None, ge=0, le=5000)
     graduate: bool = False
     min_gpa: float | None = Field(default=None, ge=0, le=4)
     max_gpa: float | None = Field(default=None, ge=0, le=4)
@@ -44,6 +49,7 @@ class PlanOptions(BaseModel):
     terms: int = Field(default=2, ge=1, le=6)
     per_term: int = Field(default=2, ge=1, le=5)
     max_hard: int = Field(default=1, ge=0, le=5)
+    max_credits: int | None = Field(default=None, ge=1, le=24)
 
 
 class ConversationContext(BaseModel):

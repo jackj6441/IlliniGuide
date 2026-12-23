@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import CorpusState, Course, GPAStat
+from app.services.rag.normalize import extract_course_ids
 from app.services.tools.cross_listing import cross_listed_ids
 from app.services.tools.prereq_parser import PrereqClause, parse_prerequisites
 
@@ -35,6 +36,13 @@ _MATH_HEAVY = re.compile(
     re.IGNORECASE,
 )
 _MATH_SUBJECTS = ("MATH", "STAT", "ASRM", "PHYS")
+# Math is not in our catalog, but its usual order is fixed: whoever finished
+# the later course has finished the earlier one.
+_MATH_ORDER = {
+    "MATH 285": "MATH 241", "MATH 286": "MATH 241", "MATH 241": "MATH 231", "MATH 257": "MATH 221",
+    "MATH 231": "MATH 221", "STAT 400": "MATH 241", "MATH 461": "MATH 241", "PHYS 214": "PHYS 212",
+    "PHYS 212": "PHYS 211", "PHYS 211": "MATH 221",
+}
 _TERM_ORDER = {"wi": 0, "sp": 1, "su": 2, "fa": 3}
 
 
@@ -78,6 +86,23 @@ class CourseFacts:
         weights = [item.students or 1 for item in self.terms]
         total = sum(item.gpa * weight for item, weight in zip(self.terms, weights))
         return total / sum(weights)
+
+    @cached_property
+    def credits(self) -> tuple[int, int] | None:
+        """Fewest and most hours: "3 OR 4 hours" is (3, 4)."""
+        numbers = [int(item) for item in re.findall(r"\d+", self.credit_hours or "")]
+        return (min(numbers), max(numbers)) if numbers else None
+
+    @cached_property
+    def no_credit_with(self) -> tuple[str, ...]:
+        """Courses the catalog says cannot both count for credit."""
+        found: list[str] = []
+        for sentence in re.split(r"(?<=\.)\s", self.description):
+            if re.search(r"credit is not given", sentence, re.IGNORECASE):
+                ids = extract_course_ids(sentence.replace("/", " / "))
+                if self.course_id in ids or set(self.aliases) & set(ids):
+                    found += [item for item in ids if item != self.course_id and item not in self.aliases]
+        return tuple(dict.fromkeys(found))
 
     @property
     def gives_graduate_credit(self) -> bool:
@@ -137,8 +162,13 @@ class Catalog:
         found: set[str] = set()
         queue = list(course_ids)
         while queue:
-            course = self.get(queue.pop())
+            current = queue.pop()
+            if (earlier := _MATH_ORDER.get(current)) and earlier not in found:
+                found.add(earlier)
+                queue.append(earlier)
+            course = self.get(current)
             for clause in course.clauses if course else ():
+                # "Same semester is fine" is no proof that it was ever taken.
                 if clause.concurrent_ok or clause.has_other_alternative:
                     continue
                 options = clause.course_ids()
@@ -169,6 +199,13 @@ class Catalog:
     def is_open(self, course: CourseFacts, done: set[str]) -> bool:
         return not self.unmet(course, done)
 
+    def share_with_higher_gpa(self, course: CourseFacts) -> float | None:
+        """Part of the well-documented courses that grade higher than this one."""
+        if course.gpa is None:
+            return None
+        others = [c.gpa for c in self.courses.values() if c.gpa is not None and c.students >= 100]
+        return sum(value > course.gpa for value in others) / len(others) if others else None
+
     def dependents(self, course_id: str) -> list[CourseFacts]:
         """Courses whose prerequisites name this one, largest first."""
         names = self.expand([course_id])
@@ -179,6 +216,17 @@ class Catalog:
             and course.course_id not in names
         ]
         return self.merge_cross_listed(sorted(found, key=lambda item: -item.students))
+
+    def reach(self, course_id: str) -> int:
+        """Undergraduate courses that build on this one, directly or later."""
+        seen: set[str] = set()
+        queue = [course_id]
+        while queue:
+            for course in self.dependents(queue.pop()):
+                if course.is_ordinary and course.number < 500 and course.course_id not in seen:
+                    seen.update(self.expand([course.course_id]))
+                    queue.append(course.course_id)
+        return len(self.merge_cross_listed(c for i in seen if (c := self.get(i))))
 
     def merge_cross_listed(self, courses: Iterable[CourseFacts]) -> list[CourseFacts]:
         seen: set[str] = set()

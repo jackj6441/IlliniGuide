@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from app.services.advisor.catalog import Catalog
 from app.services.advisor.context import ConversationContext, Selection
@@ -34,6 +34,7 @@ _TIDY: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"\bprereqs?\b|\bpre-?reqs?\b|\bprerequsites?\b|\bprerequisits?\b", "prerequisites"),
         (r"\bive\b", "i've"),
         (r"\bim\b", "i'm"),
+        (r"\b(have|had|has|did|do|does|is|are|was|ca|wo|could|should|would)nt\b", r"\1n't"),
         (r"\b(?:chill|light|laid[- ]back|gpa boosters?|easy a'?s?)\b", "easy"),
         (r"\btwo\b", "2"),
         (r"\bthree\b", "3"),
@@ -63,7 +64,8 @@ _CHINESE: tuple[tuple[str, str], ...] = (
     ("学分", " credits "), ("平均绩点", " average GPA "), ("绩点", " GPA "), ("给分", " GPA "),
     ("可以上", " can I take "), ("能上", " can I take "), ("可以选", " can I take "), ("能选", " can I take "),
     ("学过", " I've taken "), ("修过", " I've taken "), ("上过", " I've taken "), ("修完", " I've taken "),
-    ("学期", " semesters "), ("下学期", " next semester "), ("两个", " 2 "),
+    ("下学期", " next semester "), ("这学期", " this semester "), ("春季", " spring "), ("秋季", " fall "),
+    ("夏季", " summer "), ("暑假", " summer "), ("年", " "), ("学期", " semesters "), ("两个", " 2 "),
     ("什么时候开", " when is it offered "), ("谁教", " who teaches "), ("教授", " professor "),
     ("作业量", " workload "), ("有哪些课", " which courses "), ("哪些课", " which courses "),
     ("什么课", " which courses "), ("课程", " courses "), ("讲什么", " what is it about "),
@@ -101,6 +103,12 @@ _SUBJECT = re.compile(r"\b(ece|cs)\b", _I)
 _MIN_GPA = re.compile(
     r"(?:above|over|at least|higher than|greater than|more than|>=?|minimum)\s*(?:a |of )?([2-4](?:\.\d+)?)(?!\d)"
     r"|\b([2-4]\.\d+)\s*(?:\+|or (?:above|higher|better|up))", _I)
+_NOT_BELOW = re.compile(r"\b(?:nothing|not|no|never|none|don't want|avoid|without)\b[^.?!\d]{0,20}\b(?:below|under|lower than|less than)\s*(?:a )?([2-4](?:\.\d+)?)(?!\d)", _I)
+_CREDITS = re.compile(r"\b([0-5])[- ](?:credits?|(?:credit )?hours?)\b(?!\s*(?:per|a|each|of|every)\b)", _I)
+_STUDENTS = re.compile(r"(?:more than|over|at least|above|>=?|with)\s*(\d{2,4})\+?\s*(?:graded )?(?:students|people)", _I)
+_LEVELS = re.compile(r"\b([1-5])00\s*(?:-|to|or|and|/)\s*([1-5])00\b", _I)
+_UPPER = re.compile(r"\b(?:upper|advanced|higher)[- ](?:level|division)\b", _I)
+_BEGINNER = re.compile(r"\b(?:intro(?:ductory)?|beginner|freshman|first[- ]year|lower[- ]level)\b", _I)
 _MAX_GPA = re.compile(r"(?:below|under|lower than|less than|<=?)\s*(?:a )?([2-4](?:\.\d+)?)(?!\d)", _I)
 _NO_MATH = re.compile(
     r"\b(?:no|not|less|without|avoid|avoiding|don't (?:love|like|want)|hate|little|bad at)\b[^.?!]{0,25}\bmath\w*",
@@ -110,6 +118,9 @@ _GRADUATE = re.compile(r"\b(?:graduate[- ]level|grad(?:uate)? (?:students?|cours
 _EASY = re.compile(r"\b(?:eas(?:y|ier|iest)|(?:highest|best|high|good) (?:average )?gpas?|raise (?:it|my gpa))\b", _I)
 _HARD = re.compile(r"\b(?:hardest|toughest|lowest (?:average )?gpas?)\b", _I)
 _COUNT = re.compile(r"\b(?:need|want|pick|give me|suggest|recommend|find|show me)\b[^.?!\d]{0,15}\b([1-8])\b(?!\s*(?:hours|semesters?|credits?|\.))", _I)
+
+
+_WITH_ONLY = re.compile(r"\bwith (?:just|only) (?:(?:ECE|CS|MATH|STAT|PHYS) \d{3}(?:,? (?:and )?)?)+(?: (?:done|finished|completed|taken))?", _I)
 
 
 @dataclass
@@ -125,6 +136,9 @@ class Turn:
     not_taken: list[str] = field(default_factory=list)
     topics: list[str] = field(default_factory=list)
     chinese: bool = False
+    # The message as typed, for the intent model, and the ones before it.
+    raw: str = ""
+    history: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         self.assumed = sorted(self.catalog.implied(self.done) - set(self.not_taken))
@@ -193,10 +207,16 @@ def understand(
     earlier = [
         classify_course_mentions(_with_subjects(tidy(item), catalog, preferred)) for item in history
     ]
-    text = _with_subjects(tidy(message), catalog, preferred)
+    recent = [*extract_course_ids(message), *context.focus, *context.courses, *completed]
+    text = _with_subjects(tidy(message), catalog, preferred, recent)
+    asked = message
     if history:
-        text = _same_question(text, _with_subjects(tidy(history[-1]), catalog, preferred))
+        again = _same_question(text, _with_subjects(tidy(history[-1]), catalog, preferred, recent))
+        text, asked = (again, again) if again != text else (text, message)
     mentions = classify_course_mentions(_LEVEL.sub(" ", text))
+    if match := _WITH_ONLY.search(text):  # "with just ECE 310 done"
+        only = extract_course_ids(match.group())
+        mentions = replace(mentions, completed=only, asked=[i for i in mentions.asked if i not in only])
     not_taken = _not_taken(text)
     record = [*completed, *(item for turn in earlier for item in turn.completed), *mentions.completed]
     return Turn(
@@ -209,6 +229,8 @@ def understand(
         not_taken=not_taken,
         topics=find_topics(_without_courses(text)),
         chinese=chinese,
+        raw=asked,
+        history=tuple(history),
     )
 
 
@@ -254,13 +276,17 @@ def _preferred_subject(
     return "ECE"
 
 
-def _with_subjects(text: str, catalog: Catalog, preferred: str) -> str:
+def _with_subjects(text: str, catalog: Catalog, preferred: str, recent: Sequence[str] = ()) -> str:
+    """"385" becomes "ECE 385": the one just discussed, or the likely subject."""
+    discussed = {item.split()[1]: item for item in reversed(recent)}
     known = [(start, end) for start, end, _ in find_course_mentions(text)]
 
     def replace(match: re.Match[str]) -> str:
         number = match.group(1)
         if any(start <= match.start() < end for start, end in known) or number.endswith("00"):
             return match.group()
+        if number in discussed:
+            return discussed[number]
         for subject in dict.fromkeys((preferred, "ECE", "CS")):
             if catalog.get(f"{subject} {number}"):
                 return f"{subject} {number}"
@@ -285,9 +311,23 @@ def read_limits(turn: Turn, base: Selection | None = None) -> tuple[Selection, b
         selection.level = int(match.group(1))
     if match := _SUBJECT.search(plain):
         selection.subject = match.group(1).upper()  # type: ignore[assignment]
-    if match := _MIN_GPA.search(text):
+    if match := _LEVELS.search(text):
+        selection.level, selection.max_level = sorted((int(match.group(1)), int(match.group(2))))
+    elif _LEVEL.search(text):
+        selection.max_level = None
+    elif _UPPER.search(text):
+        selection.level, selection.max_level = 3, 4
+    elif _BEGINNER.search(text):
+        selection.level, selection.max_level = 1, 2
+    if match := _CREDITS.search(text):
+        selection.credits = int(match.group(1))
+    if match := _STUDENTS.search(text):
+        selection.min_students = min(5000, int(match.group(1)))
+    if match := _NOT_BELOW.search(text):
+        selection.min_gpa = min(4.0, float(match.group(1)))
+    elif match := _MIN_GPA.search(text):
         selection.min_gpa = min(4.0, float(match.group(1) or match.group(2)))
-    if match := _MAX_GPA.search(text):
+    if not _NOT_BELOW.search(text) and (match := _MAX_GPA.search(text)):
         selection.max_gpa = min(4.0, float(match.group(1)))
     if _NO_MATH.search(text) or re.search(r"\bless math", text, _I):
         selection.no_math = True

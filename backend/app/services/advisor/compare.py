@@ -32,8 +32,11 @@ def together(turn: Turn) -> Reply | None:
     if len(ids) < 2:
         ids = turn.several()
     courses = [course for item in ids if (course := turn.catalog.get(item))][:4]
-    if len(courses) < 2:
-        return None
+    return share_a_semester(turn, courses) if len(courses) >= 2 else None
+
+
+def share_a_semester(turn: Turn, courses: list[CourseFacts]) -> Reply:
+    """Whether these fit in one semester, and how heavy that would be."""
     chosen = [item.course_id for item in courses]
     done = turn.catalog.expand(item for item in turn.done if item not in chosen)
     problems, blocked_by_pair = [], False
@@ -53,7 +56,7 @@ def together(turn: Turn) -> Reply | None:
         for c in course.clauses
         if c.concurrent_ok and c.course_ids() & turn.catalog.expand(i for i in chosen if i != course.course_id)
     ]
-    doubt = turn.has("bad idea|too much|too hard|crazy|suicide|overkill|too heavy|realistic")
+    doubt = turn.has("bad idea|too much|too hard|crazy|suicide|overkill|too heavy|realistic|doable|crazy|heavy|a lot|survive|insane|load|die|manageable")
     if blocked_by_pair:
         lead = f"No, not {bold(chosen)} together."
     elif problems and done:
@@ -71,6 +74,13 @@ def together(turn: Turn) -> Reply | None:
         load = f"{'It is a lot, though: ' if doubt else ''}{len(courses)} technical courses at once, with average GPAs of {listing(f'{gpa(i)} ({i.course_id})' for i in courses)}. Doable for some, but moving one is safer."
     else:
         load = f"Average GPAs: {listing(f'{gpa(i)} for {i.course_id}' for i in courses)}."
+    hours = [c.credits for c in courses if c.credits]
+    if hours:
+        low, high = sum(a for a, _ in hours), sum(b for _, b in hours)
+        load += f" Together that is {low if low == high else f'{low}–{high}'} credit hours."
+    blocked = {line.split("**")[1] for line in problems}
+    if doubt and problems and (free := [i for i in chosen if i not in blocked]):
+        load += f" You could take {bold(free)} now and the rest later."
     return about_courses("same_semester", "\n".join([lead, *problems, load]), chosen, [])
 
 
@@ -87,6 +97,10 @@ def choose(turn: Turn) -> Reply | None:
     courses = [course for item in ids if (course := turn.catalog.get(item))][:4]
     if len(courses) < 2 or not turn.has(_CHOICE) or (len(turn.ordinal) == 1 and len(turn.named) < 2):
         return None
+    return choose_from(turn, courses)
+
+
+def choose_from(turn: Turn, courses: list[CourseFacts]) -> Reply:
     first, second = courses[0], courses[1]
     if len(courses) == 2 and second.course_id in first.aliases:
         return about_courses(
@@ -159,11 +173,24 @@ def _verdict(turn: Turn, courses: list[CourseFacts]) -> tuple[str, CourseFacts |
     direction = find_direction(turn.text)
     goals = turn.topics
     scored = {c.course_id: sum(topic_score(c, t) for t in goals) + (1.0 if direction in c.tags else 0) for c in pool}
+    if goals and not any(scored.values()):
+        # Neither is about the goal: which one do the goal's courses need?
+        leads = {c.course_id: [d.course_id for d in turn.catalog.dependents(c.course_id) if any(topic_score(d, t) >= 1 for t in goals)] for c in pool}
+        top = max(pool, key=lambda c: len(leads[c.course_id]))
+        if len(leads[top.course_id]) > min(len(found) for found in leads.values()):
+            pool = [top]
+            reasons.append(f"it is on the way to {listing(leads[top.course_id][:3])}, which cover {listing(topic_label(t) for t in goals)}")
     best = max(scored.values(), default=0)
     if best > 0 and sum(value == best for value in scored.values()) < len(pool):
         pool = [c for c in pool if scored[c.course_id] == best]
         label = listing(topic_label(t) for t in goals[:2]) if goals else topic_label(direction or "")
         reasons.append(f"it is the closest match to {label}")
+    if len(pool) > 1 and turn.has("phd|research|theory|grad(?:uate)? school|master'?s|academia"):
+        leads_to = {c.course_id: sum(d.number >= 500 for d in turn.catalog.dependents(c.course_id)) for c in pool}
+        most = max(pool, key=lambda c: leads_to[c.course_id])
+        if leads_to[most.course_id] > min(leads_to.values()):
+            pool = [most]
+            reasons.append(f"{leads_to[most.course_id]} graduate courses list it as a prerequisite, against {min(leads_to.values())} for the other")
     if _NO_MATH.search(turn.text):
         lighter = [c for c in pool if not c.is_math_heavy]
         if lighter:

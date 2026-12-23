@@ -7,6 +7,7 @@ Each turn lists text the answer must contain; "!" marks text it must not.
 from __future__ import annotations
 
 import asyncio
+import os
 
 import pytest
 from pydantic import ValidationError
@@ -17,8 +18,20 @@ from app.schemas import ChatRequest
 from app.services.advising_service import build_chat_response
 from app.services.advisor import engine as advisor_engine
 from app.services.advisor.context import ConversationContext
-from app.services.rag.embeddings import MockEmbeddingClient, set_default_embedding_client
+from app.services.rag.embeddings import MockEmbeddingClient, OnnxBackend, set_default_embedding_client
 from scripts.build_serverless_db import build
+
+
+# The intent model is only as good as on the site with the real sentence vectors.
+MODEL_DIR = os.environ.get("TEST_ONNX_DIR") or os.path.join(os.path.dirname(__file__), "../../infra/aws/build/model")
+needs_model = pytest.mark.skipif(
+    not os.path.exists(os.path.join(MODEL_DIR, "model.onnx")), reason="run infra/aws/build.sh or set TEST_ONNX_DIR"
+)
+
+
+@pytest.fixture(scope="module")
+def sentence_vectors():
+    return OnnxBackend(MODEL_DIR)
 
 
 @pytest.fixture(scope="module")
@@ -29,10 +42,10 @@ def database(tmp_path_factory):
 
 
 @pytest.fixture
-def talk(database, monkeypatch):
+def talk(database, sentence_vectors, monkeypatch):
     """Send messages the way the frontend does, returning every response."""
     monkeypatch.setenv("LLM_BACKEND", "evidence_only")
-    set_default_embedding_client(MockEmbeddingClient())
+    set_default_embedding_client(sentence_vectors)
 
     def run(messages, completed=()):
         history, context, responses = [], None, []
@@ -61,7 +74,7 @@ CONVERSATIONS = {
     ]),
     "struggling": (["ECE 110", "ECE 120"], [
         ("im cooked in ece 210 😭 is it always this bad", ["tougher", "2.69", "not alone", "!still need"]),
-        ("should i drop it or what", ["can't decide", "ECE 310", "advisor"]),
+        ("should i drop it or what", ["your call", "ECE 310", "advisor"]),
         ("what even needs it later", ["**ECE 310", "**ECE 330"]),
     ]),
     "ordinals": (["CS 225", "CS 233", "CS 341"], [
@@ -111,13 +124,13 @@ CONVERSATIONS = {
     "concurrent": (["CS 225"], [
         ("Can I take CS 425 next semester if I take CS 341 at the same time?",
          ["Not yet", "**CS 425** allows", "still need CS 233"]),
-        ("but I haven't taken CS 233 either", ["blocks **CS 341**", "you can take it now"]),
+        ("but I haven't taken CS 233 either", ["**CS 341** requires **CS 233** first", "**CS 233** itself: you have"]),
         ("so what order should I take them in?", ["1. **CS 233**", "**CS 341**", "**CS 425**"]),
     ]),
     "more": (["CS 225", "CS 233", "CS 341"], [
         ("I'm interested in security. What should I take?", ["**CS 461"]),
         ("Is there anything else besides those?", ["More", "!couldn't find"]),
-        ("which of them has the highest GPA?", ["has the highest average GPA"]),
+        ("which of them has the highest GPA?", ["average GPA (3.90)"]),
     ]),
     "terms": ([], [
         ("How has the GPA of ECE 210 changed over time?", ["Up overall", "2.51", "Spring 2026", "!Winter 2021:"]),
@@ -129,7 +142,7 @@ CONVERSATIONS = {
     ]),
     "topic_follow_up": ([], [
         ("Which courses cover compilers?", ["**CS 426", "**CS 421", "!Colloquium"]),
-        ("Which of those are graduate level?", ["**CS 526**"]),
+        ("Which of those are graduate level?", ["**CS 526"]),
     ]),
     "only_needs": ([], [
         ("robotics courses", ["**ECE 470", "**CS 452"]),
@@ -159,13 +172,22 @@ CONVERSATIONS = {
         ("i dont want both hard ones in the same sem", ["kept apart"]),
         ("why that order", ["needs ECE 120"]),
     ]),
+    "edit_a_plan": (["CS 124", "CS 128", "CS 173", "CS 225"], [
+        ("plan my next 2 semesters for AI infrastructure", ["Semester 1", "**CS 425"]),
+        ("add CS 411", ["Done, **CS 411** is in semester 1"]),
+        ("move it to semester 2", ["**CS 411** is in semester 2"]),
+        ("move CS 425 to semester 1", ["doesn't work", "CS 340"]),
+        ("make it 3 semesters", ["With 3 semesters", "**Semester 3**", "CS 411"]),
+        ("drop CS 411", ["Without **CS 411**", "!- **CS 411"]),
+    ]),
     "outside_course": (["ECE 110", "ECE 120"], [
         ("can i take ece 220 and ece 210 at the same time or is that suicide", ["Not yet", "PHYS 212", "heavy"]),
-        ("i havent done phys 212 yet is that a problem", ["Yes, it blocks **ECE 210**", "**ECE 220** is still open"]),
+        ("i havent done phys 212 yet is that a problem", ["**ECE 210** requires **PHYS 212**", "!is done"]),
     ]),
 }
 
 
+@needs_model
 @pytest.mark.parametrize("name", CONVERSATIONS)
 def test_conversation(talk, name):
     completed, turns = CONVERSATIONS[name]
@@ -178,6 +200,7 @@ def test_conversation(talk, name):
                 assert text in response.answer, message
 
 
+@needs_model
 @pytest.mark.parametrize(
     ("question", "completed", "expected"),
     [
@@ -194,7 +217,7 @@ def test_conversation(talk, name):
         ("I heard CS 225 is being cancelled next year, can you confirm?", [], ["can't confirm"]),
         ("CS 341的先修课是什么?", [], ["CS 225", "CS 233"]),
         ("What are the prerequisites of MATH 241?", [], ["isn't an ECE or CS course", "CS 444"]),
-        ("what is ece 408 offered in spring?", [], ["Very likely", "Spring"]),
+        ("what is ece 408 offered in spring?", [], ["Very likely", "spring grade records"]),
         ("i got a C in 120 am i gonna die in 220", ["ECE 110", "ECE 120"], ["no minimum grade", "2.99"]),
         ("whats the easiest ece class i can take next sem lol my gpa is dying", ["ECE 110"], ["**ECE 120"]),
         ("Compare CS 411 and CS 412 by GPA and class size", [], ["7,619", "3,072", "higher average GPA"]),
@@ -206,6 +229,7 @@ def test_one_question(talk, question, completed, expected):
         assert (text[1:] not in answer) if text.startswith("!") else (text in answer), answer
 
 
+@needs_model
 def test_every_plan_respects_prerequisites_and_the_hard_limit(talk, database):
     catalog = advisor_engine.load_catalog(Session(database))
     for completed in ([], ["ECE 110", "ECE 120"], ["CS 225", "CS 233"], ["CS 225", "CS 341", "CS 361"]):
@@ -247,6 +271,7 @@ def test_a_forged_context_is_rejected(context):
         ChatRequest(message="hi", context=context)
 
 
+@needs_model
 def test_an_engine_failure_falls_back_to_the_tools(talk, monkeypatch):
     def broken(*_args, **_kwargs):
         raise RuntimeError("boom")

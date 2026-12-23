@@ -29,7 +29,7 @@ _NEGATED = (
     r"finished|passed|done|have)|never\s+(?:took|taken)|not\s+(?:yet\s+)?(?:taken|completed))\b"
 )
 _COMPLETED = (
-    r"\b(?:taken|took|completed|finished|passed|done\s+with|after|already\s+(?:did|have|had)|"
+    r"\b(?:taken|took|completed|finished|passed|done(?:\s+with)?|after|already\s+(?:did|have|had)|"
     r"credit\s+(?:for|in)|with\s+only|(?:got|have|had)\s+an?\s+[a-f][+-]?\s+in|currently\s+(?:in|taking)|enrolled\s+in)\b"
 )
 _CUE = re.compile(f"(?P<negated>{_NEGATED})|(?P<completed>{_COMPLETED})", re.IGNORECASE)
