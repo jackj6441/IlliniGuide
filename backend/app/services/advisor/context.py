@@ -43,6 +43,9 @@ class Selection(BaseModel):
     # Must mention projects; must list no prerequisites; size of the last term.
     projects: bool = False
     no_prereqs: bool = False
+    # Every listed prerequisite is met by this one course.
+    only_needs: CourseId | None = None
+    unwanted: list[Key] = Field(default_factory=list, max_length=4)
     recent_students: int | None = Field(default=None, ge=0, le=5000)
     open_only: bool = False
     requires: CourseId | None = None

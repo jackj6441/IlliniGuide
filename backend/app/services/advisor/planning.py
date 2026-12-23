@@ -63,6 +63,7 @@ def _cost(catalog: Catalog, ids: set[str], subject: str) -> float:
         department = item.split()[0]
         if catalog.get(item) is not None:
             total += 0 if catalog.courses[item].is_ordinary else 8.0  # not open to majors
+            total += _RETIRED_COST if catalog.courses[item].is_dormant else 0  # CS 125 no longer runs
             total += 1.0 if department == subject else 1.1
             if department != subject and catalog.courses[item].is_restricted:
                 total += 1.5  # reserved for the other major

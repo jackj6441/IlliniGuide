@@ -49,6 +49,8 @@ def ids_of(turn: Turn, limit: int = 4) -> list[str]:
         return turn.context.courses[:max(limit, 6)]
     if picked := turn.ordinal or described(turn):
         return picked[:limit]
+    if len(turn.context.focus) == 2 and turn.has(r"both|(?:these|those|the) 2|them|together"):
+        return turn.context.focus
     many = turn.has(r"those|these|them|they|both|either|all|each|any|which|2|3")
     context = turn.context
     if many and len(context.courses) > 1:

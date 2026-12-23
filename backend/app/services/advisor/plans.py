@@ -190,6 +190,8 @@ def make_plan(session: Session, turn: Turn, keep: list[str] | None = None, lead:
     options = PlanOptions()
     if match := re.search(r"\b([1-6])\b[- ]?(?:semesters?|terms?)", turn.text, re.I):
         options.terms = int(match.group(1))
+    elif match := re.search(r"\b([1-3]) (?:years?|yrs?)\b", turn.text, re.I):
+        options.terms = min(6, 2 * int(match.group(1)))
     elif turn.has("next semester|this semester|next term"):
         options.terms = 1
     elif turn.has("year"):
@@ -243,6 +245,13 @@ def _read_hard_limit(turn: Turn, options: PlanOptions) -> None:
         options.max_hard = 1 if match.group(1) == "one" else min(5, int(match.group(1)))
 
 
+def passed_by(turn: Turn, item: str) -> bool:
+    """True for CS 124 once CS 225 is done: a finished course accepts it."""
+    if item in ("CS 124", "CS 128") and "ECE 220" in turn.done_set:
+        return True  # CS 225 accepts ECE 220 as the programming background
+    return any(item in clause.course_ids() for i in turn.done if (c := turn.catalog.get(i)) for clause in c.clauses)
+
+
 def wanted_courses(session: Session, turn: Turn, selection: Selection, subject: str) -> list[str]:
     if selection.direction or selection.topics:
         pool = selection.model_copy(update={"subject": selection.subject})
@@ -254,11 +263,11 @@ def wanted_courses(session: Session, turn: Turn, selection: Selection, subject: 
         ids = [c.course_id for c in found[:14]]
         # Once the goal's own courses run out, common ones fill the plan.
         known = turn.catalog.expand([*ids, *selection.excluded]) | turn.done_set
-        fill = [i for i in FOUNDATIONS[subject] if i not in known and (c := turn.catalog.get(i))
+        fill = [i for i in FOUNDATIONS[subject] if i not in known and not passed_by(turn, i) and (c := turn.catalog.get(i))
                 and c.number >= 200 and (not selection.min_gpa or (c.gpa or 0) >= selection.min_gpa)
                 and not (selection.no_math and c.is_math_heavy)]
         return [*ids, *fill]
-    base = [i for i in FOUNDATIONS[subject] if i not in turn.done_set and i not in selection.excluded]
+    base = [i for i in FOUNDATIONS[subject] if i not in turn.done_set and not passed_by(turn, i) and i not in selection.excluded]
     if selection.min_gpa:
         base = [i for i in base if (c := turn.catalog.get(i)) and (c.gpa or 0) >= selection.min_gpa]
     return base
@@ -354,6 +363,12 @@ def edit_plan(session: Session, turn: Turn) -> Reply | None:
         return explain_plan(turn, picked[:1])
     if resized := _resize(session, turn, selection, options):
         return resized
+    if turn.has("math") and turn.has("lighter|a lot|too much|less|slower|spread"):
+        options.per_term, options.terms = max(1, options.per_term - 1), min(6, options.terms + 1)
+        selection.no_math = False
+        goal = goal_by_key(selection.goal)
+        what = goal.label if goal else topic_label(selection.direction or (selection.topics[0] if selection.topics else "")) or "these courses"
+        return show_plan(session, turn, selection, options, f"The math is a listed prerequisite for {what}, so I can't take it out. I can spread it over more semesters:")
     if turn.has("too (?:heavy|much|hard)|lighter|overload\\w*"):
         hard = [i for i in context.courses if is_hard(turn.catalog.get(i))]
         _read_hard_limit(turn, options)
@@ -379,6 +394,10 @@ def _resize(session: Session, turn: Turn, selection: Selection, options: PlanOpt
     """"Make it 3 semesters", "only 2 classes per semester"."""
     per_term = re.search(r"\b([1-5]) (?:courses?|classes|class)\b", turn.text, re.I)
     terms = re.search(r"\b([1-6]) (?:semesters?|terms?)\b", turn.text, re.I)
+    cap = re.search(r"\b(\d{1,2}) (?:credits?|hours|credit hours)\b", turn.text, re.I)
+    if cap and turn.has("only|max\\w*|at most|no more|limit|cap|under"):
+        options.max_credits = max(3, min(24, int(cap.group(1))))
+        return show_plan(session, turn, selection, options, f"With at most {options.max_credits} credit hours per semester:", turn.context.courses)
     if per_term is None and terms is None:
         return None
     if per_term:
@@ -390,6 +409,12 @@ def _resize(session: Session, turn: Turn, selection: Selection, options: PlanOpt
 
 
 def explain_plan(turn: Turn, picked: list[str]) -> Reply:
+    planned = [i for term in turn.context.plan for i in term]
+    if len(picked) == 1 and (course := turn.catalog.get(picked[0])) and not turn.catalog.expand(picked) & set(planned):
+        steps = in_semesters(turn.catalog, courses_needed(turn.catalog, course.course_id, turn.done_set, subject_of(turn)), turn.done_set)
+        text = (f"**{course.course_id}** isn't in the plan at all. The earliest it could go is semester {len(steps)}: it needs "
+                f"{requirements(turn.catalog.unmet(course, turn.done_set)) or 'nothing you are missing'}. Say “add {course.course_id}” and I'll fit it in.")
+        return Reply("plan", text, turn.context.courses, turn.context)
     lines = ["Two things decide the order: prerequisites, then keeping low-GPA courses apart."]
     if picked and (first := turn.catalog.get(picked[0])) and (reasons := [r for r in reasons_for(turn, first) if "it fits" in r or "catalog text" in r]):
         lines.append(f"**{first.course_id}** is there because {listing(reasons)}.")
@@ -399,7 +424,7 @@ def explain_plan(turn: Turn, picked: list[str]) -> Reply:
         missing = turn.catalog.unmet(one, turn.done_set)
         if at > 1 and missing:
             before = [i for t in turn.context.plan[: at - 1] for i in t if any(turn.catalog.expand([i]) & c.course_ids() for c in missing)]
-            text = f"Yes: you don't have {requirements(missing)} yet, and **{one.course_id}** needs that first."
+            text = f"Because you don't have {requirements(missing)} yet, and **{one.course_id}** needs that first."
             if before:
                 text += f" The plan puts {bold(before)} before it, so semester {at} is the earliest."
             return Reply("plan", text, turn.context.courses, turn.context)

@@ -50,7 +50,7 @@ _CHINESE: tuple[tuple[str, str], ...] = (
     ("内容", " what is it about "), ("平均分", " average GPA "), ("多少人", " how many students "), ("人数", " how many students "),
     ("一起上", " take together "), ("同时上", " take at the same time "), ("同时", " at the same time "), ("有用", " useful "),
     ("先上", " take first "), ("选课", " choose courses "), ("实习", " internship "), ("找工作", " job "), ("数学", " math "),
-    ("第一门", " the first one "), ("第二门", " the second one "), ("第三门", " the third one "), ("另一门", " the other one "), ("这两门", " these 2 courses "), ("那两门", " those 2 courses "),
+    ("最高", " highest "), ("最低", " lowest "), ("第一门", " the first one "), ("第二门", " the second one "), ("第三门", " the third one "), ("另一门", " the other one "), ("这两门", " these 2 courses "), ("那两门", " those 2 courses "),
     ("先修课", " prerequisites "), ("先修", " prerequisites "), ("前置课", " prerequisites "),
     ("有什么区别", " what is the difference "), ("区别", " difference "), ("比较", " compare "),
     ("自然语言处理", " natural language processing "), ("计算机视觉", " computer vision "),
@@ -122,7 +122,7 @@ _UPPER = re.compile(r"\b(?:upper|advanced|higher)[- ](?:level|division)\b", _I)
 _BEGINNER = re.compile(r"\b(?:intro(?:ductory)?|beginner|freshman|first[- ]year|lower[- ]level)\b", _I)
 _MAX_GPA = re.compile(r"(?:below|under|lower than|less than|<=?)\s*(?:a )?([2-4](?:\.\d+)?)(?!\d)", _I)
 _NO_MATH = re.compile(
-    r"\b(?:no|not|less|without|avoid|avoiding|don't (?:love|like|want)|hate|little|bad at)\b[^.?!]{0,25}\bmath\w*",
+    r"\b(?:barely any math|hardly any math|no|not|less|without|avoid|avoiding|don't (?:love|like|want)|hate|little|bad at)\b[^.?!]{0,25}\bmath\w*",
     _I,
 )
 _NO_PROJECTS = re.compile(
@@ -135,7 +135,7 @@ _NO_PREREQS = re.compile(r"\b(?:no|without|zero|any)\b[^.?!]{0,12}\bprerequisite
 _RECENT = re.compile(r"\b(?:latest|last|most recent|recent|this) (?:term|semester)\b", _I)
 _NO_INTRO = re.compile(r"\b(?:skip|no|not|avoid|past|beyond|besides|don't (?:want|need)|already (?:know|did|done))\b[^.?!]{0,25}\b(?:intro\w*|basics?|beginner)\b", _I)
 _GRADUATE = re.compile(r"\b(?:graduate[- ]level|grad(?:uate)? (?:students?|courses?|classes|level)|master'?s|phd)\b", _I)
-_EASY = re.compile(r"\b(?:eas(?:y|ier|iest)|(?:highest|best|high|good) (?:average )?gpas?|raise (?:it|my gpa))\b", _I)
+_EASY = re.compile(r"\b(?:least painful|painless|eas(?:y|ier|iest)|(?:highest|best|high|good) (?:average )?gpas?|raise (?:it|my gpa))\b", _I)
 _HARD = re.compile(r"\b(?:hardest|toughest|lowest (?:average )?gpas?)\b", _I)
 _COUNT = re.compile(r"\b(?:need|want|pick|give me|suggest|recommend|find|show me)\b[^.?!\d]{0,15}\b([1-8])\b(?!\s*(?:hours|semesters?|credits?|\.))", _I)
 
@@ -269,7 +269,19 @@ def understand(
     )
 
 
-_KNOWN = re.compile(r"\b(?:already know|know (?:the )?basic\w*|not into|bored (?:of|with)|done with|enough of|forget|besides|other than|instead of|rather than|sick of|tired of|less|hate)\b([^.?!,]*)", _I)
+_KNOWN = re.compile(r"\b(?:already know|know (?:the )?basic\w*|not into|bored (?:of|with)|done with|enough of|forget|besides|other than|instead of|rather than|sick of|tired of|less|hate\w*|dislike|not a fan of|(?:not|never|no longer) (?:really )?(?:interested in|like|want|enjoy)|(?:don't|dont|do not) (?:really )?(?:like|want|enjoy|care (?:for|about))|avoid|except)\b([^.?!,;]*?)(?=$|[.?!,;]|\bbut\b|\bsomething\b)", _I)
+
+
+_DISLIKED = re.compile(r"\b(?:hate\w*|dislike|sick of|avoid|no more|(?:not|never) (?:really )?(?:interested in|like|want|enjoy|a fan of)|(?:don't|dont) (?:really )?(?:like|want|enjoy))\b([^.?!,;]*)", _I)
+
+
+def without_dislikes(text: str) -> str:
+    return _DISLIKED.sub(" ", text)
+
+
+def unwanted_topics(text: str) -> list[str]:
+    """"I hate signals": courses about these should stay out."""
+    return [t for match in _DISLIKED.finditer(text) for t in find_topics(match.group(1))][:4]
 
 
 def _wanted_topics(text: str) -> list[str]:
@@ -295,6 +307,7 @@ def tidy(message: str) -> str:
         text = _CJK.sub(" ", text)
     for pattern, value in _TIDY:
         text = pattern.sub(value, text)
+    text = re.sub(r"\b([1-5])xx\b", r"\g<1>00-level", text, flags=_I)
     return text.strip()
 
 
@@ -319,6 +332,8 @@ _HELD = re.compile(rf"\b(?:from|already in|i'm in|i am in|i also have|i have|i'v
 
 def _held(text: str, context: ConversationContext, asked: int) -> list[str]:
     """"From ECE 220 to ECE 408", "I'm already in 391": taken, not asked."""
+    if did := re.search(rf"(?:^|\b(?:i|just) )did {_LISTED}\s*(?=$|[,.;]|this|last|in the|already)", text, _I):
+        return extract_course_ids(did.group(1))
     match = _HELD.search(text)
     if match is None:
         return []
@@ -416,6 +431,11 @@ def read_limits(turn: Turn, base: Selection | None = None) -> tuple[Selection, b
         selection.projects = True
     if _NO_PREREQS.search(text) and re.search(r"\bcourses?|classes|which|list|any\b", text, _I):
         selection.no_prereqs = True
+    if match := re.search(r"\b(?:only|just) (?:needs?|requires?|lists?) (?:only )?([A-Z]{2,4} \d{3})\b(?! (?:or|and) (?:[A-Z]{2,4} )?\d{3})", text, _I):
+        selection.only_needs = match.group(1).upper()
+    if disliked := unwanted_topics(text):
+        selection.unwanted = disliked
+        selection.topics = [t for t in selection.topics if t not in disliked]
     if match := _NOT_BELOW.search(text):
         selection.min_gpa = min(4.0, float(match.group(1)))
     elif match := _MIN_GPA.search(text):

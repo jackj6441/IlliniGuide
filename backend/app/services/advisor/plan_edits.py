@@ -282,6 +282,22 @@ def _swap_semesters(turn: Turn, old: list[list[str]], first: int, second: int) -
 def _move(turn: Turn, old: list[list[str]]) -> Reply | None:
     text = turn.text
     place = _PLACE.search(text)
+    if place is None and (season := re.search(r"\bto (?:the |next )?(spring|fall)\b", text, re.I)) and _MOVE.search(text) and len(turn.named) == 1:
+        # Plans have no calendar. The conversation says which season starts it.
+        said = " ".join([*turn.history, text])
+        first = "fall" if re.search(r"\bnext year\b|\bfall\b", said, re.I) else "spring"
+        rest = [[i for i in term if i not in turn.catalog.expand(turn.named)] for term in old]
+        slot = 0 if season.group(1).lower() == first else 1
+        for other in rest[slot] if slot < len(rest) and any(not term for term in rest) else ():
+            # Its own semester would be left empty: trade places with a course there.
+            traded = [[i for i in term if i != other] or [other] for term in rest]
+            traded[slot] = [*(i for i in rest[slot] if i != other), turn.named[0]]
+            if first_conflict(turn.catalog, traded, turn.done_set) is None:
+                return _show(turn, traded, f"Counting semester 1 as {first}, **{turn.named[0]}** and **{other}** trade places:", [turn.named[0]])
+        reply = _put(turn, old, rest, turn.named[0], slot)
+        if reply and reply.context.plan != turn.context.plan:
+            reply.text = f"Counting semester 1 as {first}. {reply.text}"
+        return reply
     early, late = _EARLY.search(text), _LATE.search(text)
     if not (_MOVE.search(text) and (place or early or late)):
         return None

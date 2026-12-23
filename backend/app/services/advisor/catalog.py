@@ -24,7 +24,7 @@ from app.services.tools.prereq_parser import PrereqClause, parse_prerequisites
 
 # Shared numbers and projects are not classes one can simply pick.
 _CATCH_ALL = re.compile(
-    r"special topics|seminar|(?:individual|independent) study|thesis|orientation|honors|"
+    r"special topics|seminar|(?:individual|independent) study|\bthesis|orientation|honors|"
     r"senior (?:project|research)|master's project|team project|colloquium|teaching and leadership",
     re.IGNORECASE,
 )
@@ -39,6 +39,8 @@ _MATH_HEAVY = re.compile(
 _PROJECTS = re.compile(r"\b(?:project|team|group)s?\b(?!-?wise)|project-based|groupwork", re.IGNORECASE)
 _LABS = re.compile(r"\blab(?:s|oratory|oratories|-based)?\b", re.IGNORECASE)
 _MATH_SUBJECTS = ("MATH", "STAT", "ASRM", "PHYS")
+# The usual one when the catalog accepts several math courses.
+_USUAL_MATH = ("MATH 257", "MATH 285")
 # Math is not in our catalog, but its usual order is fixed: whoever finished
 # the later course has finished the earlier one.
 _MATH_ORDER = {
@@ -188,8 +190,8 @@ class Catalog:
                 queue.append(earlier)
             course = self.get(current)
             for clause in course.clauses if course else ():
-                # "Same semester is fine" is no proof that it was ever taken.
-                if clause.concurrent_ok or clause.has_other_alternative:
+                # Finishing this course also proves what was taken beside it.
+                if clause.has_other_alternative:
                     continue
                 options = clause.course_ids()
                 if options & found or options & self.expand(course_ids):
@@ -197,7 +199,7 @@ class Catalog:
                 known = sorted(
                     (c for item in options if (c := self.get(item)) is not None), key=lambda c: -c.students
                 )
-                picked = known[0].course_id if known else sorted(options)[0] if len(options) == 1 else None
+                picked = known[0].course_id if known else sorted(options)[0] if len(options) == 1 else next((i for i in _USUAL_MATH if i in options), None)
                 if picked is not None:
                     found.add(picked)
                     queue.append(picked)

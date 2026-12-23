@@ -196,6 +196,14 @@ def requires(session: Session, turn: Turn) -> Reply | None:
         shown = [c for i in turn.context.courses if (c := turn.catalog.get(i))]
         if reply := lists.rank_shown(turn, shown, only_needs=True):
             return reply
+    if not ids and len(turn.context.courses) > 1 and turn.has("any of (?:those|these|them)|(?:do|does) (?:those|these|they)") and not subject_in(turn.text):
+        shown = turn.catalog.merge_cross_listed(courses_of(turn, 8))
+        needy = [c for c in shown if c.clauses]
+        lead = f"{bold(c.course_id for c in needy)} {'lists' if len(needy) == 1 else 'list'} required courses:" if needy else "None of them lists required courses."
+        lines = [f"- {_name(c)}: {'needs ' + requirements(c.clauses) if c.clauses else 'no required courses'}.{' The catalog also says: ' + note if (note := recommended(c)) else ''}" for c in shown]
+        return _about(turn, "requires", [lead, *lines], [c.course_id for c in shown], [])
+    if len(ids) == 1 and not turn.not_taken and re.search(rf"\b(?:does|for|is|of) {ids[0]}\b", turn.text, re.I) and not turn.has("required|needed|only way|for (?:it|that|those|them|these|this|either|both)") and not subject_in(turn.text):
+        return prerequisites(session, turn)
     wanted = subject_in(re.sub(r"\b[A-Z]{2,4} \d{3}\b", " ", turn.text))
     pool = [*ids, *turn.not_taken, *[i for i in [*turn.context.focus, *turn.context.courses] if i not in ids]]
     asks = turn.has(r"requir\w*|needs?|prerequisites?|before|without|must|have to|skip|first|satisf\w+|matter|accepts?|enough|work|instead")
@@ -526,6 +534,11 @@ def _named_contents(turn: Turn, courses: list[CourseFacts]) -> Reply | None:
                 lines.append(f"It doesn't name {listing(no, 'or')}.")
         else:
             lines.append(f"Not by name: the catalog text of {_name(course)} doesn't mention {listing(no, 'or')}. It covers: {overview(course, 420)}")
+            for item in no[:1]:
+                first = re.compile(rf"\b{re.escape(item)}", re.I)
+                others = sorted((c for c in turn.catalog.courses.values() if c.is_ordinary and c not in courses and first.search(f"{c.title}. {c.description}")), key=lambda c: -c.students)
+                if 1 <= len(others) <= 12:
+                    lines.append(f"These do mention {item}: {listing(f'{c.course_id} ({c.title})' for c in turn.catalog.merge_cross_listed(others)[:3])}.")
     lines.append("That is only the catalog description; the syllabus may go further.")
     return _about(turn, "covers", lines, [c.course_id for c in courses], [courses[0].course_id])
 
@@ -598,6 +611,10 @@ def covers(session: Session, turn: Turn) -> Reply | None:
             lines.append(f"Yes, the catalog text of {_name(course)} points to {label}: “{' '.join(found[:2])}”")
         else:
             lines.append(f"The catalog text of {_name(course)} doesn't mention {label}. It covers: {overview(course)}")
+            others = [c for c in turn.catalog.merge_cross_listed(turn.catalog.courses.values()) if c.is_ordinary and c not in courses and any(p.search(f"{c.title}. {c.description}") for p in patterns)]
+            if not style and 1 <= len(others) <= 12:
+                others.sort(key=lambda c: -c.students)
+                lines.append(f"These do mention it: {listing(f'{c.course_id} ({c.title})' for c in others[:3])}.")
     lines.append("That is only the catalog description; the syllabus may go further.")
     return _about(turn, "covers", lines, [c.course_id for c in courses], [courses[0].course_id])
 
@@ -630,7 +647,7 @@ def _use_for(turn: Turn, course: CourseFacts, topic: str) -> str:
     return f"Not directly: nothing in the catalog links {_name(course)} to {label}.{fits}{more}"
 
 
-def _wrong_average(turn: Turn, course: CourseFacts) -> str:
+def wrong_average(turn: Turn, course: CourseFacts) -> str:
     """The student quoted an average that the data contradicts."""
     match = re.search(r"(?<![\d.])([1-4]\.\d{1,2})(?![\d.])", turn.text)
     if match is None or course.gpa is None or abs(float(match.group(1)) - course.gpa) < 0.15:
@@ -651,7 +668,7 @@ def why_grades(turn: Turn, course: CourseFacts) -> Reply:
         lines = [f"It isn't high: {_name(course)} {average[3:]}, lower than most."]
     else:
         lines = [f"My data shows that {_name(course)} {average[3:]}, but not why."]
-    if wrong := _wrong_average(turn, course):
+    if wrong := wrong_average(turn, course):
         lines = [wrong]
     clues = []
     if course.has_projects or course.has_labs:
@@ -729,7 +746,7 @@ def difficulty(session: Session, turn: Turn) -> Reply | None:
         verdict = f"About average by grades: {_name(course)} {average[3:]}."
     else:
         verdict = f"No, by grades it's on the easier side: {_name(course)} {average[3:]}."
-    lines = [f"{wrong} {verdict}" if (wrong := _wrong_average(turn, course)) else verdict]
+    lines = [f"{wrong} {verdict}" if (wrong := wrong_average(turn, course)) else verdict]
     missing = turn.catalog.unmet(course, turn.done_set)
     if turn.has("should i|wait|avoid|postpone|put (?:it )?off"):
         if turn.done and missing:
@@ -793,7 +810,10 @@ def bad_grade(session: Session, turn: Turn) -> Reply | None:
     elif turn.context.kind == "plan" and failed and any(course.course_id in t for t in turn.context.plan):
         plan = turn.context.plan
         now = next(n for n, t in enumerate(plan) if course.course_id in t)
-        behind = [i for t in plan[now + 1:] for i in t if course.course_id in courses_needed(turn.catalog, i, turn.done_set, course.department)]
+        behind: list[str] = []
+        for later in range(now + 1, len(plan)):
+            have = turn.done_set | turn.catalog.expand(i for t in plan[:later] for i in t if i != course.course_id and i not in behind)
+            behind += [i for i in plan[later] if (c := turn.catalog.get(i)) and turn.catalog.unmet(c, have, [j for j in plan[later] if j != i])]
         lines.append(f"You'd retake {_name(course)}, and what builds on it moves back one semester: {bold(behind)}." if behind else f"You'd retake {_name(course)}; nothing later in the plan depends on it.")
         lines.append("Say “move it to semester 2”, for example, and I'll redo the plan.")
     elif failed or turn.has("midterm|exam"):

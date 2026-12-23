@@ -47,7 +47,7 @@ _CHATTER = frozenset(
     minimum moment month months nothing number numbers offers people person phd pretty previous question questions realistic
     really related requirement research right scared science second single slow specific specifically start started stuff
     summer super systems tough touch transfer undeclared understand university upcoming using week weeks whole working world
-    resume deciding prerequisite prerequisites worried worth years practical theory technical early group modern professor simple state three types various write""".split()
+    match matches matching theoretical resume deciding prerequisite prerequisites worried worth years practical theory technical early group modern professor simple state three types various write""".split()
 ) | frozenset(Path(__file__).with_name("chatter.txt").read_text(encoding="utf-8").split())
 _SUBJECTS_OF = {
     "ai_infra": ("gpu",), "ai_ml": ("machine_learning", "deep_learning"),
@@ -95,6 +95,10 @@ def describe(selection: Selection) -> str:
         parts.append(f"with no {what} in the catalog text,")
     if selection.projects:
         parts.append("with projects or teamwork in the catalog text")
+    if selection.only_needs:
+        parts.append(f"that need nothing beyond {selection.only_needs}")
+    if selection.unwanted:
+        parts.append(f"without {listing([topic_label(t) for t in selection.unwanted], 'or')}")
     if selection.no_prereqs:
         parts.append("with no prerequisites listed")
     if selection.recent_students:
@@ -129,6 +133,10 @@ def select(session: Session, turn: Turn, selection: Selection) -> list[CourseFac
         if (selection.no_projects and course.has_projects) or (selection.no_labs and course.has_labs) or course.is_dormant:
             continue
         if selection.projects and not course.has_projects:
+            continue
+        if any(topic_score(course, topic) >= 1 for topic in selection.unwanted):
+            continue
+        if selection.only_needs and (not course.clauses or not catalog.is_open(course, catalog.expand([selection.only_needs]))):
             continue
         if selection.no_prereqs and (course.clauses or course.prerequisite_text):
             continue
@@ -229,6 +237,13 @@ def show(turn: Turn, selection: Selection, found: list[CourseFacts], lead: str =
     if selection.order in ("gpa_high", "gpa_low"):
         least = selection.min_students if selection.min_students is not None else MIN_STUDENTS_FOR_ORDER
         notes.append(f"Only courses with at least {least} graded students. {GPA_NOTE}")
+    if selection.level and selection.topics and not selection.goal:
+        # The level may have cut the courses that are really about the subject.
+        wide = [c for c in turn.catalog.merge_cross_listed(turn.catalog.courses.values()) if c.is_ordinary and not c.is_dormant and not _level_fits(c, selection)]
+        best = max((topic_score(c, selection.topics[0]) for c in shown), default=0)
+        closer = sorted((c for c in wide if topic_score(c, selection.topics[0]) >= max(3, best)), key=lambda c: -topic_score(c, selection.topics[0]))[:3]
+        if closer:
+            notes.append(f"Also about {topic_label(selection.topics[0])}, outside that level: {listing(f'{c.course_id} ({c.title})' for c in closer)}.")
     if len(found) > len(shown):
         notes.append(f"{len(found) - len(shown)} more match; ask for more, or add a limit such as a level or GPA.")
     if selection.no_projects or selection.no_labs:
@@ -613,5 +628,7 @@ def _chosen(turn: Turn, text: str, ids: list[str], focus: list[str]) -> Reply:
     context = turn.context.model_copy(deep=True)
     if not set(ids) <= set(context.courses):
         context = ConversationContext(courses=ids)
+    if len(ids) == 2 and len(context.courses) > 2 and focus:
+        focus = [*focus, *(i for i in ids if i not in focus)][:2]  # "both" is these two
     context.focus = focus
     return Reply("pick_course", text, ids, context)

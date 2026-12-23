@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
-from app.services.advisor.catalog import Catalog, CourseFacts
+from app.services.advisor.catalog import Catalog, CourseFacts, is_school_level
 from app.services.advisor.context import ConversationContext
 from app.services.tools.prereq_parser import PrereqClause
 
@@ -90,6 +90,9 @@ def requirements(clauses: Iterable[PrereqClause]) -> str:
     parts = []
     for clause in items:
         text = _short(clause)
+        if is_school_level(clause):
+            parts.append(f"{text} or enough high-school math")
+            continue
         notes = [", or another option the catalog lists"] if clause.has_other_alternative else []
         if clause.concurrent_ok:
             notes.append(", same semester is fine")

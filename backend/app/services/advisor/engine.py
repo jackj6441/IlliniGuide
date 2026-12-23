@@ -21,7 +21,7 @@ from app.services.advisor import advice, answers, plans, situations
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext
 from app.services.advisor.intents import predict
-from app.services.advisor.language import CHINESE_NOTE, Turn, tidy, understand
+from app.services.advisor.language import read_limits, CHINESE_NOTE, Turn, tidy, understand
 from app.services.advisor.phrases import Reply, bold, listing
 from app.services.rag.normalize import extract_course_ids
 
@@ -91,13 +91,32 @@ def respond(
 
 
 # A question about courses on a list; the list itself can come back later.
-_ASIDES = frozenset({"compare_courses", "difference", "choose_course", "about", "difficulty", "covers", "why", "rank", "bad_grade"})
+_ASIDES = frozenset({"compare_courses", "difference", "choose_course", "about", "difficulty", "covers", "why", "rank", "bad_grade", "same_semester", "eligibility", "requires", "grades_by_term", "path", "unlocks", "cross_listing", "not_in_data"})
 
 
 def context_kind(context: ConversationContext) -> str:
     if context.kind == "plan":
         return "plan"
     return "none" if not context.courses else "one" if len(context.courses) == 1 else "several"
+
+
+def _by_shape(turn: Turn, guesses: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    """Correct the model where the message and the screen leave no doubt."""
+    top = guesses[0][0]
+    if _INJECTION.search(turn.raw):
+        return guesses
+    limited = read_limits(turn, turn.context.selection)[1]
+    if limited and turn.context.kind == "list" and not turn.named and (top.startswith("no_") or top in ("offtopic", "campus")):
+        return [("refine", 1.0), *guesses]  # "only those with more than 50 students"
+    if limited and top in ("offtopic", "campus") and re.search(r"\b(?:courses?|classes|class)\b", turn.text, re.I):
+        return [("find", 1.0), *guesses]
+    if limited and top == "prerequisites" and re.search(r"^\W*(?:which|what)\b[^?]*\b(?:courses|classes)\b", turn.text, re.I) and re.search(r"\b[1-5]00[- ]level\b", turn.text):
+        return [("find", 1.0), *guesses]
+    if turn.context.kind == "plan" and re.search(r"\b(?:only|max\w*|at most|no more than|under)\b.*\b\d{1,2} (?:credits?|hours)\b", turn.text, re.I):
+        return [("plan_edit", 1.0), *guesses]
+    if top in ("difficulty", "about", "eligibility", "harder", "prerequisites", "rank") and not turn.named and not turn.context.courses and turn.done:
+        return [("find", 1.0), ("next", 1.0), *guesses[1:]]  # only finished courses were named
+    return guesses
 
 
 _BACK_TO_PLAN = re.compile(
@@ -133,9 +152,11 @@ def _answer(session: Session, turn: Turn) -> Reply | None:
         guesses = guesses[1:]  # background first, but there is a question too
     if guesses[0][0] in ("offtopic", "campus") and any(map(turn.catalog.get, turn.named)) and not _INJECTION.search(turn.raw):
         guesses = [g for g in guesses if g[0] not in ("offtopic", "campus")]  # a named course is on topic
-    guesses = _phrased(turn, guesses)
-    if guesses[0][0] in ("find", "alongside", "next") and not turn.named and re.search(r"\b(?:next|over the|for the|in|my last|my) (?:\w+ )?[2-6] (?:more )?(?:semesters?|sems?|terms?)\b|\b(?:each|per|a) (?:semester|sem|term)\b", turn.text, re.I):
+    guesses = _phrased(turn, _by_shape(turn, guesses))
+    if guesses[0][0] in ("find", "alongside", "next", "start", "choose") and not turn.named and re.search(r"\b(?:next|over the|for the|in|my last|my) (?:\w+,? )?[2-6] (?:more )?(?:semesters?|sems?|terms?)\b|\b(?:each|per|a) (?:semester|sem|term)\b|\bnext year\b|^[^?]*\b[2-4] (?:semesters|sems|terms)\b", turn.text, re.I):
         guesses = [("plan", 1.0), *guesses]  # courses spread over terms are a plan
+    if guesses[0][0] == "harder" and len(turn.named) == 1 and not re.search(r"\b(?:harder|easier|worse|better|tougher|than|or|vs|which|compared?|as|hardest|easiest)\b", turn.text, re.I):
+        guesses = [("difficulty", 1.0)]
     if parts := _parts(turn, guesses[0][0]):
         return _all_parts(session, parts)
     reply = None
@@ -178,7 +199,8 @@ _KEEPS = frozenset({"drop", "plan", "plan_edit", "what_if", "find", "together", 
 
 # These hold however sure the model is of something else.
 _FIRM: tuple[tuple[str, str], ...] = (
-    (r"^\W*(?:please |can you |could you )?compare\b(?=.*(?:ECE|CS) \d{3}.*(?:ECE|CS) \d{3})", "difference"),
+    (r"\bcredit (?:restrictions?|limits?|rules?)\b.*(?:ECE|CS) \d{3}.*(?:ECE|CS) \d{3}", "same_course"),
+    (r"^\W*(?:please |can you |could you )?compare\b(?=.*(?:ECE|CS) \d{3}.*(?:ECE|CS) \d{3})(?!.*\bwhich (?:one |should|do|would))", "difference"),
     (r"\bno (?:formal |listed |required |real )?prereq", "prerequisites"),
     (r"what(?:'?s| is) next for", "next"),
 )
@@ -188,7 +210,7 @@ def _phrased(turn: Turn, guesses: list[tuple[str, float]]) -> list[tuple[str, fl
     if re.search(r"(?:ECE|CS) \d{3} (?:has|is|averages?|got)\b[^.?]{0,12} [1-4]\.\d.*\bwhy\b", turn.text, re.I):
         return [("difficulty", 1.0)]  # a claimed average is checked first
     for pattern, intent in _FIRM:
-        if guesses[0][0] not in ("find", "refine", "choose", "together", intent) and re.search(pattern, turn.text, re.I):
+        if (intent in ("difference", "same_course") or guesses[0][0] not in ("find", "refine", "choose", "together", intent)) and re.search(pattern, turn.text, re.I):
             return [(intent, 1.0)]
     if guesses[0][1] >= 0.8 or guesses[0][0] in _KEEPS and not re.search(r"does (?:that|it) (?:matter|change)", turn.text, re.I):
         return guesses
