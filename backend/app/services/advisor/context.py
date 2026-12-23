@@ -21,6 +21,8 @@ class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     direction: Key | None = None
+    # A career such as "quant", see goals.py. Its topics are in ``topics``.
+    goal: Key | None = None
     topics: list[Key] = Field(default_factory=list, max_length=4)
     # Courses on any of the topics, instead of on all of them.
     any_topic: bool = False
@@ -36,6 +38,8 @@ class Selection(BaseModel):
     min_gpa: float | None = Field(default=None, ge=0, le=4)
     max_gpa: float | None = Field(default=None, ge=0, le=4)
     no_math: bool = False
+    no_projects: bool = False
+    no_labs: bool = False
     open_only: bool = False
     requires: CourseId | None = None
     order: Literal["fit", "gpa_high", "gpa_low", "enrollment"] = "fit"

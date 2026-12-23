@@ -108,6 +108,7 @@ def predict(text: str, context: str) -> list[tuple[str, float]]:
     parts = [part for part in re.split(r"[.?!。？！]+\s*|\n+", text) if len(part.strip()) > 3]
     if len(parts) < 2 or len(parts[-1].split()) < 4 and not CHINESE.search(parts[-1]) or _AND_THIS.match(parts[-1]):
         return whole
-    last = dict(_model().predict(parts[-1], context, embedder))
+    asked = [part for part, mark in re.findall(r"([^.?!。？！\n]+)([.?!。？！]*)", text) if "?" in mark or "？" in mark]
+    last = dict(_model().predict((asked or parts)[-1], context, embedder))
     merged = [(label, (chance + last[label]) / 2) for label, chance in whole]
     return sorted(merged, key=lambda item: -item[1])

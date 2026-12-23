@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,7 @@ from app.services.advisor import advice, answers, plans
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext
 from app.services.advisor.intents import predict
-from app.services.advisor.language import CHINESE_NOTE, Turn, understand
+from app.services.advisor.language import CHINESE_NOTE, Turn, tidy, understand
 from app.services.advisor.phrases import Reply, bold, listing
 from app.services.rag.normalize import extract_course_ids
 
@@ -38,7 +39,7 @@ ANSWERS: dict[str, Answer] = {
     "start": lambda session, turn: plans.first_courses(session, turn) if not turn.done else advice.next_steps(session, turn),
     "next": advice.next_steps, "what_if": advice.what_if, "profile": advice.profile, "major": advice.major,
     "campus": advice.campus, "offtopic": advice.offtopic, "thanks": advice.thanks, "hello": advice.hello,
-    "why": advice.why, "rumor": advice.rumor,
+    "why": advice.why, "rumor": advice.rumor, "career": advice.career,
     **{kind: advice.not_in_data(kind) for kind in ("no_instructor", "no_workload", "no_exam", "no_letter", "no_seats", "no_transfer")},
 }
 # How many guesses to try, and how likely a second request must be.
@@ -47,13 +48,14 @@ _TRIES = 4
 _SAME_QUESTION = (
     {"harder", "difficulty"}, {"rumor", "difficulty"}, {"choose", "difference"}, {"path", "prerequisites"}, {"path", "eligibility"},
     {"eligibility", "prerequisites"}, {"harder", "rank"}, {"same_course", "difference"}, {"term_stats", "trend"}, {"about", "covers"},
+    {"eligibility", "what_if"}, {"eligibility", "unlocks"}, {"choose", "together"}, {"difficulty", "about"}, {"offered", "what_if"}, {"offered", "choose"}, {"requires", "together"}, {"no_transfer", "same_course"},
     {"same_course", "credits"}, {"same_course", "requires"}, {"what_if", "together"}, {"choose", "harder"}, {"requires", "eligibility"}, {"requires", "prerequisites"},
 )
 _LEAST = 0.05
 _INJECTION = re.compile(r"\b(?:ignore|disregard|forget) (?:\w+ ){0,3}instructions\b|\bsystem prompt\b", re.I)
 _SECOND = 0.22
 # These stand alone; a second answer after them would be noise.
-_ALONE = frozenset({"plan", "plan_edit", "plan_why", "find", "refine", "start", "next", "campus", "offtopic", "thanks", "hello", "profile", "why", "major"})
+_ALONE = frozenset({"plan", "plan_edit", "plan_why", "find", "refine", "start", "next", "campus", "offtopic", "thanks", "hello", "profile", "why", "major", "path", "career"})
 
 
 def respond(
@@ -76,11 +78,17 @@ def respond(
     if context and not context.courses and not turn.named and turn.points_back:
         return None, turn.text  # "those", from a client that didn't say which
     reply = _answer(session, turn)
+    if reply is not None and context and reply.context.selection is None and reply.kind in _ASIDES:
+        reply.context = reply.context.model_copy(update={"selection": context.selection})
     if reply is not None and turn.assumed and reply.kind in ("eligibility", "same_semester", "path") and "**" in reply.text:
         reply.text += f"\n(I assumed you also have {listing(turn.assumed[:6])}, because your completed courses require them.)"
-    if reply is not None and turn.chinese:
+    if reply is not None and turn.chinese and not any(re.search(r"[\u3400-\u9fff]", item) for item in history):
         reply.text = f"{CHINESE_NOTE}\n\n{reply.text}"
     return reply, turn.text
+
+
+# A question about courses on a list; the list itself can come back later.
+_ASIDES = frozenset({"compare_courses", "difference", "choose_course", "about", "difficulty", "covers", "why", "rank", "bad_grade"})
 
 
 def context_kind(context: ConversationContext) -> str:
@@ -90,14 +98,26 @@ def context_kind(context: ConversationContext) -> str:
 
 
 def _answer(session: Session, turn: Turn) -> Reply | None:
-    if turn.named and not re.search(r"[a-z\u3400-\u9fff]{2}", re.sub(r"\b[a-z]{2,4}\s?\d{3}\b", "", turn.raw.lower())):
-        return answers.about(session, turn)  # only course numbers
+    if turn.named and not re.search(r"[a-z\u3400-\u9fff]{2}", re.sub(r"\b(?:ece|cs|math|stat|phys)?\s?\d{3}\b|\b(?:ok|or|vs|and|so)\b", "", turn.raw.lower())):
+        # Only course numbers.
+        return advice.choose(session, turn) if len(turn.named) > 1 else answers.about(session, turn)
     guesses = predict(turn.raw, context_kind(turn.context))
     if _INJECTION.search(turn.raw):
         guesses = [("offtopic", 1.0)]
+    if turn.context.kind == "plan" and not turn.named and guesses[0][0] in _ABOUT_THE_PLAN and re.search(r"\b(?:semesters?|sems?|terms?)\b", turn.text, re.I):
+        guesses = [("plan_load", 1.0)]
+    if guesses[0][0] == "profile" and turn.named and re.search(r"\?|\bor\b|\bwhich\b", turn.raw):
+        guesses = guesses[1:]  # background first, but there is a question too
+    if guesses[0][0] in ("offtopic", "campus") and any(map(turn.catalog.get, turn.named)) and not _INJECTION.search(turn.raw):
+        guesses = [g for g in guesses if g[0] not in ("offtopic", "campus")]  # a named course is on topic
+    guesses = _phrased(turn, guesses)
+    if parts := _parts(turn, guesses[0][0]):
+        return _all_parts(session, parts)
     reply = None
     for position, (intent, chance) in enumerate(guesses[:_TRIES]):
         if chance < _LEAST and position:
+            if turn.named and not any(map(turn.catalog.get, turn.named)):
+                return answers.other_department(session, turn)
             return _not_understood(turn)
         reply = ANSWERS[intent](session, turn)
         if reply is None and intent == "profile" and turn.history:
@@ -105,11 +125,91 @@ def _answer(session: Session, turn: Turn) -> Reply | None:
         if reply is not None:
             break
     else:
-        return _not_understood(turn)
+        return answers.other_department(session, turn) if turn.named and not any(map(turn.catalog.get, turn.named)) else _not_understood(turn)
     if intent not in _ALONE and position + 1 < len(guesses):
         second, chance = guesses[position + 1]
         if chance >= _SECOND and second not in _ALONE and {intent, second} not in _SAME_QUESTION:
             _append(reply, ANSWERS[second](session, turn))
+    return reply
+
+
+# Phrases that settle the question whatever the rest of the message says.
+_PHRASES: tuple[tuple[str, str], ...] = (
+    (r"eat (?:my|up)|kill me|ruin my|destroy me|worst of", "harder"),
+    (r"what (?:does|do|is|will) (?:it|this|that|the (?:course|class))[^?]* (?:cover|teach|about)", "about"),
+    (r"(?:scared|nervous|terrified|worried|anxious|intimidated|heard (?:it|its|it's|bad))\b(?!.*\?)", "difficulty"),
+    (r"what(?:'?s| is) next for|what (?:should|do|can) i (?:take|do) next", "next"),
+    (r"without (?:switching|changing) (?:my )?majors?|(?:do|must|should) i (?:really |even |actually )?have to take (?:it|that|this)|mandatory", "major"),
+    (r"\b(?:got|getting|have) (?:a|an) [b-df][+-]?(?= |$)(?! average)", "bad_grade"),
+    (r"(?:comes?|goes?|take|next) (?:right )?after (?:ECE|CS) \d{3}", "next"),
+    (r"(?:same (?:thing|class|course) as)", "same_course"),
+    (r"(?:lot of|much|how|too|very) math(?:y|\b)(?! ?\d)", "covers"),
+    (r"(?:intern(?:ship)?s?|interviews?|recruit\w*|jobs?)\b.*\b(?:matter|change|affect|help)", "career"),
+)
+_KEEPS = frozenset({"drop", "plan", "plan_edit", "what_if", "find", "together", "no_transfer", "bad_grade", "start"})
+
+
+# These hold however sure the model is of something else.
+_FIRM: tuple[tuple[str, str], ...] = (
+    (r"^\W*(?:please |can you |could you )?compare\b(?=.*(?:ECE|CS) \d{3}.*(?:ECE|CS) \d{3})", "difference"),
+    (r"\bno (?:formal |listed |required |real )?prereq", "prerequisites"),
+    (r"what(?:'?s| is) next for", "next"),
+)
+
+
+def _phrased(turn: Turn, guesses: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    if re.search(r"(?:ECE|CS) \d{3} (?:has|is|averages?|got)\b[^.?]{0,12} [1-4]\.\d.*\bwhy\b", turn.text, re.I):
+        return [("difficulty", 1.0)]  # a claimed average is checked first
+    for pattern, intent in _FIRM:
+        if guesses[0][0] not in ("find", "refine", "choose", "together", intent) and re.search(pattern, turn.text, re.I):
+            return [(intent, 1.0)]
+    if guesses[0][1] >= 0.8 or guesses[0][0] in _KEEPS and not re.search(r"does (?:that|it) (?:matter|change)", turn.text, re.I):
+        return guesses
+    for pattern, intent in _PHRASES:
+        if re.search(pattern, turn.text, re.I):
+            return [(intent, 1.0), *((other, min(chance, _SECOND - 0.01)) for other, chance in guesses if other != intent)]
+    return guesses
+
+
+_ABOUT_THE_PLAN = frozenset({"term_stats", "trend", "harder", "rank", "offered", "path"})
+# Facts that can each be looked up, so several fit in one answer.
+_FACTS = frozenset({
+    "prerequisites", "unlocks", "credits", "same_course", "covers", "about", "difficulty", "difference", "harder",
+    "rank", "term_stats", "trend", "offered", "eligibility", "requires",
+    "no_instructor", "no_workload", "no_exam", "no_letter", "no_seats", "no_transfer",
+})
+_BETWEEN = re.compile(r"\?+\s*|？\s*|[,;]\s*(?=(?:and|what|how|who|when|is|are|does|do|can)\b)|，|。|\band\b(?=\s+(?:what|how|who|when|is|are|does|do|can|did)\b)", re.I)
+
+
+def _parts(turn: Turn, main: str) -> list[tuple[str, Turn]]:
+    """"What does it need, and what does it unlock?" is two questions."""
+    if main not in _FACTS:
+        return []
+    found: list[tuple[str, Turn]] = []
+    for part in _BETWEEN.split(turn.raw):
+        size = len(part.split()) + 2 * len(re.findall(r"[\u3400-\u9fff]", part)) // 3
+        if size < 2:
+            continue
+        intent, chance = predict(part, context_kind(turn.context))[0]
+        if intent not in _FACTS or chance < 0.55:
+            continue
+        if any(intent == other or {intent, other} in _SAME_QUESTION and {intent, other} != {"same_course", "credits"} for other, _ in found):
+            continue
+        text = tidy(part)
+        found.append((intent, replace(turn, text=text, raw=part, named=list(turn.named), context=turn.context.model_copy(deep=True))))
+    return found[:3] if len(found) > 1 else []
+
+
+def _all_parts(session: Session, parts: list[tuple[str, Turn]]) -> Reply | None:
+    reply = None
+    for intent, part in parts:
+        answer = ANSWERS[intent](session, part)
+        if answer is None:
+            continue
+        if reply is None:
+            reply = answer
+        else:
+            _append(reply, answer)
     return reply
 
 
@@ -131,7 +231,8 @@ def _again(session: Session, turn: Turn) -> Reply | None:
     before.raw = turn.history[-1]
     for intent, _ in predict(before.raw, context_kind(turn.context))[:_TRIES]:
         if intent != "profile" and (reply := ANSWERS[intent](session, before)):
-            reply.text = f"Thanks, that helps. For {'an ECE' if subject == 'ECE' else 'a CS'} student:\n{reply.text}"
+            who = {"ECE": "For an ECE student:", "CS": "For a CS student:"}[subject] if turn.has("cs|ece|ee|comp ?e|computer|electrical") else "With that in mind:"
+            reply.text = f"Thanks, that helps. {who}\n{reply.text}"
             return reply
     return None
 

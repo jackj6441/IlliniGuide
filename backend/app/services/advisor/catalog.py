@@ -32,9 +32,12 @@ _NOT_FOR_MAJORS = re.compile(r"non-?engineer|non-tech$|non-majors|non-science|no
 _SCHOLARS = re.compile(r"james scholars?", re.IGNORECASE)
 _MATH_HEAVY = re.compile(
     r"\b(?:linear algebra|probability|statistic\w*|calculus|mathematic\w*|optimization|proofs?|"
-    r"numerical|stochastic)\b",
+    r"numerical|stochastic|differential equations?|difference equations?|z-?transforms?|transforms?|fourier|maxwell'?s?|"
+    r"convolution|random (?:variables?|process\w*))\b",
     re.IGNORECASE,
 )
+_PROJECTS = re.compile(r"\b(?:project|team|group)s?\b(?!-?wise)|project-based|groupwork", re.IGNORECASE)
+_LABS = re.compile(r"\blab(?:s|oratory|oratories|-based)?\b", re.IGNORECASE)
 _MATH_SUBJECTS = ("MATH", "STAT", "ASRM", "PHYS")
 # Math is not in our catalog, but its usual order is fixed: whoever finished
 # the later course has finished the earlier one.
@@ -124,6 +127,23 @@ class CourseFacts:
             _CATCH_ALL.search(self.title) or _NOT_FOR_MAJORS.search(self.title) or _NOT_FOR_MAJORS.search(text) or
             _SCHOLARS.search(text)
         )
+
+    @cached_property
+    def has_projects(self) -> bool:
+        return bool(_PROJECTS.search(f"{self.title} {self.description}"))
+
+    @cached_property
+    def has_labs(self) -> bool:
+        return bool(_LABS.search(f"{self.title} {self.description}"))
+
+    @cached_property
+    def is_dormant(self) -> bool:
+        """It had grades once, but none in the last years, like CS 125."""
+        return bool(self.terms) and self.terms[-1].term[:4] < "2023"
+
+    @cached_property
+    def is_restricted(self) -> bool:
+        return "restricted" in " ".join(self.other_requirements).lower()
 
     @cached_property
     def is_math_heavy(self) -> bool:
@@ -269,7 +289,7 @@ def _read(session: Session) -> Catalog:
         catalog.courses[row.course_id] = CourseFacts(
             course_id=row.course_id,
             title=row.title,
-            description=" ".join((row.description or "").split()),
+            description=" ".join(re.sub(r"\[IAI Code[^\]]*\]", "", row.description or "").split()),
             credit_hours=row.credit_hours,
             prerequisite_text=row.prerequisites,
             tags=tuple(row.career_tags or ()),

@@ -80,6 +80,10 @@ def main_course(turn: Turn) -> CourseFacts | None:
 def options_of(turn: Turn) -> list[CourseFacts]:
     """The alternatives in "A or B", "it or C", "which of them"."""
     ids = turn.named or turn.ordinal or described(turn)
+    if not ids and turn.context.focus and len(turn.context.courses) > 2 and turn.has("(?:is|was|are) (?:it|that one|this one|that|this)"):
+        # "Is that one worse?": the course in focus against the student's last one.
+        own = [i for i in [*turn.mentioned[::-1], *turn.done[::-1]] if i not in turn.context.focus and turn.catalog.get(i)][:1]
+        ids = [*own, turn.context.focus[0]] if own else []
     if len(ids) >= 2:
         chosen = ids
     elif len(ids) == 1:

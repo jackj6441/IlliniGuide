@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.services.advisor.catalog import Catalog, CourseFacts
 from app.services.advisor.context import ConversationContext, PlanOptions, Selection
+from app.services.advisor.goals import goal_by_key, goal_of
 from app.services.advisor.language import Turn, read_limits
 from app.services.advisor.lists import reasons_for, select
 from app.services.advisor.phrases import (
@@ -20,7 +21,7 @@ from app.services.advisor.phrases import (
     restrictions,
     summary,
 )
-from app.services.advisor.planning import HARD_GPA, build_plan, courses_needed, first_conflict, in_semesters, is_hard, same_term_outside
+from app.services.advisor.planning import HARD_GPA, build_plan, courses_needed, in_semesters, is_hard, same_term_outside
 from app.services.advisor.topics import topic_label, topic_score
 from app.services.tools.directions import find_direction
 
@@ -34,32 +35,6 @@ FOUNDATIONS = {
 NOT_A_DEGREE_MAP = (
     "This only uses catalog prerequisites and grades. I don't have degree requirements, so check it with an advisor."
 )
-_ASK = (
-    r"(?:make|build|give|create|need|want|help)(?: \w+){0,5} (?:plan|schedule|roadmap)|plan (?:my|out|the|for|next)|"
-    r"(?:next|my) (?:[2-4]|few|couple(?: of)?) semesters|\d[- ]?(?:course|semester|class) (?:plan|schedule)|"
-    r"what (?:should|can|do) i take (?:next|this) (?:year|semester|term)|map out|course plan"
-)
-_SAME_PLAN = r"why (?:that|this) order|too heavy|too much|lighter|easier|hard (?:ones?|classes|courses)|hard class|swap|replace|instead|drop|remove|move|add"
-
-
-def way_to(turn: Turn) -> Reply | None:
-    """"Fastest path to CS 433", "what do I still need for ECE 411, in order?"."""
-    how_long = turn.has("how (?:long|many semesters|many terms)")
-    asks = how_long or turn.has(
-        r"(?:fastest|quickest|shortest) (?:path|way|route)|path to|get (?:to|into)|what order|in order|which order|"
-        r"what do i (?:still )?need|from (?:zero|scratch)|before i can|roadmap to|when (?:should|can|could) i take|"
-        r"work (?:up|my way) to"
-    )
-    if not asks or (turn.has("what do i need") and not turn.done and not turn.has("order|still|path")):
-        return None
-    group = turn.several() if turn.has("them|those|these|both") and not turn.named else []
-    if len(group) >= 2:
-        return order_of(turn, group)
-    target = turn.one()
-    if target is None and how_long and turn.context.courses:
-        target = turn.context.courses[-1]
-    course = turn.catalog.get(target) if target else None
-    return path_to(turn, course) if course else None
 
 
 def path_to(turn: Turn, course: CourseFacts) -> Reply:
@@ -76,8 +51,11 @@ def path_to(turn: Turn, course: CourseFacts) -> Reply:
         return about_courses("path", "\n".join(filter(None, [f"You can take {name} now{have}.", hard, also])), [course.course_id])
     terms = in_semesters(turn.catalog, needed, done)
     before = len(terms) - 1
+    seasons = _seasons(turn, len(terms))
     lead = f"{name} is {before} semester{'s' if before != 1 else ''} of prerequisites away{'' if done else ', starting from zero'}. The shortest order:"
-    lines = [f"{number}. {_term_line(turn.catalog, term)}" for number, term in enumerate(terms, 1)]
+    if seasons:
+        lead = f"The earliest is **{seasons[-1]}**, if each course is offered when you need it:"
+    lines = [f"{seasons[number - 1] + ': ' if seasons else f'{number}. '}{_term_line(turn.catalog, term)}" for number, term in enumerate(terms, 1)]
     outside = sorted(item for item in needed if turn.catalog.get(item) is None)
     notes = [hard, also]
     if outside:
@@ -91,6 +69,20 @@ def path_to(turn: Turn, course: CourseFacts) -> Reply:
     notes.append("It assumes each course is offered when you need it.")
     order = [item for term in terms for item in term if turn.catalog.get(item)]
     return about_courses("path", "\n".join([lead, *lines, *filter(None, notes)]), order, [course.course_id])
+
+
+def _seasons(turn: Turn, count: int) -> list[str]:
+    """"Starting this spring": name the terms instead of numbering them."""
+    match = re.search(r"\b(?:start\w*|from|begin\w*)\b[^.?!]{0,15}\b(spring|fall)\b(?: (20\d\d))?", turn.text, re.I)
+    if match is None:
+        return []
+    spring, year = match.group(1).lower() == "spring", int(match.group(2) or 0)
+    names = []
+    for number in range(count):
+        later = (number + (0 if spring else 1)) // 2
+        word = "spring" if (number % 2 == 0) == spring else "fall"
+        names.append(f"{word} {year + later}" if year else word if not later else f"{word}, {later} year{'s' if later > 1 else ''} later")
+    return names
 
 
 def order_of(turn: Turn, group: list[str]) -> Reply | None:
@@ -141,17 +133,28 @@ def subject_of(turn: Turn, default: str = "") -> str:
 _START = {"ECE": (["ECE 110", "ECE 120"], ["ECE 220", "ECE 210"]), "CS": (["CS 124"], ["CS 128", "CS 173", "CS 225"])}
 
 
-def start_here(session: Session, turn: Turn) -> Reply | None:
-    """A first-year student: name the first courses, then where they lead."""
-    fresh = turn.has(r"freshm[ae]n|first[- ]year|incoming|new student|never (?:coded|programmed)|no (?:programming|coding) experience|beginner")
-    if turn.named or turn.done or not fresh or not turn.has("what|which|where|start|first|should|take"):
-        return None
-    return first_courses(session, turn)
+def _both_starts(turn: Turn) -> Reply:
+    lead = "That's fine: the first courses assume no experience." if turn.has("never|no experience|beginner|scared") else "Try one first course from each side:"
+    code, circuits = turn.catalog.get("CS 124"), turn.catalog.get("ECE 110")
+    lines = [
+        lead,
+        f"- **CS 124** is the first programming course, and the start of CS. It lists only high-school math. Average GPA {gpa(code)}.",
+        f"- **ECE 110** is the first electronics course, and the start of ECE. It lists no prerequisites. Average GPA {gpa(circuits)}.",
+        "If you want to learn to program, or you're undecided, start with **CS 124**. Next come **CS 128** and **CS 173** for CS, or **ECE 120** and **ECE 220** for ECE. ECE 120 is restricted to ECE majors.",
+        "Are you leaning toward software or hardware? I can lay out the next semesters.",
+    ]
+    return about_courses("start", "\n".join(lines), ["CS 124", "ECE 110"], ["CS 124"])
 
 
 def first_courses(session: Session, turn: Turn) -> Reply:
     subject = subject_of(turn)
-    if not turn.has("ece|cs|compe|computer|electrical"):
+    named = [s for s, p in (("ECE", "ece|ee|comp ?e|electrical|computer engineering"), ("CS", "cs|computer science")) if turn.has(p)]
+    # A question about programming, or a student who is undecided, gets both.
+    if len(named) != 1 and find_direction(turn.text) is None and not any(turn.catalog.get(i) for i in turn.done) and (
+        len(named) == 2 or turn.has("undeclared|undecided|not sure|programm\\w+|cod(?:e|ed|ing)|never")
+    ):
+        return _both_starts(turn)
+    if not named:
         subject = "CS" if find_direction(turn.text) in ("ai_ml", "software_engineering", "data_science", "security") else "ECE"
     now, later = _START[subject]
     lines = [f"Start with {bold(now)}{'. You can take them in the same semester' if len(now) > 1 else ''}. That is the normal beginning for {subject}, and neither needs an earlier ECE/CS course." if len(now) > 1
@@ -182,10 +185,6 @@ def first_courses(session: Session, turn: Turn) -> Reply:
 # --- plans ------------------------------------------------------------------
 
 
-def plan(session: Session, turn: Turn) -> Reply | None:
-    return make_plan(session, turn) if turn.has(_ASK) else None
-
-
 def make_plan(session: Session, turn: Turn, keep: list[str] | None = None, lead: str = "") -> Reply:
     """A new plan from the limits in the message. ``keep`` courses come first."""
     options = PlanOptions()
@@ -208,6 +207,10 @@ def make_plan(session: Session, turn: Turn, keep: list[str] | None = None, lead:
     selection.direction = direction
     if direction is None:
         selection.topics = turn.topics[:3] or selection.topics
+        selection.any_topic = len(selection.topics) > 1
+    if goal := goal_of(turn) or (None if turn.topics or find_direction(turn.text) else goal_by_key(turn.context.selection.goal if turn.context.selection else None)):
+        selection.goal, selection.direction, selection.topics, selection.any_topic = goal.key, None, list(goal.topics), True
+        direction = None
     if match := re.search(r"(?:no more than|at most|max(?:imum)?|under|up to|within|only)\s*(?:of\s*)?(\d{1,2}) (?:credits?|hours|credit hours)", turn.text, re.I):
         options.max_credits = max(1, min(24, int(match.group(1))))
         options.per_term = max(options.per_term, 3)
@@ -229,7 +232,7 @@ def plan_until(turn: Turn, target: CourseFacts) -> Reply | None:
     lead = f"With up to {options.per_term} of these per semester, you can take **{target.course_id}** in semester {len(terms)}:"
     if len(terms) > 6:
         return path_to(turn, target)
-    reply = _render(turn, terms, Selection(), options, lead)
+    reply = render(turn, terms, Selection(), options, lead)
     reply.context.focus = [target.course_id]
     return reply
 
@@ -240,7 +243,7 @@ def _read_hard_limit(turn: Turn, options: PlanOptions) -> None:
         options.max_hard = 1 if match.group(1) == "one" else min(5, int(match.group(1)))
 
 
-def _wanted(session: Session, turn: Turn, selection: Selection, subject: str) -> list[str]:
+def wanted_courses(session: Session, turn: Turn, selection: Selection, subject: str) -> list[str]:
     if selection.direction or selection.topics:
         pool = selection.model_copy(update={"subject": selection.subject})
         by_gpa = selection.order == "gpa_high"
@@ -248,7 +251,13 @@ def _wanted(session: Session, turn: Turn, selection: Selection, subject: str) ->
         found = [c for c in select(session, turn, pool) if c.number < 500 or selection.graduate]
         if by_gpa:
             found.sort(key=lambda c: -(c.gpa or 0))
-        return [c.course_id for c in found[:14]]
+        ids = [c.course_id for c in found[:14]]
+        # Once the goal's own courses run out, common ones fill the plan.
+        known = turn.catalog.expand([*ids, *selection.excluded]) | turn.done_set
+        fill = [i for i in FOUNDATIONS[subject] if i not in known and (c := turn.catalog.get(i))
+                and c.number >= 200 and (not selection.min_gpa or (c.gpa or 0) >= selection.min_gpa)
+                and not (selection.no_math and c.is_math_heavy)]
+        return [*ids, *fill]
     base = [i for i in FOUNDATIONS[subject] if i not in turn.done_set and i not in selection.excluded]
     if selection.min_gpa:
         base = [i for i in base if (c := turn.catalog.get(i)) and (c.gpa or 0) >= selection.min_gpa]
@@ -261,20 +270,23 @@ def show_plan(
 ) -> Reply:
     """Build a plan; ``keep`` lists planned courses that should stay."""
     subject = subject_of(turn)
-    wanted = _wanted(session, turn, selection, subject)
+    wanted = wanted_courses(session, turn, selection, subject)
     if keep:
         wanted = list(dict.fromkeys([*keep, *wanted]))
     made = build_plan(turn.catalog, wanted, turn.done_set, options, subject)
     if not made.terms:
         return Reply("plan", "I couldn't build a plan with those limits. Tell me which courses you've completed and what you want to work toward.", [], turn.context)
+    career = goal_by_key(selection.goal)
     goal = selection.direction or (selection.topics[0] if selection.topics else None)
     if not lead:
-        what = f"toward {topic_label(goal)}" if goal else f"with common early {subject} courses"
+        what = f"toward {career.label if career else topic_label(goal or '')}" if goal else f"with common early {subject} courses"
         lead = f"Here is a {len(made.terms)}-semester plan {what}:" if len(made.terms) > 1 else f"For next semester, {what}:"
-    return _render(turn, made.terms, selection, options, lead)
+    if len(made.terms) < options.terms:
+        lead += f" (I stopped at {len(made.terms)}: nothing else fits your goal and limits.)"
+    return render(turn, made.terms, selection, options, lead)
 
 
-def _render(
+def render(
     turn: Turn, terms: list[list[str]], selection: Selection, options: PlanOptions, lead: str
 ) -> Reply:
     planned = [item for term in terms for item in term]
@@ -297,6 +309,8 @@ def _render(
         notes = [f"One semester now has {worst} courses with an average GPA under {HARD_GPA}, which is a heavy load."]
     if options.max_credits:
         notes.append(f"Each semester stays within {options.max_credits} credit hours, counting the lower option of variable-credit courses.")
+    if selection.min_gpa:
+        notes.append(f"Every ECE/CS course averages at least {selection.min_gpa:g}, except where another course needs it." if any((c := turn.catalog.get(i)) and (c.gpa or 0) < selection.min_gpa for i in planned) else f"Every ECE/CS course averages at least {selection.min_gpa:g}.")
     if selection.no_math:
         notes.append("I left out courses that look math-heavy.")
     if not turn.done:
@@ -325,12 +339,6 @@ def _reason(turn: Turn, item: str, planned: list[str]) -> str:
     return "You have its prerequisites." if course.clauses and turn.done else "No earlier course needed." if not course.clauses else f"Needs {requirements(course.clauses)}."
 
 
-def change_plan(session: Session, turn: Turn) -> Reply | None:
-    if not turn.has(_SAME_PLAN + "|why|something else|anything else|semesters?|put|include|per term"):
-        return None
-    return edit_plan(session, turn)
-
-
 def edit_plan(session: Session, turn: Turn) -> Reply | None:
     context = turn.context
     if context.kind != "plan" or not context.plan:
@@ -340,8 +348,6 @@ def edit_plan(session: Session, turn: Turn) -> Reply | None:
     if turn.has("why"):
         picked = turn.named or turn.ordinal
         return explain_plan(turn, picked[:1])
-    if edited := _edit(turn, selection, options):
-        return edited
     if resized := _resize(session, turn, selection, options):
         return resized
     if turn.has("too (?:heavy|much|hard)|lighter|overload\\w*"):
@@ -362,15 +368,6 @@ def edit_plan(session: Session, turn: Turn) -> Reply | None:
         options.max_hard = 1
         return show_plan(session, turn, selection, options, "Here is the plan with hard courses kept apart:")
 
-    gone = [*turn.named, *turn.ordinal] or (context.focus[:1] if turn.says_it else [])
-    if not gone and turn.topics:
-        gone = [i for i in context.courses if (c := turn.catalog.get(i)) and any(topic_score(c, t) > 0 for t in turn.topics)][:1]
-    if turn.has("drop|remove|swap|replace|something else|anything else|instead") and gone:
-        selection.excluded = list(dict.fromkeys([*selection.excluded, *gone]))
-        selection, _ = read_limits(turn, selection)
-        selection.open_only, selection.order = False, "fit"
-        return show_plan(session, turn, selection, options, f"Without {bold(gone)}, the plan becomes:",
-                          [i for i in context.courses if i not in gone])
     return None
 
 
@@ -388,60 +385,20 @@ def _resize(session: Session, turn: Turn, selection: Selection, options: PlanOpt
     return show_plan(session, turn, selection, options, lead, turn.context.courses)
 
 
-def _edit(turn: Turn, selection: Selection, options: PlanOptions) -> Reply | None:
-    """"Add ECE 385", "move the second one to semester 1"."""
-    old = turn.context.plan
-    move = turn.has("move|put|push|switch|shift")
-    picked = turn.named or turn.ordinal or (turn.context.focus[:1] if turn.says_it else [])
-    if len(picked) != 1 or not (move or turn.has("add|include|fit in")) or turn.has("don'?t|without|instead"):
-        return None
-    item = picked[0]
-    course = turn.catalog.get(item)
-    if course is None:
-        return None
-    name = f"**{item}**"
-    if item in turn.done_set:
-        return Reply("plan", f"You've already completed {name}, so it doesn't need a place in the plan.", turn.context.courses, turn.context)
-    where = re.search(r"\b(?:semester|term|sem) ([1-6])\b|\b(first|second|third|next|last|earlier|later) (?:semester|term|sem)\b|\b(earlier|later)\b", turn.text, re.I)
-    rest = [[i for i in term if i != item] for term in old]
-    now = next((n for n, term in enumerate(old) if item in term), None)
-    slots: list[int] = list(range(len(old)))
-    if where:
-        word = (where.group(2) or where.group(3) or "").lower()
-        slot = int(where.group(1)) - 1 if where.group(1) else {
-            "first": 0, "next": 0, "second": 1, "third": 2, "last": len(old) - 1,
-            "earlier": (now or 0) - 1, "later": (len(old) - 1 if now is None else now + 1),
-        }[word]
-        slots = [slot]
-    elif now is not None:
-        return Reply("plan", f"{name} is already in semester {now + 1}.", turn.context.courses, turn.context)
-    conflict = None
-    for slot in slots:
-        if not 0 <= slot <= min(len(old), 5):
-            continue
-        terms = [list(term) for term in rest] + ([[]] if slot == len(old) else [])
-        if len(terms[slot]) >= 5:
-            continue
-        terms[slot].append(item)
-        terms = [term for term in terms if term]
-        conflict = first_conflict(turn.catalog, terms, turn.done_set)
-        if conflict is None:
-            options.terms, options.per_term = len(terms), max(options.per_term, *(len(t) for t in terms))
-            reply = _render(turn, terms, selection, options, f"Done, {name} is in semester {slot + 1}:")
-            reply.context.focus = [item]
-            return reply
-    if conflict is None:
-        return None
-    blocked, needs = conflict
-    place = f"in semester {slots[0] + 1}" if len(slots) == 1 else "in this plan yet"
-    text = f"That doesn't work {place}: **{blocked}** needs {requirements(needs)} in an earlier semester. I left the plan as it was."
-    return Reply("plan", text, turn.context.courses, turn.context)
-
-
 def explain_plan(turn: Turn, picked: list[str]) -> Reply:
     lines = ["Two things decide the order: prerequisites, then keeping low-GPA courses apart."]
-    if picked and (first := turn.catalog.get(picked[0])) and (reasons := [r for r in reasons_for(turn, first) if "tagged" in r or "catalog text" in r]):
+    if picked and (first := turn.catalog.get(picked[0])) and (reasons := [r for r in reasons_for(turn, first) if "it fits" in r or "catalog text" in r]):
         lines.append(f"**{first.course_id}** is there because {listing(reasons)}.")
+    asked = turn.named[:1] or turn.context.focus[:1]
+    if turn.has("(?:not|isn't|cant?|can't)\\b[^?]*(?:first|earlier|sooner|semester 1)|stopping|blocking") and asked and (one := turn.catalog.get(asked[0])):
+        at = next((n for n, t in enumerate(turn.context.plan, 1) if one.course_id in t), 0)
+        missing = turn.catalog.unmet(one, turn.done_set)
+        if at > 1 and missing:
+            before = [i for t in turn.context.plan[: at - 1] for i in t if any(turn.catalog.expand([i]) & c.course_ids() for c in missing)]
+            text = f"Yes: you don't have {requirements(missing)} yet, and **{one.course_id}** needs that first."
+            if before:
+                text += f" The plan puts {bold(before)} before it, so semester {at} is the earliest."
+            return Reply("plan", text, turn.context.courses, turn.context)
     for number, term in enumerate(turn.context.plan, 1):
         for item in term:
             if picked and item not in picked:

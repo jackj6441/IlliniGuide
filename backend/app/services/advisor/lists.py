@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.services.advisor.catalog import Catalog, CourseFacts
 from app.services.advisor.context import ConversationContext, Selection
+from app.services.advisor.goals import goal_by_key
 from app.services.advisor.language import Turn, read_limits
 from app.services.advisor.phrases import (
     GPA_NOTE,
@@ -18,7 +19,7 @@ from app.services.advisor.phrases import (
     listing,
     term_name,
 )
-from app.services.advisor.topics import topic_label, topic_score, word_score
+from app.services.advisor.topics import TOPICS, topic_label, topic_score, word_score
 from app.services.tools.directions import find_direction
 from app.services.tools.recommend_tools import recommend_courses
 
@@ -39,6 +40,14 @@ _STOP_WORDS = frozenset(
 
 
 # Subjects that extend a direction once its tagged courses run out.
+_CHATTER = frozenset(
+    """infrastructure infra taken wanna gonna already basic better career chill classes completed currently doing electives enough experience final finish finished focus
+    freshman going graduate hands happy heavy honest honestly incoming interest interests international last long masters maybe
+    minimum moment month months nothing number numbers offers people person phd pretty previous question questions realistic
+    really related requirement research right scared science second single slow specific specifically start started stuff
+    summer super systems tough touch transfer undeclared understand university upcoming using week weeks whole working world
+    worried worth years practical theory technical early group modern professor simple state three types various write""".split()
+)
 _SUBJECTS_OF = {
     "ai_infra": ("gpu",), "ai_ml": ("machine_learning", "deep_learning"),
     "systems": ("operating_systems", "distributed"), "security": ("security", "crypto"),
@@ -65,6 +74,8 @@ def describe(selection: Selection) -> str:
     parts = [f"{order}{level}{selection.subject or 'ECE/CS'} courses"]
     if subjects:
         parts.append(f"on {listing(subjects, 'or' if selection.any_topic else 'and')}")
+        if selection.words and selection.topics:
+            parts.append(f"(first those that mention {listing(selection.words, 'or')})")
     if selection.requires:
         parts.append(f"that list {selection.requires} as a prerequisite")
     limits = []
@@ -78,6 +89,9 @@ def describe(selection: Selection) -> str:
         parts.append(f"{'and' if limits else 'with'} at least {selection.min_students} students of grade data")
     if selection.no_math:
         parts.append("that don't look math-heavy")
+    if selection.no_projects or selection.no_labs:
+        what = listing([*(["projects or teamwork"] if selection.no_projects else []), *(["labs"] if selection.no_labs else [])], "or")
+        parts.append(f"with no {what} in the catalog text,")
     if selection.open_only:
         parts.append("whose prerequisites you have")
     return " ".join(parts)
@@ -105,6 +119,8 @@ def select(session: Session, turn: Turn, selection: Selection) -> list[CourseFac
             continue
         if selection.no_math and course.is_math_heavy:
             continue
+        if (selection.no_projects and course.has_projects) or (selection.no_labs and course.has_labs) or course.is_dormant:
+            continue
         if selection.open_only and not catalog.is_open(course, turn.done_set):
             continue
         if selection.credits is not None and not (course.credits and course.credits[0] <= selection.credits <= course.credits[1]):
@@ -113,6 +129,10 @@ def select(session: Session, turn: Turn, selection: Selection) -> list[CourseFac
         if course.students < (selection.min_students if selection.min_students is not None else least):
             continue
         chosen.append(course)
+
+    if not selection.graduate and selection.level is None and sum(c.number < _GRADUATE_LEVEL for c in chosen) >= 3:
+        # No 500-level course that an undergraduate can't enter yet.
+        chosen = [c for c in chosen if c.number < _GRADUATE_LEVEL or not turn.done_set or catalog.is_open(c, turn.done_set)]
 
     def key(course: CourseFacts) -> tuple[float, float, float]:
         average = course.gpa or 0.0
@@ -157,6 +177,14 @@ def _fit_scores(session: Session, turn: Turn, selection: Selection) -> dict[str,
         shown = turn.catalog.expand(selection.excluded)
         # "Anything else?": once the good matches are shown, weaker ones count.
         scores = {key: value for key, value in scores.items() if key not in shown}
+        if goal := goal_by_key(selection.goal):
+            for place, item in enumerate(goal.core):
+                if item in courses and item not in shown:
+                    scores[item] = 20.0 - place
+        for item in courses.values() if selection.words else ():
+            hits = sum(word_score(item, [word]) > 0 for word in selection.words)
+            if hits and item.course_id not in shown:
+                scores[item.course_id] = scores.get(item.course_id, 0) + 5.0 * hits
         strong = {key: value for key, value in scores.items() if value >= least}
         return strong if len(strong) >= 2 else scores
     if selection.words:
@@ -185,6 +213,8 @@ def show(turn: Turn, selection: Selection, found: list[CourseFacts], lead: str =
         notes.append(f"Only courses with at least {least} graded students. {GPA_NOTE}")
     if len(found) > len(shown):
         notes.append(f"{len(found) - len(shown)} more match; ask for more, or add a limit such as a level or GPA.")
+    if selection.no_projects or selection.no_labs:
+        notes.append("The catalog text can leave such things out, so check the syllabus.")
     if turn.has("exams?|midterms?|finals"):
         notes.append("I have no data on exams, so I couldn't filter by that.")
     if notes:
@@ -200,42 +230,10 @@ def list_context(ids: list[str], selection: Selection | None) -> ConversationCon
 
 # --- first question -------------------------------------------------------
 
-_SEARCH = (
-    r"which courses?|what courses?|which classes|what classes|courses?|classes|class (?:on|about|in|for)|"
-    r"recommend|suggest|electives?|interested in|want to (?:learn|study|do)|wanna (?:learn|study|do)|"
-    r"what teaches|cover|covers|teach|teaches|anything (?:on|about)|specializ\w+|focus on|good for|into"
-)
 _BROAD = re.compile(
     r"\b(?:career|job|infrastructure|infra|engineer|ml systems|recommend|good for|prepare|become|direction|interested in)\b",
     re.IGNORECASE,
 )
-
-
-def search(session: Session, turn: Turn) -> Reply | None:
-    """A new list from filters, a direction or a subject."""
-    selection, limited = read_limits(turn)
-    direction = find_direction(turn.text)
-    specific = turn.topics and not (direction and _BROAD.search(turn.text) and is_broad(turn))
-    if specific:
-        selection.topics = turn.topics[:3]
-    elif direction:
-        selection.direction = direction
-    asks = turn.has(_SEARCH)
-    if not (specific or direction):
-        if not limited or not (asks or turn.has("class|course|something")):
-            return _by_words(session, turn, selection) if asks else None
-        if selection.order == "fit":
-            selection.order = "gpa_high" if selection.min_gpa else "enrollment"
-            selection.limit = 6 if selection.limit == 5 else selection.limit
-    elif not asks and len(turn.text.split()) > 6 and not limited:
-        return None
-    if selection.direction and selection.order == "fit" and not limited:
-        return None  # the recommendation tool answers plain directions
-
-    found = select(session, turn, selection)
-    if found:
-        return show(turn, selection, found)
-    return nothing(session, turn, selection)
 
 
 def names_an_area(turn: Turn) -> bool:
@@ -249,16 +247,6 @@ def is_broad(turn: Turn) -> bool:
     return set(turn.topics) <= broad
 
 
-def _by_words(session: Session, turn: Turn, selection: Selection) -> Reply | None:
-    """A subject without a topic entry: search the catalog text for it."""
-    words = words_in(turn)
-    if not words:
-        return None
-    selection.words = words
-    found = select(session, turn, selection)
-    return show(turn, selection, found) if found else None
-
-
 def words_in(turn: Turn) -> list[str]:
     """The subject words after "about", "in", "learn" and the like."""
     match = re.search(
@@ -270,13 +258,30 @@ def words_in(turn: Turn) -> list[str]:
     return [_stem(item)[:30] for item in words] if 1 <= len(words) <= 3 else []
 
 
+def rare_words(turn: Turn) -> list[str]:
+    """Words of the question that only a few catalog texts use, such as
+    "superconducting" or "privacy". They say more than a broad topic."""
+    text = turn.text
+    for topic in TOPICS:
+        text = topic.asked.sub(" ", text)
+    text = re.sub(r"\b[A-Z]{2,4} \d{3}\b", " ", text).lower()
+    words = [w for w in dict.fromkeys(re.findall(r"[a-z][a-z-]{4,}", text)) if w not in _STOP_WORDS and w not in _CHATTER]
+    found = []
+    for word in words:
+        pattern = re.compile(rf"\b{re.escape(_stem(word))}", re.I)
+        uses = sum(bool(pattern.search(f"{c.title} {c.description}")) for c in turn.catalog.courses.values())
+        if 1 <= uses <= 12:
+            found.append(_stem(word)[:30])
+    return found[:4]
+
+
 def _stem(word: str) -> str:
     return re.sub(r"(?:ies|es|s|ing)$", "", word) if len(word) > 5 else word
 
 
 def nothing(session: Session, turn: Turn, selection: Selection) -> Reply:
     """Say which filters gave nothing, then loosen the strictest one."""
-    wanted = describe(selection)
+    plain = describe(selection).removeprefix("the ").removeprefix("highest-GPA ")
     if len(selection.topics) > 1 and not selection.any_topic:
         lines = [f"No single course covers {listing(topic_label(i) for i in selection.topics)} in its catalog text. The closest for each:"]
         ids: list[str] = []
@@ -290,13 +295,19 @@ def nothing(session: Session, turn: Turn, selection: Selection) -> Reply:
     if broader and selection.excluded:
         wide = selection.model_copy(update={"topics": [], "direction": broader})
         if found := select(session, turn, wide):
-            return show(turn, wide, found, f"That was everything on {topic_label(selection.topics[0])} itself. More tagged for {topic_label(broader)}:")
+            return show(turn, wide, found, f"That was everything on {topic_label(selection.topics[0])} itself. More on {topic_label(broader)}:")
     if selection.excluded and selection.direction and selection.level is None:
         advanced = selection.model_copy(update={"level": 5})
         if found := select(session, turn, advanced):
             return show(turn, advanced, found, f"That was everything below 500 level. More graduate courses on {topic_label(selection.direction)}:")
+    if selection.subject:
+        other = selection.model_copy(update={"subject": None})
+        if found := select(session, turn, other):
+            return show(turn, other, found, f"{selection.subject} has no such course, but {'CS' if selection.subject == 'ECE' else 'ECE'} does. Here are {describe(other)}:")
     for change in (
         {"open_only": False},
+        {"credits": None},
+        {"no_projects": False, "no_labs": False},
         {"no_math": False},
         {"min_gpa": None, "max_gpa": None},
         {"level": None, "graduate": False},
@@ -305,9 +316,9 @@ def nothing(session: Session, turn: Turn, selection: Selection) -> Reply:
         if loose == selection:
             continue
         if found := select(session, turn, loose):
-            return show(turn, loose, found, f"I found no {wanted}. The closest are {describe(loose)}:")
+            return show(turn, loose, found, f"I found no {plain}. The closest are {describe(loose)}:")
     more = " beyond the ones already shown" if selection.excluded else ""
-    return Reply("course_search", f"I have no {wanted}{more}.", [], turn.context)
+    return Reply("course_search", f"I have no {plain}{more}.", [], turn.context)
 
 
 # --- follow-ups -----------------------------------------------------------
@@ -340,6 +351,9 @@ def change_list(session: Session, turn: Turn) -> Reply | None:
 
     subject_change = bool(turn.topics) and not turn.has("one (?:for|on)")
     limited, changed = read_limits(turn, selection)
+    if changed and turn.has("does (?:that|this|it) change|change (?:your|the|my) (?:list|answer|mind)"):
+        if found := select(session, turn, limited):
+            return show(turn, limited, found, f"Yes, it does. Here are {describe(limited)}:")
     if turn.has(_ELSE):
         limited.excluded = _bounded([*selection.excluded, *context.courses])
         found = select(session, turn, limited)
@@ -365,13 +379,6 @@ def change_list(session: Session, turn: Turn) -> Reply | None:
         keep = [item for item in context.courses if item not in gone]
         return _refill(session, turn, selection, keep, "Updated.")
     return None
-
-
-def swap(session: Session, turn: Turn) -> Reply | None:
-    """"Swap the ML one for something less mathy"."""
-    if turn.context.kind == "plan" or not turn.has("swap|replace|switch|trade"):
-        return None
-    return exchange(session, turn)
 
 
 def exchange(session: Session, turn: Turn) -> Reply | None:
@@ -426,9 +433,11 @@ def reasons_for(turn: Turn, course: CourseFacts) -> list[str]:
     selection = turn.context.selection or Selection()
     for topic in selection.topics:
         if topic_score(course, topic) > 0:
-            reasons.append(f"its catalog text is about {topic_label(topic)}")
-    if selection.direction and selection.direction in course.tags:
-        reasons.append(f"it is tagged for {topic_label(selection.direction)}")
+            reasons.append(f"its catalog text mentions {topic_label(topic)}")
+    if (goal := goal_by_key(selection.goal)) and course.course_id in goal.core:
+        reasons.insert(0, f"it fits {goal.label}")
+    elif selection.direction and selection.direction in course.tags:
+        reasons.append(f"it fits {topic_label(selection.direction)}")
     if selection.level and course.number // 100 == selection.level:
         reasons.append(f"it is {selection.level}00-level")
     if turn.done and turn.catalog.is_open(course, turn.done_set):
@@ -451,7 +460,7 @@ def _by_topic(turn: Turn) -> list[str]:
 
 def _refill(session: Session, turn: Turn, selection: Selection, keep: list[str], lead: str) -> Reply:
     found = select(session, turn, selection)
-    kept = [course for item in keep if (course := turn.catalog.get(item))]
+    kept = [course for item in keep if item not in turn.done_set and (course := turn.catalog.get(item))]
     fresh = [item for item in found if item.course_id not in keep]
     merged = [*kept, *fresh[: max(0, selection.limit - len(kept))]]
     added = [item.course_id for item in merged if item.course_id not in keep]
@@ -468,17 +477,6 @@ def _bounded(ids: list[str]) -> list[str]:
 
 
 _ONLY_NUMBERS = re.compile(r"\b(?:above|over|below|under|at least)\s+[2-4](?:\.\d)?\b", re.IGNORECASE)
-
-
-def pick_from_shown(turn: Turn) -> Reply | None:
-    """"Which of those is easiest?", "do any need only CS 225?"."""
-    catalog = turn.catalog
-    only_needs = len(turn.named) == 1 and turn.has("only|just") and turn.has("needs?|requires?|prerequisites?")
-    asked = turn.context.courses if only_needs else turn.several()
-    shown = [course for item in asked if (course := catalog.get(item))]
-    if len(shown) < 2:
-        return None
-    return rank_shown(turn, shown, only_needs)
 
 
 def rank_shown(turn: Turn, shown: list[CourseFacts], only_needs: bool = False, order: str = "") -> Reply | None:
@@ -528,7 +526,18 @@ def rank_shown(turn: Turn, shown: list[CourseFacts], only_needs: bool = False, o
         ranked = sorted(shown, key=lambda item: item.students, reverse=not small)
         top = ranked[0]
         lines = [f"**{top.course_id}** is the {'smallest' if small else 'biggest'}, by graded students since 2021:"]
-        lines += [f"- **{i.course_id}**: {i.students:,} in total{_latest(i)}" for i in ranked]
+        if small and any(i.students for i in ranked):
+            ranked.sort(key=lambda item: item.students or 10**6)
+            top = ranked[0]
+        known = [i for i in ranked if i.students]
+        if not known:
+            return _chosen(turn, "I can't rank them: none of them has published enrollment numbers.", ids, [])
+        if len(known) == 1 and len(ranked) > 1:
+            lines = [f"I can't rank them: only **{known[0].course_id}** has published numbers ({known[0].students:,} graded students since 2021). Small sections are withheld."]
+            top = known[0]
+        else:
+            lines[0] = f"**{top.course_id}** is the {'smallest' if small else 'biggest'}, by graded students since 2021:"
+            lines += [f"- **{i.course_id}**: {i.students:,} in total{_latest(i)}" if i.students else f"- **{i.course_id}**: no published numbers" for i in ranked]
         return _chosen(turn, "\n".join(lines), ids, [top.course_id])
     high = turn.has(
         r"eas(?:y|ier|iest)|(?:best|highest|high|higher|better) (?:average )?gpas?|least (?:hard|difficult)|gentler|safest"
@@ -551,6 +560,10 @@ def rank_shown(turn: Turn, shown: list[CourseFacts], only_needs: bool = False, o
         lead = f"**{top.course_id}** has the {word} average GPA ({gpa(top)})"
     else:
         lead = f"By grades, **{top.course_id}** looks {verdict if len(ranked) == 2 else 'the ' + verdict}: it has the {word} average GPA ({gpa(top)})"
+    if close and len(ranked) == 2 and not turn.has("gpas?|grades?"):
+        lead = f"About the same by grades: **{ranked[0].course_id}** averages {gpa(ranked[0])} and **{ranked[1].course_id}** {gpa(ranked[1])}."
+        close = False
+        lead = lead[:-1]
     lead += f", but {ranked[1].course_id} is almost the same ({gpa(ranked[1])})." if close else "."
     lines = [lead, *(f"- **{i.course_id}: {i.title}** — {gpa(i)} ({i.students:,} students)" for i in ranked)]
     missing = [item.course_id for item in shown if item.gpa is None]

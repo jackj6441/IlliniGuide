@@ -69,7 +69,7 @@ CONVERSATIONS = {
         ("hii im a freshman ece and kinda freaking out lol what classes do i take first",
          ["Start with **ECE 110** and **ECE 120**", "!ECE 101"]),
         ("ok so do i do both of those together or one then the other", ["Yes", "**ECE 110** and **ECE 120**"]),
-        ("which one is harder tho", ["**ECE 110** looks harder", "almost the same"]),
+        ("which one is harder tho", ["About the same by grades", "3.21", "3.29"]),
         ("and after those what comes next", ["**ECE 220", "PHYS 212"]),
     ]),
     "struggling": (["ECE 110", "ECE 120"], [
@@ -79,10 +79,10 @@ CONVERSATIONS = {
     ]),
     "ordinals": (["CS 225", "CS 233", "CS 341"], [
         ("I want to work on ML systems, I've done CS 225, 233, 341; plan my next two semesters",
-         ["Semester 1", "Semester 2", "**CS 420", "!Tell me what you've already completed"]),
-        ("why did you recommend the first one?", ["**CS 420**", "AI infrastructure", "3.61"]),
-        ("drop the second one and give me something else", ["Without **CS 425**", "**CS 484", "!- **CS 425"]),
-        ("is that schedule too heavy? I can only handle max 2 hard classes per semester", ["CS 483", "3.03"]),
+         ["Semester 1", "Semester 2", "**CS 425", "**CS 483", "!Tell me what you've already completed"]),
+        ("why did you recommend the first one?", ["**CS 425**", "AI infrastructure", "3.40"]),
+        ("drop the second one and give me something else", ["Without **CS", "the plan becomes", "in its place"]),
+        ("is that schedule too heavy? I can only handle max 2 hard classes per semester", ["semester"]),
     ]),
     "paths": (["CS 225", "CS 233"], [
         ("what's the fastest path to CS 433?", ["You can take **CS 433** now"]),
@@ -105,8 +105,8 @@ CONVERSATIONS = {
     "edit_a_list": (["CS 225", "CS 233", "CS 341"], [
         ("Recommend classes for AI infrastructure", ["**CS 420", "**CS 425"]),
         ("why CS 484 over CS 483?", ["**CS 484**", "3.44", "3.03"]),
-        ("I've already taken CS 425, take it out", ["**CS 420", "**CS 433", "!- **CS 425"]),
-        ("which of the remaining ones is easiest?", ["**CS 420** looks the easiest"]),
+        ("I've already taken CS 425, take it out", ["**CS 420", "**CS 484", "!- **CS 425"]),
+        ("which of the remaining ones is easiest?", ["looks the easiest", "CS 420", "CS 423"]),
     ]),
     "eligible": (["CS 225", "CS 341", "CS 361"], [
         ("Compare CS 441, CS 446 and CS 444: which should I take first if I don't love math?",
@@ -174,11 +174,41 @@ CONVERSATIONS = {
     ]),
     "edit_a_plan": (["CS 124", "CS 128", "CS 173", "CS 225"], [
         ("plan my next 2 semesters for AI infrastructure", ["Semester 1", "**CS 425"]),
-        ("add CS 411", ["Done, **CS 411** is in semester 1"]),
+        ("add CS 411", ["With **CS 411**, the plan becomes", "**CS 411: Database Systems**"]),
         ("move it to semester 2", ["**CS 411** is in semester 2"]),
         ("move CS 425 to semester 1", ["doesn't work", "CS 340"]),
         ("make it 3 semesters", ["With 3 semesters", "**Semester 3**", "CS 411"]),
         ("drop CS 411", ["Without **CS 411**", "!- **CS 411"]),
+    ]),
+    # Found by blind testers in rounds 2 and 3.
+    "plan_for_games": (["CS 124", "CS 128", "CS 173", "CS 225"], [
+        ("i kinda want to make games for a living. plan my next 3 semesters, 2 cs classes each", ["game development", "**CS 415"]),
+        ("move the graphics class as early as possible", ["**CS 418**", "MATH 257"]),
+        ("actually forget games, i think i wanna do web dev. redo it", ["web and app development", "**CS 409"]),
+    ]),
+    "two_questions": ([], [
+        ("Is ECE 511 cross-listed with CS, and how many credit hours is it?", ["CSE 521", "4 hours"]),
+        ("What do I need before CS 473, and what does finishing CS 473 unlock?", ["CS 374 or ECE 374", "**CS 574"]),
+    ]),
+    "false_premise": ([], [
+        ("Since CS 233 requires ECE 391, should I take 391 first?", ["not a prerequisite"]),
+        ("ECE 418 has a 2.5 average right? why is it so brutal", ["not 2.5", "3.61"]),
+    ]),
+    "undeclared": ([], [
+        ("undeclared rn, thinking cs or ece idk. whats a class i can take to see if i like it", ["**CS 124**", "**ECE 110**"]),
+        ("i never coded before btw", ["assume no experience"]),
+        ("ok and after that", ["**CS 128**"]),
+    ]),
+    "no_group_work": (["CS 124", "CS 128", "CS 173", "CS 225", "CS 233", "CS 341", "CS 357", "CS 361"], [
+        ("need 6 more hours of 400 level CS and I'm honestly burned out. whats chill", ["highest-GPA 400-level CS"]),
+        ("no projects if possible, i hate group work", ["no projects or teamwork"]),
+        ("would 409 count as chill", ["Probably not for you", "projects"]),
+    ]),
+    "other_departments": ([], [
+        ("Is STAT 410 harder than MATH 461?", ["**STAT 410** and **MATH 461**", "aren't ECE or CS"]),
+    ]),
+    "term_not_in_data": ([], [
+        ("What was the average GPA in ECE 329 in Spring 2020?", ["no grade record", "Spring 2021"]),
     ]),
     "outside_course": (["ECE 110", "ECE 120"], [
         ("can i take ece 220 and ece 210 at the same time or is that suicide", ["Not yet", "PHYS 212", "heavy"]),

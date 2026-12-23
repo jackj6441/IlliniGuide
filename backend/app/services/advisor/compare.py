@@ -22,23 +22,12 @@ from app.services.advisor.topics import topic_label, topic_score
 from app.services.tools.directions import find_direction
 
 
-def together(turn: Turn) -> Reply | None:
-    """"Can I take A and B at the same time?"."""
-    if not turn.has(
-        r"(?:at )?the same (?:time|semester|term)|together|concurrently|simultaneously|while taking|alongside|both (?:next|this) semester|in one semester"
-    ) or turn.has(r"what (?:should|can|could|else|goes)|what order|which"):
-        return None
-    ids = list(dict.fromkeys([*turn.named, *turn.just_taken])) if turn.named else []
-    if len(ids) < 2:
-        ids = turn.several()
-    courses = [course for item in ids if (course := turn.catalog.get(item))][:4]
-    return share_a_semester(turn, courses) if len(courses) >= 2 else None
-
-
 def share_a_semester(turn: Turn, courses: list[CourseFacts]) -> Reply:
     """Whether these fit in one semester, and how heavy that would be."""
     chosen = [item.course_id for item in courses]
-    done = turn.catalog.expand(item for item in turn.done if item not in chosen)
+    outside = [i for i in turn.named if turn.catalog.get(i) is None]
+    # Calculus II alongside means that calculus I is done.
+    done = (turn.done_set | turn.catalog.implied(outside)) - turn.catalog.expand(chosen)
     problems, blocked_by_pair = [], False
     for course in courses:
         others = [item for item in chosen if item != course.course_id]
@@ -56,7 +45,9 @@ def share_a_semester(turn: Turn, courses: list[CourseFacts]) -> Reply:
         for c in course.clauses
         if c.concurrent_ok and c.course_ids() & turn.catalog.expand(i for i in chosen if i != course.course_id)
     ]
-    doubt = turn.has("bad idea|too much|too hard|crazy|suicide|overkill|too heavy|realistic|doable|crazy|heavy|a lot|survive|insane|load|die|manageable")
+    unseen = [i for i in turn.named if turn.catalog.get(i) is None]
+    job = turn.has("job|part[- ]?time|work(?:ing)?|research|internship")
+    doubt = job or turn.has("bad idea|too much|too hard|crazy|suicide|overkill|too heavy|realistic|doable|crazy|heavy|a lot|survive|insane|load|die|manageable")
     if blocked_by_pair:
         lead = f"No, not {bold(chosen)} together."
     elif problems and done:
@@ -68,6 +59,15 @@ def share_a_semester(turn: Turn, courses: list[CourseFacts]) -> Reply:
     if allowed:
         lead += f" {'; '.join(allowed)}."
     hard = [item for item in courses if is_hard(item)]
+    if doubt and not problems:
+        if len(hard) >= 2 or len(courses) >= 4 or (hard and job):
+            lead = f"I'd avoid it{' with a job' if job else ''}. {lead}"
+        elif hard:
+            lead = f"It's doable but heavy, because {hard[0].course_id} is the hard one. {lead} Keep the rest of the semester light."
+        elif len(courses) == 3 or job:
+            lead = f"Doable, but full{' with a job on the side' if job else ''}. {lead}"
+        else:
+            lead = f"That's a normal load. {lead}"
     if len(hard) >= 2:
         load = f"It would be a heavy semester: {listing(f'{i.course_id} averages {gpa(i)}' for i in hard)}. I'd split them if you can."
     elif len(courses) >= 3:
@@ -78,26 +78,14 @@ def share_a_semester(turn: Turn, courses: list[CourseFacts]) -> Reply:
     if hours:
         low, high = sum(a for a, _ in hours), sum(b for _, b in hours)
         load += f" Together that is {low if low == high else f'{low}–{high}'} credit hours."
+    if unseen:
+        load += f" That is without {listing(unseen)}, which I have no data on."
+    if doubt:
+        load += " I have no weekly hours, so ask someone who took them."
     blocked = {line.split("**")[1] for line in problems}
     if doubt and problems and (free := [i for i in chosen if i not in blocked]):
         load += f" You could take {bold(free)} now and the rest later."
     return about_courses("same_semester", "\n".join([lead, *problems, load]), chosen, [])
-
-
-_CHOICE = (
-    r"same|identical|harder|easier|worse|better|which|first|should i|worth|instead|or should|over|why|vs|versus|"
-    r"compare|difference|bad idea|prefer|start with|between|bigger|larger|size|or"
-)
-
-
-def choose(turn: Turn) -> Reply | None:
-    """A verdict first, then the facts behind it."""
-    pointed = turn.points_back or turn.has("out of|better|worse|harder|easier|instead|first")
-    ids = turn.named if len(turn.named) >= 2 else (turn.several() if pointed else [])
-    courses = [course for item in ids if (course := turn.catalog.get(item))][:4]
-    if len(courses) < 2 or not turn.has(_CHOICE) or (len(turn.ordinal) == 1 and len(turn.named) < 2):
-        return None
-    return choose_from(turn, courses)
 
 
 def choose_from(turn: Turn, courses: list[CourseFacts]) -> Reply:
@@ -170,6 +158,12 @@ def _verdict(turn: Turn, courses: list[CourseFacts]) -> tuple[str, CourseFacts |
             blocked = [c.course_id for c in pool if c not in ready]
             reasons.append(f"you still miss something for {listing(blocked)}")
             pool = ready
+    if turn.has("first|start") and len(pool) == len(courses) and not all(turn.catalog.is_open(c, turn.done_set) for c in pool):
+        away = {c.course_id: len(courses_needed(turn.catalog, c.course_id, turn.done_set, subject)) - 1 for c in pool}
+        near = min(pool, key=lambda c: away[c.course_id])
+        if away[near.course_id] < max(away.values()):
+            pool = [near]
+            reasons.append(f"neither needs the other, and it takes fewer courses to get there ({away[near.course_id]} against {max(away.values())})")
     direction = find_direction(turn.text)
     goals = turn.topics
     scored = {c.course_id: sum(topic_score(c, t) for t in goals) + (1.0 if direction in c.tags else 0) for c in pool}
@@ -197,12 +191,24 @@ def _verdict(turn: Turn, courses: list[CourseFacts]) -> tuple[str, CourseFacts |
             pool = lighter
             reasons.append("its description is the least mathematical")
     top = max(pool, key=lambda c: (c.gpa or 0, c.students))
+    close = len(pool) == 2 and None not in (pool[0].gpa, pool[1].gpa) and abs((pool[0].gpa or 0) - (pool[1].gpa or 0)) < 0.1
+    if close and not turn.has("gpa|grades?|eas\\w+"):
+        reach = {c.course_id: turn.catalog.reach(c.course_id) for c in pool}
+        wide = max(pool, key=lambda c: reach[c.course_id])
+        if reach[wide.course_id] >= 2 * min(reach.values()) + 3:
+            pool = [wide]
+            reasons.append(f"grades are about the same, and far more courses build on it ({reach[wide.course_id]} against {min(reach.values())})")
+            top = wide
     if len(pool) > 1 or not reasons:
-        reasons.append(f"it has the highest average GPA ({gpa(top)})" if top.gpa is not None else "it is the best documented")
+        reasons.append(f"it has the {'higher' if len(courses) == 2 else 'highest'} average GPA ({gpa(top)})" if top.gpa is not None else "it is the best documented")
     neither = turn.has("first|start") and all(not c.clauses for c in courses)
     extra = " Neither needs the other, so you can take them in any order or together." if neither and len(courses) == 2 else ""
     if turn.has("difference|between") and not turn.has("should|which|better"):
         return f"They cover different things. {_contrast(courses)}", None
+    if len(courses) == 2 and len(pool) > 1 and not goals and all(c.tags for c in courses):
+        one, two = ([t for t in c.tags if t not in o.tags][:1] for c, o in ((first_other(courses, top), top), (top, first_other(courses, top))))
+        if one and two:
+            extra += f" Pick by goal: {top.course_id} fits {topic_label(two[0])}, {first_other(courses, top).course_id} fits {topic_label(one[0])}."
     caveat = " That is based on the catalog and grades only; what you want to learn matters more." if len(reasons) == 1 and "GPA" in reasons[0] else ""
     return f"I'd start with **{top.course_id}**: {listing(reasons)}.{extra}{caveat}", top
 

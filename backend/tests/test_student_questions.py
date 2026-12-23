@@ -66,7 +66,7 @@ def ask(engine, monkeypatch):
         ("Does CS 357 have a final exam?", ["don't have syllabus details"], ["floating-point"]),
         ("difference between cs 440 and 446", ["**CS 440", "**CS 446"], []),
         ("I've taken ECE 391, ECE 408 and CS 225, what's next for AI infrastructure?",
-         ["on AI infrastructure", "**CS 420"], ["**ECE 408: Applied"]),
+         ["AI infrastructure", "**CS 420"], ["**ECE 408: Applied"]),
         ("im a freshman what cs class should i start with", ["Start with **CS 124**"], ["- **CS 225"]),
         ("Can I take ECE 411 with only ECE 220?", ["**ECE 411**"], ["**ECE 220** requires"]),
         ("I got a C in ECE 210, should I take ECE 310?", ["**ECE 310"], ["**ECE 210:"]),

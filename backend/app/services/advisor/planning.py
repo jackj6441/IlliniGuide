@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from app.services.advisor.catalog import Catalog, CourseFacts, is_school_level
@@ -12,7 +13,7 @@ from app.services.tools.prereq_parser import AllOf, AnyOf, CourseReq, Expr, Prer
 HARD_GPA = 3.2
 # Prefer a course we know over one from another department or an old number.
 _OUTSIDE_COST = 1.2
-_UNUSUAL_COST = 3.0
+_UNUSUAL_COST = 4.0
 _RETIRED_COST = 6.0
 # When several outside courses would do, name the one students usually take.
 _USUAL = ("MATH 257", "STAT 400", "MATH 285", "PHYS 212", "MATH 241", "MATH 221", "MATH 231")
@@ -62,6 +63,8 @@ def _cost(catalog: Catalog, ids: set[str], subject: str) -> float:
         department = item.split()[0]
         if catalog.get(item) is not None:
             total += 1.0 if department == subject else 1.1
+            if department != subject and catalog.courses[item].is_restricted:
+                total += 1.5  # reserved for the other major
         else:
             total += (
                 _RETIRED_COST if department in ("ECE", "CS")
@@ -123,13 +126,24 @@ def build_plan(
     """
     finished = set(done)
     plan = Plan()
-    for _ in range(options.terms):
+    for number in range(options.terms):
         term: list[str] = []
-        for course_id in _with_prerequisites(catalog, wanted, finished, subject):
+        passed: set[str] = set()
+        while True:
+            picked = sum(catalog.get(i) is not None for i in term)
+            queue = _with_prerequisites(catalog, wanted, finished, subject, max(0, options.per_term - 1 - picked), term)
+            course_id = next((i for i in queue if i not in passed and i not in term), None)
+            if course_id is None:
+                break
+            passed.add(course_id)
             course = catalog.get(course_id)
             taken = finished | catalog.expand(term)
-            if len(term) == options.per_term:
-                break
+            # Math from another department comes on top of the classes asked for.
+            inside = [i for i in term if catalog.get(i)]
+            if course is None and (len(term) > len(inside) or number + 1 == options.terms):
+                continue  # one per term, and none when no later term needs it
+            if course is not None and len(inside) >= options.per_term:
+                continue
             if course_id in taken or (course and _blocked(catalog, course, finished, term)):
                 continue
             if options.max_credits and _hours(catalog, [*term, course_id]) > options.max_credits:
@@ -139,9 +153,17 @@ def build_plan(
             term.append(course_id)
         if not term:
             break
+        term.sort(key=lambda item: catalog.get(item) is None)  # outside courses last
         plan.terms.append(term)
         finished |= catalog.expand(term)
-    return plan
+    return Plan([term for term in _useful(catalog, plan.terms, done) if term])
+
+
+def _useful(catalog: Catalog, terms: list[list[str]], done: set[str]) -> list[list[str]]:
+    """Leave out math that was added for a course that found no room."""
+    planned = [c for term in terms for item in term if (c := catalog.get(item))]
+    missing = [clause.course_ids() for course in planned for clause in catalog.unmet(course, done)]
+    return [[item for item in term if catalog.get(item) or any(item in ids for ids in missing)] for term in terms]
 
 
 def _hours(catalog: Catalog, ids: list[str]) -> int:
@@ -179,9 +201,11 @@ def _blocked(
 
 
 def _with_prerequisites(
-    catalog: Catalog, wanted: list[str], finished: set[str], subject: str
+    catalog: Catalog, wanted: list[str], finished: set[str], subject: str, ahead: int = 2, term: Sequence[str] = ()
 ) -> list[str]:
-    """Open courses in order of preference, then what unlocks the others."""
+    """``ahead`` open courses in order of preference, then what unlocks the
+    others, so that every term leaves room for a prerequisite."""
+    joining: list[str] = []  # possible only next to a course already in the term
     open_now: list[str] = []
     unlocks: list[str] = []
     shortest: list[str] = []
@@ -192,16 +216,21 @@ def _with_prerequisites(
         if not _blocked(catalog, course, finished):
             open_now.append(course_id)
             continue
+        if term and not _blocked(catalog, course, finished, list(term)):
+            joining.append(course_id)
+            continue
         beside = {
             item for clause in course.clauses if same_term_outside(catalog, clause)
             for item in clause.course_ids()
         }
         needed = courses_needed(catalog, course_id, finished, subject) - beside
+        if any(catalog.get(i) is None and i.split()[0] in ("ECE", "CS") for i in needed):
+            continue  # its only way in is a number that no longer exists
         way = [*sorted(needed - {course_id}), course_id]
         if len(needed) <= 3:
             unlocks += way
         elif not shortest or len(way) < len(shortest):
             shortest = way
-    if not open_now and not unlocks:
+    if not open_now and not unlocks and not joining:
         unlocks = shortest  # a long way: start on the nearest goal
-    return list(dict.fromkeys([*open_now[:2], *unlocks, *open_now[2:]]))
+    return list(dict.fromkeys([*joining, *open_now[:ahead], *unlocks, *open_now[ahead:]]))
