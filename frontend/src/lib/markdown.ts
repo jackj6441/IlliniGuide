@@ -35,3 +35,11 @@ function parseSpans(text: string): Span[] {
         : { text: part, bold: false },
     );
 }
+
+/** The same text without markup, for screen readers. */
+export function plainText(text: string): string {
+  const join = (spans: Span[]) => spans.map((span) => span.text).join("");
+  return parseMarkdown(text)
+    .flatMap((block) => (block.kind === "list" ? block.items.map(join) : [join(block.spans)]))
+    .join("\n");
+}

@@ -7,10 +7,11 @@ keep working when the LLM is down.
 
 import re
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Any
 
 from app.services.rag.normalize import extract_course_ids, find_course_mentions, normalize_course_id
-from app.services.tools.course_mentions import classify_course_mentions
+from app.services.tools.course_mentions import CourseMentions, classify_course_mentions
 from app.services.tools.directions import find_direction
 from app.services.tools.list_tools import ORDER_ENROLLMENT, ORDER_GPA_HIGH, ORDER_GPA_LOW
 from app.services.tools.question_focus import (
@@ -18,6 +19,7 @@ from app.services.tools.question_focus import (
     COURSE_FOCUS,
     DIFFICULTY,
     OFFERED,
+    UNCLEAR_COURSE,
     find_focus,
     small_talk,
 )
@@ -26,7 +28,7 @@ from app.services.tools.schemas import ToolCall, ToolPlan
 
 PREREQ_PATTERN = re.compile(
     r"\b("
-    r"prereqs?|prerequisites?|corequisites?|ready (?:for|to take)|eligible (?:for|to take)|"
+    r"prereq\w*|corequisites?|ready (?:for|to take)|eligible (?:for|to take)|"
     r"(?:can|could|may) i (?:take|enroll in|register for|skip)|am i ready|"
     r"classes must i complete before|before (?:taking|i take)|prior coursework|"
     r"what do i need (?:for|to take|before)"
@@ -72,6 +74,13 @@ _SUBJECT_PATTERN = re.compile(r"\b(ece|cs)\b", re.IGNORECASE)
 FOLLOW_UP_REFERENCE = re.compile(
     r"\b(its?|that (?:course|class|one)|this (?:course|class|one)|they|them|their|both|"
     r"those|these)\b",
+    re.IGNORECASE,
+)
+# "Which one is easier?" asks about the last courses named, together.
+_WHICH_ONE_PATTERN = re.compile(r"\bwhich (?:one|is|of (?:them|the two))\b", re.IGNORECASE)
+_ONE_COURSE_REFERENCE = re.compile(
+    r"\b(?:(?:about|for|take|taking|before|after) it|(?:that|this) (?:one|course|class)|"
+    r"the (?:first|second|third|last|next) one)\b",
     re.IGNORECASE,
 )
 FOLLOW_UP_OPENER = re.compile(r"^\s*(?:and|ok(?:ay)?,?\s+and|what about|how about)\b", re.IGNORECASE)
@@ -122,6 +131,8 @@ def plan_tools(
         return _plan_is_prerequisite(stripped, named)
 
     inherited_intent: str | None = None
+    if not course_ids and _WHICH_ONE_PATTERN.search(stripped):
+        course_ids = _last_two(earlier)
     if not course_ids and FOLLOW_UP_REFERENCE.search(stripped):
         course_ids = next((item.asked for item in reversed(earlier) if item.asked), [])
     elif course_ids and history and FOLLOW_UP_OPENER.search(stripped):
@@ -134,8 +145,26 @@ def plan_tools(
     if intent == PLAN_COURSE_QA and not course_ids:
         # "Has anyone taken ECE 391?" is about ECE 391, not the student's record.
         course_ids = mentions.completed[:MAX_COURSES_PER_QUESTION]
+    if intent in (PLAN_COURSE_QA, PLAN_PREREQ) and not course_ids:
+        if _ONE_COURSE_REFERENCE.search(stripped):
+            return ToolPlan(
+                PLAN_SMALL_TALK, [], None, [], tool_calls=[], notes=[], focus=UNCLEAR_COURSE
+            )
     completed = [item for item in completed if item not in course_ids]
-    return _PLANNERS[intent](stripped, course_ids, completed)
+    plan = _PLANNERS[intent](stripped, course_ids, completed)
+    if intent == PLAN_LIST and history and plan.target_direction is None:
+        # "Which of those is the easiest?" stays within the last direction.
+        direction = find_direction(history[-1]) if FOLLOW_UP_REFERENCE.search(stripped) else None
+        if direction is not None:
+            plan.tool_calls[0].arguments["direction"] = direction
+            plan = replace(plan, target_direction=direction)
+    return plan
+
+
+def _last_two(earlier: Sequence[CourseMentions]) -> list[str]:
+    """The two courses asked about most recently, or nothing if there is one."""
+    recent = list(dict.fromkeys(item for turn in reversed(earlier) for item in turn.asked))[:2]
+    return recent[::-1] if len(recent) == 2 else []
 
 
 def _asks_for_list(query: str, intent: str, completed: list[str]) -> bool:
@@ -282,7 +311,8 @@ def _plan_course_list(query: str, course_ids: list[str], completed: list[str]) -
         "level": wanted_level,
         "direction": direction,
         "completed_courses": completed,
-        "unlocked_only": order == ORDER_ENROLLMENT and bool(completed),
+        # With a record, "something easy" means something they can take now.
+        "unlocked_only": bool(completed) and order != ORDER_GPA_LOW and wanted_level is None,
     }
     return ToolPlan(
         intent=PLAN_LIST,

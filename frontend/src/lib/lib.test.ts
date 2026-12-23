@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseCourseIds } from "./courseIds.ts";
-import { parseMarkdown } from "./markdown.ts";
+import { parseMarkdown, plainText } from "./markdown.ts";
 import { parseEventStream, StreamCutError } from "./sse.ts";
 
 function streamOf(...parts: Uint8Array[]): ReadableStream<Uint8Array> {
@@ -66,4 +66,8 @@ test("HTML is kept as text", () => {
     kind: "paragraph",
     spans: [{ text: "<img src=x onerror=alert(1)>", bold: false }],
   });
+});
+
+test("screen readers get the answer without markup", () => {
+  assert.equal(plainText("**CS 225** is:\n- **big**\n- fun"), "CS 225 is:\nbig\nfun");
 });

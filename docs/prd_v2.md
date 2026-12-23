@@ -20,7 +20,7 @@
 | Lambda + SQLite + ONNX 部署，Terraform 管理 | Implemented | [deployment_aws.md](deployment_aws.md) |
 | 限流、用量熔断 | Implemented | 同上，第 4、5 节 |
 | 预算告警邮件 | Partial | 预算已建；收件人需要项目所有者自己填 |
-| 三轮用户测试（84 个问题） | Implemented | `backend/tests/test_student_questions.py` |
+| 四轮用户测试（约 105 个问题，含多轮对话） | Implemented | `backend/tests/test_student_questions.py` |
 | 公网版接入 LLM | Planned | 需要长期可用的 GPU；目前公网为 `evidence_only`，页面上有标注 |
 | CUDA graph 尺寸对齐 | Partial | 实验完成，报告在后续 PR |
 | SwiGLU + FP8 量化融合 kernel 与 vLLM 插件 | Partial | kernel 与 A/B 完成，报告在后续 PR |
@@ -36,6 +36,7 @@
 |---|---|---|
 | easiest 400-level CS classes | 不会按 GPA 列课 | 新工具 `list_courses` |
 | Which is harder, X or Y? | 只列两门课的资料，不回答 | 先直接比较 GPA，再说明 GPA 不等于难度 |
+| which one is easier?（追问） | 丢掉前面的课程，列出全部课程 | 比较对话中最近的两门课 |
 | Is A a prerequisite for B? | 列出整串先修课，让学生自己找 | 直接说明“必需”“可选其一”或“不在列表中” |
 | What does ECE 220 unlock? | 当成普通课程介绍 | 反查先修课 |
 | cs 440 and 446 | 丢掉第二门课 | 第二个编号沿用前一个 subject |
