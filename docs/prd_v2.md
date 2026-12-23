@@ -21,6 +21,8 @@
 | 限流、用量熔断 | Implemented | 同上，第 4、5 节 |
 | 预算告警邮件 | Partial | 预算已建；收件人需要项目所有者自己填 |
 | 四轮用户测试（约 105 个问题，含多轮对话） | Implemented | `backend/tests/test_student_questions.py` |
+| 公网版对话引擎（意图分类器 + 确定性函数） | Implemented | [advisor_engine.md](advisor_engine.md) |
+| 回答质量达到 ChatGPT 水平 | Partial | 七轮盲测从 2.27 升到 3.06（满分 5，5 为持平），**未达到**；免费额度内没有合适的 LLM |
 | 公网版接入 LLM | Planned | 需要长期可用的 GPU；目前公网为 `evidence_only`，页面上有标注 |
 | CUDA graph 尺寸对齐 | Implemented | [fused_ops.md](fused_ops.md) |
 | SwiGLU + FP8 量化融合 kernel 与 vLLM 插件 | Implemented | 同上。prefill −4%，输出一致 |
