@@ -50,7 +50,7 @@ class ToolCallingClient(Protocol):
     model_name: str
 
     async def chat(
-        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], *, allow_tools: bool, max_tokens: int
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], *, tool_choice: str, max_tokens: int
     ) -> ChatMessage: ...
 
 
@@ -69,16 +69,20 @@ async def run_agent(
     history: Sequence[str] = (),
     answers: Sequence[str] = (),
     draft: str | None = None,
+    chat_only: bool = False,
 ) -> AgentAnswer | None:
     """The checked answer, or None when the caller should use its own."""
     messages = _opening(box, question, history, answers, draft)
     evidence = [m["content"] for m in messages[1:]]
     rewrites = 1
+    # Left to itself a small model answers from the first text it sees, so the
+    # first turn must look something up. Small talk and the like need nothing.
+    first_choice = "auto" if chat_only else "required"
     try:
         for number in range(MAX_ROUNDS + 2):
             last = number >= MAX_ROUNDS
             with collector.time_tool("llm_chat", {"model": client.model_name, "round": number + 1}) as span:
-                reply = await client.chat(messages, tool_schemas(), allow_tools=not last, max_tokens=MAX_ANSWER_TOKENS)
+                reply = await client.chat(messages, tool_schemas(), tool_choice="none" if last else "auto" if number else first_choice, max_tokens=MAX_ANSWER_TOKENS)
                 span.set_result_summary({"prompt_tokens": reply.prompt_tokens, "completion_tokens": reply.completion_tokens})
             if reply.tool_calls and not last:
                 messages.append(_assistant(reply))
@@ -94,7 +98,7 @@ async def run_agent(
             if not wrong:
                 ids = [i for i in dict.fromkeys(extract_course_ids(text)) if box.catalog.get(i)]
                 return AgentAnswer(text, ids)
-            collector.add_note(f"grounding check: {'; '.join(wrong)}")
+            collector.add_note(f"grounding check: {'; '.join(wrong)} | rejected: {text[:600]}")
             if not rewrites:
                 return None
             rewrites -= 1

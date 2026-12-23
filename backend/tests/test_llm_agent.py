@@ -47,8 +47,8 @@ class ScriptedModel:
         self.replies = list(replies)
         self.seen = []
 
-    async def chat(self, messages, tools, *, allow_tools, max_tokens):
-        self.seen.append((list(messages), allow_tools))
+    async def chat(self, messages, tools, *, tool_choice, max_tokens):
+        self.seen.append((list(messages), tool_choice))
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
@@ -123,17 +123,20 @@ def test_schemas_are_openai_functions():
         ("**ECE 391** averages 2.82.", None),
         ("**ECE 391** averages about 2.8.", None),
         ("**ECE 391** averages 3.91.", "3.91"),
+        ("**ECE 391** is harder than 411, which averages 2.99.", None),
         ("**CS 999** is great.", "CS 999"),
         ("**ECE 391: Digital Signal Magic** is next.", "is called Computer Systems Engineering"),
         ("**ECE 220** is a prerequisite for **ECE 391**.", None),
         ("**ECE 391** is a prerequisite for **ECE 470**.", "not a listed prerequisite of ECE 470"),
         ("**ECE 391** is not a prerequisite for **ECE 470**.", None),
         ("You can take **CS 421** now.", "can't take CS 421 yet"),
+        ("You should take **CS 421** next semester.", "can't take CS 421 yet"),
+        ("You should take **ECE 391** next semester.", None),
         ("You can take **CS 421** once you finish CS 374.", None),
     ],
 )
 def test_grounding_check(box, answer, problem):
-    evidence = box.call("course_details", {"course_ids": ["ECE 391", "ECE 470", "CS 421", "CS 374", "ECE 220"]})
+    evidence = box.call("course_details", {"course_ids": ["ECE 391", "ECE 411", "ECE 470", "CS 421", "CS 374", "ECE 220"]})
     found = "; ".join(problems_in(answer, box, evidence))
     assert (problem in found) if problem else not found, found
 
@@ -166,7 +169,7 @@ def test_the_model_cannot_loop_forever(box):
     model = ScriptedModel(*[call("search_courses", about="ai")] * 4, ChatMessage("Take **ECE 391**."))
     answer, _ = ask(model, box)
     assert answer is not None
-    assert [allowed for _, allowed in model.seen] == [True, True, True, True, False]
+    assert [choice for _, choice in model.seen] == ["required", "auto", "auto", "auto", "none"]
 
 
 def test_an_unknown_tool_name_is_not_a_metrics_label(box):
@@ -221,7 +224,7 @@ def test_client_sends_tools_and_reads_the_calls():
         return httpx.Response(200, json={"choices": [{"message": message}], "usage": {"prompt_tokens": 9}})
 
     client = VLLMRemoteClient("http://llm", "m", transport=httpx.MockTransport(server))
-    reply = asyncio.run(client.chat([{"role": "user", "content": "hi"}], tool_schemas(), allow_tools=False))
+    reply = asyncio.run(client.chat([{"role": "user", "content": "hi"}], tool_schemas(), tool_choice="none"))
     assert reply.tool_calls == (ToolCall("a", "search_courses", "{}"),) and reply.content == "" and reply.prompt_tokens == 9
     assert sent["tool_choice"] == "none" and len(sent["tools"]) == 6
 

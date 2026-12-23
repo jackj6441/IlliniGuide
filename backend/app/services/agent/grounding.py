@@ -21,9 +21,13 @@ _CAN = re.compile(
     r"|\byou(?:'re| are) (?:eligible|ready) (?:for|to take)|\bopen to you (?:now|right now)",
     re.I,
 )
+# "Take it next semester" is only good advice when the student can.
+_ADVISES = re.compile(
+    r"\b(?:you should take|i'd (?:take|start with|go with|pick)|i(?: would)? recommend(?: taking)?|start with|(?:^|\W)take) it\b(?=.{0,60}\b(?:now|next (?:semester|term)|this (?:semester|term|spring|fall)|first)\b)", re.I)
 _HEDGED = re.compile(r"\b(?:if|once|after|unless|until|when|not|can't|cannot|don't|need|needs|missing|except|then|still)\b", re.I)
 
 
+_OTHER_NUMBER = re.compile(r"(?<![\d.,])[1-5]\d\d(?![\d,]|\.\d| (?:students|people))")
 _TITLE = re.compile(r"\b((?:ECE|CS) \d{3})\W{0,4}(?::|\(|–|—|-)\s*\W{0,2}([A-Z][A-Za-z&,'/ -]{5,80})")
 _PREREQ_OF = re.compile(r"\bprerequisites? (?:for|of|to)\b([^.;\n]*)", re.I)
 _NOT = re.compile(r"\b(?:not|isn't|no|never|neither)\b|n't\b", re.I)
@@ -57,9 +61,9 @@ def _wrong_gpas(sentence: str, ids: list[str], box: Toolbox, evidence: set[str])
             continue
         if number not in evidence:
             wrong.append(f"the number {number} is in no tool result")
-        elif len(facts) == 1:
+        elif len(facts) == 1 and not _OTHER_NUMBER.search(re.sub(r"(?:ECE|CS) \d{3}", "", sentence)):
             real = f"{facts[0].gpa:.2f}" if facts[0].gpa is not None else "not published"
-            if re.search(r"gpa|average|grade", sentence, re.I) and not re.search(r"\b(?:above|below|under|over|than|least|vs)\b", sentence, re.I):
+            if re.search(r"gpa|average|grade", sentence, re.I) and not re.search(r"\b(?:above|below|under|over|than|least|vs|versus|compared|while|higher|lower)\b", sentence, re.I):
                 wrong.append(f"{number} is not a GPA of {facts[0].course_id}; its average is {real}")
     return wrong
 
@@ -70,7 +74,8 @@ def _is_rounded(number: str, own: set[str]) -> bool:
 
 def _wrong_eligibility(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
     plain = re.sub(r"\**(?:ECE|CS) \d{3}\**", "it", sentence)
-    if len(ids) != 1 or not _CAN.search(plain) or _HEDGED.search(sentence):
+    claims = _CAN.search(plain) or _ADVISES.search(plain)
+    if len(ids) != 1 or not claims or _HEDGED.search(sentence):
         return []
     course = box.catalog.get(ids[0])
     if course is None or course.course_id in box.done_set:

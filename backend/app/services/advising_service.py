@@ -101,7 +101,8 @@ async def _prepare_agent_chat(
     answer = await run_agent(
         client, box, request.message, collector,
         history=request.history, answers=request.answers[-len(request.history):] if request.history else (),
-        draft=reply.text if _enabled("LLM_TOOLS_DRAFT", "true") else None,
+        draft=reply.text if _enabled("LLM_TOOLS_DRAFT", "false") else None,
+        chat_only=reply.kind in _CHAT_KINDS,
     )
     if answer is None:
         return _PreparedChat(plan, results, collector, client, started_at, _remember(request, reply.context), reply.text)
@@ -138,6 +139,8 @@ def _evidence_for(db_session: Session, courses: list[str], text: str) -> Dispatc
     return DispatchedResults(course_profiles=profiles, gpa_stats=grades)
 
 
+# Greetings, thanks and questions about other things: nothing to look up.
+_CHAT_KINDS = frozenset({"hello", "thanks", "offtopic", "campus"})
 _LLM_KINDS = frozenset({
     "about", "choose_course", "difference", "course_search", "pick_course", "eligibility", "prerequisites", "requires", "covers",
 })

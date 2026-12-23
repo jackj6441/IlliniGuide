@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -123,7 +123,7 @@ class VLLMRemoteClient:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
         *,
-        allow_tools: bool = True,
+        tool_choice: Literal["auto", "required", "none"] = "auto",
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
     ) -> ChatMessage:
@@ -131,15 +131,15 @@ class VLLMRemoteClient:
 
         vLLM must run with ``--enable-auto-tool-choice`` and a
         ``--tool-call-parser`` that matches the model (``hermes`` for Qwen).
-        The tools stay in the prompt when ``allow_tools`` is false, so the
-        cached prefix is still valid.
+        The tools stay in the prompt with ``tool_choice="none"``, so the cached
+        prefix is still valid.
         """
         _validate_generate_kwargs(temperature, max_tokens)
         payload = self._build_payload([], temperature, max_tokens)
         if self.think_in_chat and self.backend_name == BACKEND_VLLM_REMOTE:
             payload["chat_template_kwargs"] = {"enable_thinking": True}
             payload["max_tokens"] = max_tokens + THINKING_TOKENS
-        payload |= {"messages": messages, "tools": tools, "tool_choice": "auto" if allow_tools else "none"}
+        payload |= {"messages": messages, "tools": tools, "tool_choice": tool_choice}
         with self._guard():
             raw = await self._post_with_retry(payload)
         try:
