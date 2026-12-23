@@ -139,7 +139,9 @@ class VLLMRemoteClient:
         if self.think_in_chat and self.backend_name == BACKEND_VLLM_REMOTE:
             payload["chat_template_kwargs"] = {"enable_thinking": True}
             payload["max_tokens"] = max_tokens + THINKING_TOKENS
-        payload |= {"messages": messages, "tools": tools, "tool_choice": tool_choice}
+        payload["messages"] = messages
+        if tools:
+            payload |= {"tools": tools, "tool_choice": tool_choice}
         with self._guard():
             raw = await self._post_with_retry(payload)
         try:

@@ -23,8 +23,8 @@ from app.observability.request_log import log_failure
 from app.services.advisor import Reply, respond
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext, Selection
-from app.services.advisor.language import understand
-from app.services.agent import run_agent
+from app.services.advisor.language import CHINESE_NOTE, understand
+from app.services.agent import is_chinese, run_agent, to_chinese
 from app.services.agent.toolbox import Toolbox
 from app.services.answer_synthesis import MODE_EVIDENCE_ONLY, MODE_LLM, build_answer, stream_answer
 from app.services.citations import citations_from_results
@@ -98,6 +98,12 @@ async def _prepare_agent_chat(
 ) -> _PreparedChat:
     """The LLM answers with tools; the rules engine drafts and is the fallback."""
     (plan, results, reply), box = await run_in_threadpool(_draft, db_session, request, collector)
+    # Blind tests: the LLM explains better, the engine computes better.
+    if not _enabled("LLM_TOOLS_ALL", "false") and reply.kind not in _LANGUAGE_KINDS:
+        text = reply.text
+        if is_chinese(request.message):
+            text = await to_chinese(client, request.message, text.removeprefix(CHINESE_NOTE).strip(), collector) or text
+        return _PreparedChat(plan, results, collector, client, started_at, _remember(request, reply.context), text)
     answer = await run_agent(
         client, box, request.message, collector,
         history=request.history, answers=request.answers[-len(request.history):] if request.history else (),
@@ -123,7 +129,7 @@ def _draft(
     done = understand(request.message, request.completed_courses, request.history, shown, catalog).done
     drafted, _ = _ask_advisor(db_session, request, collector, EvidenceOnlyClient())
     if drafted is None:
-        reply = Reply("not_in_data", "I'm not sure what you'd like to know. Name a course or tell me your goal.", [], shown)
+        reply = Reply("clarify", "I'm not sure what you'd like to know. Name a course or tell me your goal.", [], shown)
         drafted = (ToolPlan("course_qa", [], None, request.completed_courses, [], []), DispatchedResults(), reply)
     db_session.close()
     return drafted, Toolbox(catalog, done)
@@ -140,6 +146,10 @@ def _evidence_for(db_session: Session, courses: list[str], text: str) -> Dispatc
 
 
 # Greetings, thanks and questions about other things: nothing to look up.
+# Questions about meaning: what a course covers, how two differ, which suits a
+# goal, and anything the engine did not understand. Plans, lists and counts
+# stay with the engine.
+_LANGUAGE_KINDS = frozenset({"about", "covers", "difference", "choose_course", "prerequisites", "requires", "clarify"})
 _CHAT_KINDS = frozenset({"small_talk", "out_of_scope"})
 _LLM_KINDS = frozenset({
     "about", "choose_course", "difference", "course_search", "pick_course", "eligibility", "prerequisites", "requires", "covers",

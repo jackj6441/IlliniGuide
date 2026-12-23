@@ -10,6 +10,7 @@ broken or lying model never leaves a student without a correct reply.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -137,6 +138,8 @@ def _opening(
     facts = [box.call("course_details", {"course_ids": [i]}) for i in dict.fromkeys(named) if box.catalog.get(i)][:MAX_PREFETCH]
     if assumed := sorted(box.catalog.implied(box.done)):
         known.append(f"Assumed completed, because those require them: {', '.join(assumed)}.")
+    if re.search("[\u4e00-\u9fff]", question):
+        known.append("The student writes Chinese: answer in Chinese (中文), with course titles in English.")
     if answers and (spoken := [i for i in extract_course_ids(answers[-1]) if box.catalog.get(i)][:MAX_PREFETCH]):
         known.append(f"Courses in your last answer, in order: {', '.join(spoken)}.")
     if draft:

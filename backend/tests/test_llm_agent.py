@@ -11,7 +11,7 @@ from app.db.session import create_db_engine
 from app.schemas import ChatRequest
 from app.services.advising_service import build_chat_response
 from app.services.advisor.catalog import load_catalog
-from app.services.agent import run_agent
+from app.services.agent import run_agent, to_chinese
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, ToolCall
@@ -222,6 +222,18 @@ def test_earlier_answers_are_matched_to_their_questions(box):
 # --- service -------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("translated, kept", [
+    ("**CS 225** 平均 GPA 3.46，共 8,000 名学生，还需要 2 门课。", True),
+    ("**CS 225** 平均 GPA 3.64，共 8,000 名学生，还需要 2 门课。", False),  # digits swapped
+    ("**CS 225** 和 **CS 374** 平均 GPA 3.46，8,000 名学生，2 门。", False),  # a course was added
+    ("**CS 225** averages 3.46 over 8,000 students, 2 more.", False),  # not Chinese
+])
+def test_a_translation_must_keep_every_fact(translated, kept):
+    source = "**CS 225** averages 3.46 over 8,000 students; two more courses first."
+    answer = asyncio.run(to_chinese(ScriptedModel(ChatMessage(translated)), "难吗", source, ToolTraceCollector()))
+    assert (answer == translated) is kept and (answer is None) is not kept
+
+
 def _chat(engine, model, monkeypatch, **request):
     monkeypatch.setenv("LLM_TOOLS", "true")
     set_default_embedding_client(MockEmbeddingClient())
@@ -234,10 +246,24 @@ def _chat(engine, model, monkeypatch, **request):
 
 def test_service_shows_the_llm_answer_with_sources(engine, monkeypatch):
     model = ScriptedModel(ChatMessage("Yes. **ECE 391** averages a 2.82 GPA."))
-    response = _chat(engine, model, monkeypatch, message="is ECE 391 hard?")
+    response = _chat(engine, model, monkeypatch, message="What is ECE 391 about?")
     assert response.answer_mode == "llm"
     assert {c.source_name for c in response.citations} == {"UIUC Course Catalog", "UIUC GPA Dataset"}
     assert response.context.courses == ["ECE 391"]
+
+
+def test_plans_and_counts_never_reach_the_model(engine, monkeypatch):
+    model = ScriptedModel()  # any call would fail
+    response = _chat(engine, model, monkeypatch, message="Plan 2 semesters for AI", completed_courses=["CS 225"])
+    assert response.answer_mode == "evidence_only" and "Semester 1" in response.answer and not model.seen
+
+
+def test_a_chinese_question_gets_the_engine_answer_in_chinese(engine, monkeypatch):
+    model = ScriptedModel(ChatMessage("翻译失败"))
+    response = _chat(engine, model, monkeypatch, message="CS 225 难吗")
+    assert "3.46" in response.answer and "difficulty" in response.answer  # a bad translation is not shown
+    source = model.seen[0][0][1]["content"]
+    assert "CS 225" in source and "所以用英文回答" not in source
 
 
 def test_service_falls_back_when_the_model_is_down(engine, monkeypatch):
