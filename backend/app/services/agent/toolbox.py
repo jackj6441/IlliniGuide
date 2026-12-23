@@ -272,7 +272,7 @@ class Toolbox:
     # --- helpers -----------------------------------------------------------
 
     def _relevance(self, about: str) -> dict[str, float] | None:
-        if named := self.catalog.expand([i for i in extract_course_ids(about) if self.catalog.get(i)]):
+        if named := self.catalog.expand([i for i in extract_course_ids(re.sub(r"\d{3}[- ]?level", "", about, flags=re.I)) if self.catalog.get(i)]):
             return {c.course_id: 1.0 for c in self.catalog.courses.values() if any(named & clause.course_ids() for clause in c.clauses)}
         about = _NO_TOPIC.sub(" ", about).strip(" ,-")
         if not [w for w in about.lower().split() if w not in _FILLER]:
