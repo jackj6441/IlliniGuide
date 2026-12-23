@@ -224,3 +224,22 @@ def test_client_sends_tools_and_reads_the_calls():
     reply = asyncio.run(client.chat([{"role": "user", "content": "hi"}], tool_schemas(), allow_tools=False))
     assert reply.tool_calls == (ToolCall("a", "search_courses", "{}"),) and reply.content == "" and reply.prompt_tokens == 9
     assert sent["tool_choice"] == "none" and len(sent["tools"]) == 6
+
+
+def test_blind_pairs_hide_and_recover_the_system(tmp_path):
+    from scripts.blind_pairs import make, score
+
+    def answers(name):
+        rows = [{"id": f"c{n}", "persona": "grad", "completed": [], "turns": [{"question": "q", "answer": name}]} for n in range(20)]
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(rows))
+        return path
+
+    make(answers("first"), answers("second"), tmp_path / "ab", seed=1)
+    sheet = json.loads((tmp_path / "ab" / "sheet_grad.json").read_text())
+    assert {row["A"][0]["answer"] for row in sheet} == {"first", "second"}  # the order varies
+    judged = [
+        {"id": row["id"], "turn": 1, **{side: 5 if row[side][0]["answer"] == "second" else 2 for side in "AB"}} for row in sheet
+    ]
+    (tmp_path / "ab" / "scores_x.json").write_text(json.dumps(judged))
+    assert score(tmp_path / "ab")["all"] == {"turns": 20, "first": 2.0, "second": 5.0, "second_better": 20, "first_better": 0}
