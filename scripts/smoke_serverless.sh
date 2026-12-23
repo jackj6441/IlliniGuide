@@ -25,5 +25,5 @@ check "metadata" '"course_count":366' "$BASE/api/meta"
 ask "prerequisites" "**ECE 391**" "I took ECE 220. Can I take ECE 391?"
 ask "stream ends properly" "[DONE]" "Which is harder, ECE 391 or CS 341?"
 ask "semantic search" "CS 426" "classes about compilers"
-ask "no invented answers" "won't guess" "What is the capital of France?"
+ask "no invented answers" "I can't answer that" "What is the capital of France?"
 exit $failed

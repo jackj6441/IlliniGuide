@@ -9,7 +9,7 @@ from app.services.rag.chunker import DEFAULT_CATALOG_SOURCE, DEFAULT_GPA_SOURCE
 from app.services.tools.dispatcher import DispatchedResults
 
 
-MAX_CITATIONS = 8
+MAX_CITATIONS = 16  # up to 8 courses, each with a catalog and a grade source
 MAX_SNIPPET_CHARS = 320
 
 

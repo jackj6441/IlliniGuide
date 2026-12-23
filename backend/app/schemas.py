@@ -2,6 +2,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+from app.services.advisor.context import ConversationContext
 from app.services.rag.normalize import normalize_course_id
 
 
@@ -36,6 +37,9 @@ class ChatRequest(BaseModel):
     # Earlier questions in this conversation, oldest first. The client owns
     # them so the backend stays stateless; they only resolve references.
     history: list[Message] = Field(default_factory=list, max_length=MAX_HISTORY_TURNS)
+    # ``context`` from the previous response, unchanged. It resolves "the second
+    # one" and "anything else?". Optional.
+    context: ConversationContext | None = None
     debug: bool = False
 
     _normalize_completed = field_validator("completed_courses")(_valid_course_ids)
@@ -61,6 +65,8 @@ class ChatResponse(BaseModel):
     used_tools: list[str]
     debug_trace: DebugTrace | None
     latency_ms: int
+    # Send this back with the next question.
+    context: ConversationContext
 
 
 class CompareRequest(BaseModel):

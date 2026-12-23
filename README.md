@@ -63,7 +63,8 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 
 | Feature | Status | Notes |
 |---|---|---|
-| FastAPI and service layering | Implemented | Thin routes call services; tool work runs off the event loop and gives its database connection back before the model starts. Admission control sheds load with 503. 510 backend tests, 5 of them against a real PostgreSQL. |
+| FastAPI and service layering | Implemented | Thin routes call services; tool work runs off the event loop and gives its database connection back before the model starts. Admission control sheds load with 503. 611 backend tests, 5 of them against a real PostgreSQL. |
+| Conversation engine (public site) | Implemented | No LLM: a trained intent classifier picks a deterministic function; the browser holds the conversation state. Seven rounds of blind tests by LLM testers scored it from 2.27 to 3.06 out of 5, where 5 means as good as ChatGPT with the same data. It is **not** at ChatGPT level. See [docs/advisor_engine.md](docs/advisor_engine.md). |
 | Structured academic tools | Implemented | Course profile, GPA, prerequisites (AND/OR parser), comparison, recommendation over the whole corpus, and document search. |
 | PostgreSQL + pgvector schema | Implemented | Structured course/GPA tables, vector chunks, and evaluation tables are initialized by the database layer. |
 | Course data | Implemented | Versioned snapshot `backend/data/corpus.v1.json`: 366 ECE/CS courses (Fall 2026) from the official Course Explorer API and GPA rows since 2021. `scripts.bootstrap` loads it idempotently. |

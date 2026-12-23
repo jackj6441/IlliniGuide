@@ -30,7 +30,7 @@ stream=$(post /api/chat/stream '{"message":"Can I take ECE 391?","completed_cour
 check "stream has content" '"type": "content"' "$stream"
 check "stream cites the course" '"course_id": "ECE 391"' "$stream"
 check "stream is complete" 'data: [DONE]' "$stream"
-check "unknown course is refused" "couldn't find ECE 999" "$(post /api/chat '{"message":"What is ECE 999?"}')"
+check "unknown course is refused" "find ECE 999" "$(post /api/chat '{"message":"What is ECE 999?"}' | tr -d '*')"
 check "compare works" '"average_gpa"' "$(post /api/compare '{"course_ids":["ECE 408","CS 433"]}')"
 check "recommend works" '"course_id":"' "$(post /api/recommend '{"target_direction":"security"}')"
 check "metrics are not public" '<div id="root">' "$(curl -sS --max-time 10 "$BASE_URL/metrics")"

@@ -30,7 +30,8 @@ result.
 ### Advising evaluation
 
 Status: Implemented. `advising_cases.v1.json` holds 36 end-to-end questions checked by `python -m scripts.eval_advising` for intent,
-prerequisite verdict, key facts and citations. Current result: 36/36 in `evidence_only` mode. It does not judge the wording of LLM answers.
+prerequisite verdict, key facts and citations. Current result: 36/36 in `evidence_only` mode.
+The label of pre-11 was corrected in December 2026 (ECE 313 already requires linear algebra); by the old label the result is 35/36. The set was used during development, so it is a regression check, not a blind score. Blind scores are in `docs/advisor_engine.md`. It does not judge the wording of LLM answers.
 
 ## Rubric
 

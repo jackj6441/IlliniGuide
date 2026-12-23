@@ -1,6 +1,6 @@
 {
   "case_set_id": "advising_cases.v1",
-  "description": "End-to-end advising questions. Expected values were written by hand from the catalog prerequisite text before the first run. That run scored 26/36 and only labels changed afterwards: nine cases used 'ready' for the value the API calls 'likely_ready', and pre-12 expected 'missing_prerequisites' although no completed courses were given (correct: 'not_evaluated'). 'readiness' and 'intent' are exact; 'answer_has' and 'answer_lacks' are substrings; 'cites' must be a subset of the cited courses; 'cites_nothing' means no citation at all.",
+  "description": "End-to-end advising questions. Expected values were written by hand from the catalog prerequisite text before the first run. That run scored 26/36 and only labels changed afterwards: nine cases used 'ready' for the value the API calls 'likely_ready', and pre-12 expected 'missing_prerequisites' although no completed courses were given (correct: 'not_evaluated'). A later label change: pre-11 expected MATH 257 to be missing after ECE 313, but ECE 313 itself requires MATH 257 or MATH 416, and CS 446 accepts either. 'readiness' and 'intent' are exact; 'answer_has' and 'answer_lacks' are substrings; 'cites' must be a subset of the cited courses; 'cites_nothing' means no citation at all.",
   "cases": [
     {"id": "pre-01", "message": "Can I take ECE 391?", "completed": ["ECE 220"], "intent": "prereq_check", "readiness": "likely_ready", "cites": ["ECE 391"]},
     {"id": "pre-02", "message": "Can I take ECE 391?", "completed": ["CS 233"], "intent": "prereq_check", "readiness": "likely_ready"},
@@ -12,7 +12,7 @@
     {"id": "pre-08", "message": "Can I take ECE 461?", "completed": ["ECE 210"], "intent": "prereq_check", "readiness": "missing_prerequisites", "answer_has": ["ECE 313"]},
     {"id": "pre-09", "message": "Can I take ECE 461?", "completed": ["ECE 210", "ECE 313"], "intent": "prereq_check", "readiness": "likely_ready"},
     {"id": "pre-10", "message": "Can I take CS 446?", "completed": ["CS 225", "MATH 257", "ECE 313"], "intent": "prereq_check", "readiness": "likely_ready"},
-    {"id": "pre-11", "message": "Can I take CS 446?", "completed": ["CS 225", "ECE 313"], "intent": "prereq_check", "readiness": "missing_prerequisites", "answer_has": ["MATH 257"]},
+    {"id": "pre-11", "message": "Can I take CS 446?", "completed": ["CS 225", "ECE 313"], "intent": "prereq_check", "readiness": "likely_ready", "answer_has": ["I assumed", "MATH 257"]},
     {"id": "pre-12", "message": "Can I take CS 483?", "completed": [], "intent": "prereq_check", "readiness": "not_evaluated", "answer_has": ["ECE 220", "CS 225"]},
     {"id": "pre-13", "message": "Can I take ECE 463?", "completed": ["ECE 459"], "intent": "prereq_check", "readiness": "likely_ready"},
     {"id": "pre-14", "message": "Am I ready for CS 433?", "completed": ["CS 225"], "intent": "prereq_check", "readiness": "missing_prerequisites", "answer_has": ["CS 233"]},

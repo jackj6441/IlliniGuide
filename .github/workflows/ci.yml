@@ -96,8 +96,11 @@ jobs:
         with:
           node-version: 24
       - uses: hashicorp/setup-terraform@v3
-      - run: pip install -c backend/constraints.txt "./backend[serverless]"
+      - run: pip install -c backend/constraints.txt "./backend[serverless,dev]"
       - run: PYTHON=python ./infra/aws/build.sh
+      - name: Conversation tests with the real sentence model
+        working-directory: backend
+        run: python -m pytest -q tests/test_conversations.py tests/test_student_questions.py
       - name: Terraform format and validation
         working-directory: infra/aws
         run: terraform fmt -check && terraform init -backend=false -input=false && terraform validate
