@@ -24,7 +24,7 @@ from app.services.advisor import Reply, respond
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext, Selection
 from app.services.advisor.language import CHINESE_NOTE, understand
-from app.services.agent import is_chinese, run_agent, to_chinese
+from app.services.agent import is_chinese, run_agent, to_chinese, to_english
 from app.services.agent.toolbox import Toolbox
 from app.services.answer_synthesis import MODE_EVIDENCE_ONLY, MODE_LLM, build_answer, stream_answer
 from app.services.citations import citations_from_results
@@ -97,7 +97,10 @@ async def _prepare_agent_chat(
     request: ChatRequest, db_session: Session, client: LLMClient, collector: ToolTraceCollector, started_at: float
 ) -> _PreparedChat:
     """The LLM answers with tools; the rules engine drafts and is the fallback."""
-    (plan, results, reply), box = await run_in_threadpool(_draft, db_session, request, collector)
+    asked = request
+    if is_chinese(request.message) and (english := await to_english(client, request.message, collector)):
+        asked = request.model_copy(update={"message": english})
+    (plan, results, reply), box = await run_in_threadpool(_draft, db_session, asked, collector)
     # Blind tests: the LLM explains better, the engine computes better.
     if not _enabled("LLM_TOOLS_ALL", "false") and reply.kind not in _LANGUAGE_KINDS:
         text = reply.text

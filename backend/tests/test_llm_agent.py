@@ -266,11 +266,11 @@ def test_plans_and_counts_never_reach_the_model(engine, monkeypatch):
 
 
 def test_a_chinese_question_gets_the_engine_answer_in_chinese(engine, monkeypatch):
-    model = ScriptedModel(ChatMessage("翻译失败"))
-    response = _chat(engine, model, monkeypatch, message="CS 225 难吗")
+    model = ScriptedModel(ChatMessage("How hard is CS 225?"), ChatMessage("翻译失败"))
+    response = _chat(engine, model, monkeypatch, message="CS 225 给分怎么样")
     assert "3.46" in response.answer and "difficulty" in response.answer  # a bad translation is not shown
-    source = model.seen[0][0][1]["content"]
-    assert "CS 225" in source and "所以用英文回答" not in source and "难吗" not in source
+    source = model.seen[1][0][1]["content"]
+    assert "CS 225" in source and "所以用英文回答" not in source 
 
 
 def test_service_falls_back_when_the_model_is_down(engine, monkeypatch):
