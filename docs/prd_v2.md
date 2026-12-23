@@ -22,8 +22,8 @@
 | 预算告警邮件 | Partial | 预算已建；收件人需要项目所有者自己填 |
 | 四轮用户测试（约 105 个问题，含多轮对话） | Implemented | `backend/tests/test_student_questions.py` |
 | 公网版接入 LLM | Planned | 需要长期可用的 GPU；目前公网为 `evidence_only`，页面上有标注 |
-| CUDA graph 尺寸对齐 | Partial | 实验完成，报告在后续 PR |
-| SwiGLU + FP8 量化融合 kernel 与 vLLM 插件 | Partial | kernel 与 A/B 完成，报告在后续 PR |
+| CUDA graph 尺寸对齐 | Implemented | [fused_ops.md](fused_ops.md) |
+| SwiGLU + FP8 量化融合 kernel 与 vLLM 插件 | Implemented | 同上。prefill −4%，输出一致 |
 | CI 校验 Terraform 和 Lambda 打包 | Implemented | `.github/workflows/ci.yml` |
 | 自动部署（CD） | Planned | 需要在 AWS 建立对 GitHub 的信任关系和远端 state，由项目所有者决定 |
 | 向 vLLM 上游提交 | Planned | 融合 pass 只有 AMD 版本，NVIDIA block-FP8 是空缺 |
