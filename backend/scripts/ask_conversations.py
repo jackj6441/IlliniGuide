@@ -51,8 +51,9 @@ async def main() -> None:
     parser.add_argument("questions", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--parallel", type=int, default=1)
+    parser.add_argument("--every", type=int, default=1, help="use every n-th conversation, for a quick look")
     args = parser.parse_args()
-    conversations = json.loads(args.questions.read_text())
+    conversations = json.loads(args.questions.read_text())[:: args.every]
     slots = asyncio.Semaphore(args.parallel)
     engine = create_db_engine()
     done = await asyncio.gather(*(run_one(item, engine, slots) for item in conversations))
