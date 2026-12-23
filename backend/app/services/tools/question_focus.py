@@ -25,6 +25,7 @@ GREETING = "greeting"
 THANKS = "thanks"
 CAPABILITIES = "capabilities"
 NOT_ENGLISH = "not_english"
+UNCLEAR_COURSE = "unclear_course"
 
 
 def _pattern(text: str) -> re.Pattern[str]:
@@ -53,7 +54,7 @@ COURSE_FOCUS: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"fulfills?|satisf(?:y|ies)|degree requirements?|required for (?:my|the|a) (?:major|degree|minor)"
     )),
     (OFFERED, _pattern(
-        r"offered|when is|when can i take|(?:which|what) (?:semesters?|terms?)|"
+        r"offered|when is|when can i take|wait-?list|seats?|(?:which|what) (?:semesters?|terms?)|"
         r"(?:in|this|next|every) (?:the )?(?:fall|spring|summer|semester)"
     )),
     (CREDITS, _pattern(r"credits?|credit hours?|how many hours")),

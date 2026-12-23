@@ -27,8 +27,10 @@ ORDER_ENROLLMENT = "enrollment"
 # An average over a few small seminars says little about a course.
 MIN_STUDENTS_FOR_GPA_ORDER = 100
 _FIRST_GRADUATE_LEVEL = 5
-# One number shared by unrelated classes or by individual projects.
-_CATCH_ALL_TITLE = re.compile(r"special topics|seminar|(?:individual|independent) study|thesis", re.I)
+# Not a class one can simply choose: shared numbers, projects, orientation.
+_CATCH_ALL_TITLE = re.compile(
+    r"special topics|seminar|(?:individual|independent) study|thesis|orientation|honors", re.I
+)
 
 
 def list_courses(

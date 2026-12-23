@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { plainText } from "../lib/markdown";
 import type { ChatMessage, ChatMessageMeta } from "../lib/types";
 import MessageBubble from "./MessageBubble";
 import styles from "./MessageList.module.css";
@@ -31,7 +32,7 @@ export default function MessageList({ messages, onShowTrace, onRetry }: Props) {
       <div ref={bottomRef} />
       {/* Announce the finished answer once instead of every token. */}
       <div className={styles.srOnly} aria-live="polite">
-        {last?.role === "assistant" && !last.streaming ? last.content : ""}
+        {last?.role === "assistant" && !last.streaming ? plainText(last.content) : ""}
       </div>
     </div>
   );

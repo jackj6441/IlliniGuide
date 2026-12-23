@@ -105,10 +105,18 @@ def test_prerequisite_phrasings_route_to_structured_tool(query: str) -> None:
 
 
 def test_prereq_check_without_course_downgrades() -> None:
-    plan = plan_tools("Am I ready for that class?")
+    plan = plan_tools("Am I ready to take operating systems?")
 
     assert plan.intent == "course_qa"
     assert any("Prerequisite check" in note for note in plan.notes)
+
+
+def test_a_reference_to_no_known_course_asks_which_one() -> None:
+    plan = plan_tools("Am I ready for that class?")
+
+    assert (plan.focus, plan.tool_calls) == ("unclear_course", [])
+    # The same words work once a course has been named.
+    assert plan_tools("Am I ready for that class?", history=["ECE 391?"]).course_ids == ["ECE 391"]
 
 
 def test_prereq_beats_comparison_by_priority() -> None:

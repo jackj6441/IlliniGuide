@@ -65,7 +65,8 @@ def ask(engine, monkeypatch):
         ("Can I take ECE 411 with only ECE 220?", ["**ECE 411**"], ["**ECE 220** requires"]),
         ("I got a C in ECE 210, should I take ECE 310?", ["**ECE 310"], ["**ECE 210:"]),
         ("CS225", ["Average GPA"], []),
-        ("Tell me more about it", ["won't guess"], []),
+        ("Tell me more about it", ["Which course do you mean"], []),
+        ("prerequsites for ece391", ["ECE 220 or CS 233", "Confirm with"], ["Average GPA"]),
         ("Which is harder, ECE 391 or CS 341?", ["lower grades in **ECE 391**"], []),
     ],
 )
@@ -123,3 +124,23 @@ def test_plural_topic_words_match_the_catalog():
     chunk = RetrievedChunk("CS 426", "", "", "overview", "CS 426 — Compiler Construction", 0.5)
     assert has_catalog_signal("classes about compilers", [chunk])
     assert not has_catalog_signal("classes about dogs", [chunk])
+
+
+def test_which_one_compares_the_last_two_courses(ask):
+    history = ["What is ECE 391 about?", "what about CS 341?"]
+    answer = ask("which one is easier?", history=history).answer
+    assert "lower grades in **ECE 391**" in answer
+    # With one course in the conversation there is nothing to compare.
+    assert plan_tools("which one is easier?", history=history[:1]).intent != "comparison"
+
+
+def test_which_of_those_keeps_the_direction(ask):
+    history = ["Which courses are good for security?"]
+    answer = ask("which of those is the easiest?", history=history).answer
+    assert "for Security & privacy with the highest average GPA" in answer
+
+
+def test_easy_courses_after_a_record_are_ones_they_can_take(ask):
+    answer = ask("something with a high gpa", history=["I've taken ECE 220 and CS 225"]).answer
+    assert "your prerequisites are covered" in answer and "highest average GPA first" in answer
+    assert "Orientation" not in answer
