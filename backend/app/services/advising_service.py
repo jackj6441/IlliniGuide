@@ -102,13 +102,14 @@ async def _prepare_agent_chat(
     if not _enabled("LLM_TOOLS_ALL", "false") and reply.kind not in _LANGUAGE_KINDS:
         text = reply.text
         if is_chinese(request.message):
-            text = await to_chinese(client, request.message, text.removeprefix(CHINESE_NOTE).strip(), collector) or text
+            text = await to_chinese(client, text.removeprefix(CHINESE_NOTE).strip(), collector) or text
         return _PreparedChat(plan, results, collector, client, started_at, _remember(request, reply.context), text)
     answer = await run_agent(
         client, box, request.message, collector,
         history=request.history, answers=request.answers[-len(request.history):] if request.history else (),
         draft=reply.text if _enabled("LLM_TOOLS_DRAFT", "true") else None,
         chat_only=reply.kind in _CHAT_KINDS,
+        choices=reply.courses if reply.kind == "choose_course" and len(reply.courses) in (2, 3) else (),
     )
     if answer is None:
         return _PreparedChat(plan, results, collector, client, started_at, _remember(request, reply.context), reply.text)

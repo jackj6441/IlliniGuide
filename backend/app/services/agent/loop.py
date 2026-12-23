@@ -74,6 +74,7 @@ async def run_agent(
     answers: Sequence[str] = (),
     draft: str | None = None,
     chat_only: bool = False,
+    choices: Sequence[str] = (),
 ) -> AgentAnswer | None:
     """The checked answer, or None when the caller should use its own."""
     messages = _opening(box, question, history, answers, draft)
@@ -99,6 +100,9 @@ async def run_agent(
             if not text:
                 return None
             wrong = problems_in(text, box, "\n".join(evidence))
+            first = next(iter(extract_course_ids(text)), None)
+            if choices and first and first not in box.catalog.expand(choices):
+                wrong.insert(0, f"the student chooses between {' and '.join(choices)}; start with one of those, not {first}")
             if not wrong:
                 ids = [i for i in dict.fromkeys(extract_course_ids(text)) if box.catalog.get(i)]
                 return AgentAnswer(text, ids)

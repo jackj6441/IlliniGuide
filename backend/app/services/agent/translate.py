@@ -15,7 +15,7 @@ from app.services.tools.trace import ToolTraceCollector
 
 _CHINESE = re.compile(r"[\u4e00-\u9fff]")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
-_PROMPT = """Translate the course advisor's answer into Simplified Chinese for the student who asked the question.
+_PROMPT = """Translate the course advisor's text into Simplified Chinese.
 Keep every course id, course title, number, bold mark and list line as it is. Titles stay in English. Write term names like "Fall 2025" in English. Write every number in digits. Add nothing, leave nothing out, and output only the translation."""
 
 
@@ -31,11 +31,11 @@ def same_facts(source: str, translated: str) -> bool:
     return before <= after and all(len(n) == 1 or n == "10" for n in after - before)
 
 
-async def to_chinese(client: ToolCallingClient, question: str, answer: str, collector: ToolTraceCollector) -> str | None:
+async def to_chinese(client: ToolCallingClient, answer: str, collector: ToolTraceCollector) -> str | None:
     """The checked translation, or None when the English should be shown."""
     messages = [
         {"role": "system", "content": _PROMPT},
-        {"role": "user", "content": f"<question>\n{question}\n</question>\n<answer>\n{answer}\n</answer>"},
+        {"role": "user", "content": answer},
     ]
     try:
         with collector.time_tool("llm_translate", {"model": client.model_name}):

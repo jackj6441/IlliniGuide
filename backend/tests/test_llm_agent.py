@@ -193,6 +193,13 @@ def test_a_wrong_fact_is_rewritten_once(box):
     assert "3.99" in model.seen[1][0][-1]["content"]
 
 
+def test_a_choice_stays_between_the_courses_compared(box):
+    model = ScriptedModel(ChatMessage("**CS 374** is best."), ChatMessage("**ECE 391**, for systems work."))
+    answer, _ = ask(model, box, "CS 341 or ECE 391? pick one", choices=["CS 341", "ECE 391"])
+    assert answer.text.startswith("**ECE 391**")
+    assert "chooses between CS 341 and ECE 391" in model.seen[1][0][-1]["content"]
+
+
 def test_a_model_that_keeps_lying_is_not_shown(box):
     model = ScriptedModel(ChatMessage("**ECE 391** averages 3.99."), ChatMessage("**ECE 391** averages 3.98."))
     answer, trace = ask(model, box, "is ECE 391 hard")
@@ -230,7 +237,7 @@ def test_earlier_answers_are_matched_to_their_questions(box):
 ])
 def test_a_translation_must_keep_every_fact(translated, kept):
     source = "**CS 225** averages 3.46 over 8,000 students; two more courses first."
-    answer = asyncio.run(to_chinese(ScriptedModel(ChatMessage(translated)), "难吗", source, ToolTraceCollector()))
+    answer = asyncio.run(to_chinese(ScriptedModel(ChatMessage(translated)), source, ToolTraceCollector()))
     assert (answer == translated) is kept and (answer is None) is not kept
 
 
@@ -263,7 +270,7 @@ def test_a_chinese_question_gets_the_engine_answer_in_chinese(engine, monkeypatc
     response = _chat(engine, model, monkeypatch, message="CS 225 难吗")
     assert "3.46" in response.answer and "difficulty" in response.answer  # a bad translation is not shown
     source = model.seen[0][0][1]["content"]
-    assert "CS 225" in source and "所以用英文回答" not in source
+    assert "CS 225" in source and "所以用英文回答" not in source and "难吗" not in source
 
 
 def test_service_falls_back_when_the_model_is_down(engine, monkeypatch):
