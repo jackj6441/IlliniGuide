@@ -1,0 +1,269 @@
+"""A SIMULATED vLLM engine for testing routing and autoscaling. NOT a model.
+
+    uvicorn --factory scripts.vllm_sim:create_app --port 8000
+
+It copies the parts of vLLM's scheduler that decide queueing: continuous
+batching, a token budget per step with chunked prefill, a fixed KV pool, prefix
+caching with LRU eviction, and preemption by recompute. The text is filler, and
+the step time is a formula, so results show what a *policy* does. They are not
+GPU performance and must be labelled "simulated".
+
+Settings: SIM_KV_TOKENS, SIM_STEP_MS, SIM_SEQ_MS, SIM_PREFILL_TOK_S,
+SIM_STARTUP_S (weight loading: /health answers 503 until it is over).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from collections import OrderedDict, deque
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from time import monotonic
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+
+from router.policy import BLOCK_CHARS, prefix_hashes
+
+BLOCK_TOKENS = 128  # about BLOCK_CHARS characters of English
+STEP_BUDGET = 2048  # max_num_batched_tokens
+MAX_SEQS = 256
+
+
+@dataclass
+class Settings:
+    kv_tokens: int = 30_304
+    step_ms: float = 18.0
+    seq_ms: float = 0.6  # extra per running sequence
+    prefill_tok_s: float = 2600.0
+
+    @classmethod
+    def from_env(cls) -> Settings:
+        return cls(**{
+            name: kind(os.environ[key]) for name, kind, key in (
+                ("kv_tokens", int, "SIM_KV_TOKENS"), ("step_ms", float, "SIM_STEP_MS"),
+                ("seq_ms", float, "SIM_SEQ_MS"), ("prefill_tok_s", float, "SIM_PREFILL_TOK_S"),
+            ) if key in os.environ
+        })
+
+
+@dataclass
+class Sequence:
+    chain: list[bytes]
+    prompt_tokens: int
+    max_tokens: int
+    output: asyncio.Queue[bool] = field(default_factory=asyncio.Queue)  # True: a token, False: the end
+    generated: int = 0
+    computed: int = 0
+    held: list[bytes] = field(default_factory=list)  # shared, cached blocks
+    private: int = 0  # blocks of its own
+    queued_at: float = 0.0
+    aborted: bool = False
+
+    @property
+    def length(self) -> int:
+        return self.prompt_tokens + self.generated
+
+
+class Engine:
+    """``step()`` advances one batch and returns how long it took, in seconds."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.total = settings.kv_tokens // BLOCK_TOKENS
+        self.refs: dict[bytes, int] = {}
+        self.idle: OrderedDict[bytes, None] = OrderedDict()  # cached, used by nobody
+        self.private = 0
+        self.waiting: deque[Sequence] = deque()
+        self.running: list[Sequence] = []
+        self.counters = dict.fromkeys(
+            ("prefix_cache_queries", "prefix_cache_hits", "num_preemptions", "prompt_tokens", "generation_tokens"), 0
+        )
+
+    @property
+    def used(self) -> int:
+        return len(self.refs) + self.private
+
+    def add(self, seq: Sequence) -> None:
+        self.waiting.append(seq)
+
+    def _reserve(self, blocks: int) -> bool:
+        """Make room for new blocks by evicting idle ones, oldest first."""
+        if self.used + blocks > self.total:
+            return False
+        while self.used + len(self.idle) + blocks > self.total:
+            self.idle.popitem(last=False)
+        return True
+
+    def _admit(self, seq: Sequence) -> bool:
+        hit = 0
+        while hit < len(seq.chain) and (seq.chain[hit] in self.refs or seq.chain[hit] in self.idle):
+            hit += 1
+        # Take the hits first, so that making room can't evict them.
+        seq.held = seq.chain[:hit]
+        for block in seq.held:
+            self.idle.pop(block, None)
+            self.refs[block] = self.refs.get(block, 0) + 1
+        need = seq.length // BLOCK_TOKENS + 1 - hit
+        if not self._reserve(need):
+            self._release(seq)
+            return False
+        seq.private, self.private = need, self.private + need
+        # At least one token must be computed to get the next one.
+        seq.computed = min(hit * BLOCK_TOKENS, seq.length - 1)
+        self.counters["prefix_cache_queries"] += seq.length
+        self.counters["prefix_cache_hits"] += seq.computed
+        return True
+
+    def _publish(self, seq: Sequence) -> None:
+        """After the prefill, its full prompt blocks can be shared."""
+        for block in seq.chain[len(seq.held):]:
+            if block not in self.refs:
+                self.idle.pop(block, None)
+                self.refs[block] = 0
+            self.refs[block] += 1
+            seq.held.append(block)
+            seq.private, self.private = seq.private - 1, self.private - 1
+
+    def _release(self, seq: Sequence) -> None:
+        # Last block first, as vLLM does: shared beginnings live longest.
+        for block in reversed(seq.held):
+            self.refs[block] -= 1
+            if not self.refs[block]:
+                del self.refs[block]
+                self.idle[block] = None
+        self.private -= seq.private
+        seq.held, seq.private, seq.computed = [], 0, 0
+
+    def _finish(self, seq: Sequence) -> None:
+        self.running.remove(seq)
+        self._release(seq)
+        seq.output.put_nowait(False)
+
+    def step(self) -> float:
+        for seq in [s for s in self.running if s.aborted]:
+            self._finish(seq)
+        budget, prefilled, produced = STEP_BUDGET, 0, []
+        for seq in list(self.running):
+            if seq not in self.running:  # preempted by an earlier one
+                continue
+            while seq.length // BLOCK_TOKENS + 1 > len(seq.held) + seq.private and not self._reserve(1):
+                victim = self.running.pop()
+                self._release(victim)
+                self.waiting.appendleft(victim)
+                self.counters["num_preemptions"] += 1
+                if victim is seq:
+                    break
+            if seq not in self.running:
+                continue
+            if seq.length // BLOCK_TOKENS + 1 > len(seq.held) + seq.private:
+                seq.private, self.private = seq.private + 1, self.private + 1
+            tokens = min(seq.length - seq.computed, budget)
+            budget -= tokens
+            prefilled += tokens if tokens > 1 else 0
+            seq.computed += tokens
+            if tokens and seq.computed == seq.length:
+                produced.append(seq)
+        while self.waiting and budget > 0 and len(self.running) < MAX_SEQS:
+            seq = self.waiting[0]
+            if not seq.aborted and not self._admit(seq):
+                break
+            self.waiting.popleft()
+            if seq.aborted:
+                continue
+            self.running.append(seq)
+            tokens = min(seq.length - seq.computed, budget)
+            budget, prefilled, seq.computed = budget - tokens, prefilled + tokens, seq.computed + tokens
+            if seq.computed == seq.length:
+                produced.append(seq)
+        for seq in produced:
+            if seq not in self.running:
+                continue
+            if not seq.generated:
+                self._publish(seq)
+                self.counters["prompt_tokens"] += seq.prompt_tokens
+            seq.generated += 1
+            self.counters["generation_tokens"] += 1
+            seq.output.put_nowait(True)
+            if seq.generated >= seq.max_tokens:
+                self._finish(seq)
+        s = self.settings
+        return (s.step_ms + s.seq_ms * len(self.running)) / 1000 + prefilled / s.prefill_tok_s
+
+
+def create_app() -> FastAPI:
+    engine, work = Engine(Settings.from_env()), asyncio.Event()
+    ready_at = monotonic() + float(os.getenv("SIM_STARTUP_S", "0"))
+
+    async def run() -> None:
+        while True:
+            if not engine.running and not engine.waiting:
+                work.clear()
+                await work.wait()
+            # The tokens of a step appear when it ends; sending them at its
+            # start shifts every time by one step, the same for all policies.
+            await asyncio.sleep(engine.step())
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        task = asyncio.create_task(run())
+        yield
+        task.cancel()
+
+    app = FastAPI(title="SIMULATED vLLM", lifespan=lifespan)
+
+    @app.get("/health")
+    async def health() -> Response:
+        return Response(status_code=200 if monotonic() >= ready_at else 503)
+
+    @app.get("/v1/models")
+    async def models() -> dict[str, Any]:
+        return {"object": "list", "data": [{"id": "simulated", "object": "model"}]}
+
+    @app.get("/metrics")
+    async def metrics() -> Response:
+        values = {
+            "num_requests_running": len(engine.running), "num_requests_waiting": len(engine.waiting),
+            "kv_cache_usage_perc": engine.used / engine.total,
+        } | {f"{name}_total": value for name, value in engine.counters.items()}
+        return Response("".join(f'vllm:{k}{{model_name="simulated"}} {v}\n' for k, v in values.items()), media_type="text/plain")
+
+    @app.post("/v1/chat/completions", response_model=None)
+    async def chat(body: dict[str, Any]) -> Response:
+        if monotonic() < ready_at:
+            return JSONResponse({"error": "loading"}, 503)
+        chain = prefix_hashes(body)
+        chars = len(json.dumps(body.get("tools") or [])) + sum(len(json.dumps(m)) for m in body.get("messages") or [])
+        seq = Sequence(chain, max(chars * BLOCK_TOKENS // BLOCK_CHARS, len(chain) * BLOCK_TOKENS + 1), int(body.get("max_tokens") or 64))
+        if seq.prompt_tokens + seq.max_tokens > engine.settings.kv_tokens - BLOCK_TOKENS:
+            return JSONResponse({"error": {"message": "longer than the KV cache"}}, 400)
+        engine.add(seq)
+        work.set()
+
+        async def tokens() -> AsyncIterator[bool]:
+            try:
+                while await seq.output.get():
+                    yield True
+            finally:
+                seq.aborted = True  # no effect when it already finished
+
+        def usage() -> dict[str, int]:
+            return {"prompt_tokens": seq.prompt_tokens, "completion_tokens": seq.generated, "total_tokens": seq.length}
+
+        if not body.get("stream"):
+            count = sum([1 async for _ in tokens()])
+            message = {"role": "assistant", "content": "word " * count}
+            return JSONResponse({"model": "simulated", "choices": [{"index": 0, "message": message, "finish_reason": "length"}], "usage": usage()})
+
+        async def events() -> AsyncIterator[str]:
+            async for _ in tokens():
+                yield 'data: {"choices": [{"index": 0, "delta": {"content": "word "}}]}\n\n'
+            yield f"data: {json.dumps({'choices': [], 'usage': usage()})}\n\ndata: [DONE]\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream")
+
+    return app
