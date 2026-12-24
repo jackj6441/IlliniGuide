@@ -63,3 +63,12 @@ def test_two_routers_need_a_sticky_entry() -> None:
 
     assert hit(routers=2, sticky=True) > hit(routers=2) + 3
     assert abs(hit(routers=2, sticky=True) - hit()) < 5
+
+
+def test_losing_a_router_breaks_what_it_streams_and_the_others_take_over() -> None:
+    def run(**more) -> dict[str, float]:
+        return simulate(_trace(), "prefix", 4, 1.2, 200, 1, Settings(), **more)
+
+    alone, pair = run(lose_router=True), run(lose_router=True, routers=2, sticky=True)
+    assert run()["broken"] == 0 < pair["broken"] < alone["broken"]
+    assert pair["turns"] == run(routers=2, sticky=True)["turns"]
