@@ -27,7 +27,9 @@ rollout() {  # name, seconds of load, then the settings of the new version
   k scale deploy/vllm-canary --replicas=0 > /dev/null
   k delete pod -l app=vllm-canary --grace-period=0 --force > /dev/null 2>&1 || true
   sleep 35
-  k set env deploy/vllm-canary SIM_STARTUP_S=2 SIM_FAIL_RATE=0 SIM_STREAM_ERROR_RATE=0 SIM_CRASH_S=0 "$@" > /dev/null
+  k set env deploy/vllm-canary SIM_STARTUP_S=2 SIM_FAIL_RATE=0 SIM_STREAM_ERROR_RATE=0 SIM_CRASH_S=0 > /dev/null
+  # A second call: of a name that is given twice, kubectl keeps the first value.
+  [ $# -eq 0 ] || k set env deploy/vllm-canary "$@" > /dev/null
   k scale deploy/vllm-canary --replicas=1 > /dev/null
   [ "$name" = never_ready ] || k rollout status deploy/vllm-canary --timeout=120s > /dev/null
   # The router remembers a rollback until it restarts.
@@ -50,6 +52,7 @@ rollout() {  # name, seconds of load, then the settings of the new version
   proxy vllm-router:9000 metrics | grep -E "^router_(canary|requests|retries)" > "$OUT/$name.metrics.txt"
   proxy prometheus:9090 api/v1/alerts > "$OUT/$name.alerts.json"
   k logs -l app=vllm-router --tail=-1 --since="${seconds}s" | grep '"canary"' > "$OUT/$name.reason.txt" || true
+  k get deploy vllm-canary -o jsonpath='{.spec.template.spec.containers[0].env}' > "$OUT/$name.env.json"
   echo "$name: $(grep -hoE 'ok=[0-9]+ err=[0-9]+' "$OUT/$name.load.log" | tail -1) $(cat "$OUT/$name.reason.txt")"
 }
 
