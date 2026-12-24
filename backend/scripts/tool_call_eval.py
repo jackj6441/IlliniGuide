@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from app.services.agent.toolbox import turned_something_down
+from app.services.agent.toolbox import asked_to_avoid
 
 Case = dict[str, Any]
 _LIMITS = {"min_level": 100, "max_level": 500, "min_gpa": 0, "max_gpa": 4}
@@ -96,8 +96,9 @@ def score(cases: list[Case], answers: list[dict[str, Any]], guard: bool = True) 
         if search is None or "search_courses" not in case["tools"]:
             continue
         searches += 1
-        # The toolbox ignores "avoid" when the student turned nothing down.
-        if guard and not turned_something_down("\n".join([*case["history"], case["question"]])):
+        # The toolbox ignores an "avoid" that nothing in the student's words supports.
+        said = "\n".join([*case["history"], case["question"]])
+        if guard and not asked_to_avoid(search.get("avoid") or "", said):
             search = search | {"avoid": ""}
         wrong = wrong_filters(case["args"], search)
         clean += not wrong

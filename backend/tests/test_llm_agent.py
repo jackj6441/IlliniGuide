@@ -401,7 +401,8 @@ def test_a_closed_page_is_not_counted_as_an_error(box):
 
 
 @pytest.mark.parametrize("said, hidden", [
-    ("which courses are about signals?", False),
+    ("which courses are about circuits?", False),
+    ("circuits, and please keep signals out of it", True),
     ("I want signal courses, but no signal processing", True),
     ("不想学信号", True),
 ])

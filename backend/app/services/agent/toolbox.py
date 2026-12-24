@@ -42,8 +42,10 @@ _TURNS_DOWN = re.compile(
 )
 
 
-def turned_something_down(said: str) -> bool:
-    return bool(_TURNS_DOWN.search(said))
+def asked_to_avoid(topic: str, said: str) -> bool:
+    """Is there any sign in the student's words that they don't want ``topic``?"""
+    named_it = any(word[:5] in said.lower() for word in re.findall(r"[a-z]{4,}", topic.lower()))
+    return named_it or bool(_TURNS_DOWN.search(said))
 
 
 # Which filter to drop first when a search finds nothing.
@@ -151,7 +153,7 @@ class Toolbox:
     # --- tools -------------------------------------------------------------
 
     def search_courses(self, args: SearchCourses) -> str:
-        if args.avoid and self.said is not None and not turned_something_down(self.said):
+        if args.avoid and self.said is not None and not asked_to_avoid(args.avoid, self.said):
             args = args.model_copy(update={"avoid": ""})
         found = self._matches(args)
         lines = []
