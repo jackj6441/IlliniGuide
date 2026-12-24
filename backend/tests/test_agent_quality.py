@@ -1,3 +1,4 @@
+import gzip
 import json
 
 import httpx
@@ -58,3 +59,23 @@ def test_files_with_the_same_name_in_different_runs_get_their_own_row(tmp_path, 
     main()
     output = capsys.readouterr().out
     assert "| old/answers_1 |" in output and "| new/answers_1 |" in output
+
+
+def test_a_change_in_required_calls_is_separated_from_auto_and_stops_an_upgrade(tmp_path, monkeypatch, capsys) -> None:
+    trace = [{"turns": [[{"request": {"messages": [], "tool_choice": choice}} for choice in ("required", "auto")]]}]
+    with gzip.open(tmp_path / "trace.json.gz", "wt") as fh:
+        json.dump(trace, fh)
+    files = {}
+    for run, tool in (("old", "a"), ("new", "b")):
+        files[run] = tmp_path / f"{run}.jsonl"
+        files[run].write_text("".join(json.dumps(a) + "\n" for a in ({"tools": [[tool, {}]], "text": ""}, {"tools": [], "text": "x"})))
+    command = ["agent_quality", "compare", str(files["old"]), str(files["new"]), "--trace", str(tmp_path / "trace.json.gz"), "--min-same-tool", "95"]
+    monkeypatch.setattr("sys.argv", command)
+    with pytest.raises(SystemExit, match="other decisions"):
+        main()
+    rows = [line.split(" | ") for line in capsys.readouterr().out.splitlines()]
+    required, auto = (next(r for r in rows if r[0].endswith(f", {name}")) for name in ("required", "auto"))
+    assert required[4] == "0.0" and auto[7] == "100.0"
+
+    monkeypatch.setattr("sys.argv", [*command[:3], str(files["old"]), *command[4:]])
+    main()

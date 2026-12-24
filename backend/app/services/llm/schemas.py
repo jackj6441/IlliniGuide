@@ -48,3 +48,4 @@ class ChatMessage:
     tool_calls: tuple[ToolCall, ...] = ()
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    cut_off: bool = False  # stopped at max_tokens, not where the model wanted to

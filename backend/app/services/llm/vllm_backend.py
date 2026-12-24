@@ -147,7 +147,8 @@ class VLLMRemoteClient:
         with self._guard():
             raw = await self._post_with_retry(payload)
         try:
-            message = raw["choices"][0]["message"]
+            choice = raw["choices"][0]
+            message = choice["message"]
             calls = tuple(
                 ToolCall(str(item.get("id") or f"call_{n}"), item["function"]["name"], item["function"]["arguments"])
                 for n, item in enumerate(message.get("tool_calls") or ())
@@ -156,7 +157,8 @@ class VLLMRemoteClient:
             raise VLLMServerError(f"unusable chat response: {str(raw)[:300]}") from exc
         usage = raw.get("usage") or {}
         return ChatMessage(
-            strip_thinking(message.get("content") or ""), calls, usage.get("prompt_tokens"), usage.get("completion_tokens")
+            strip_thinking(message.get("content") or ""), calls, usage.get("prompt_tokens"), usage.get("completion_tokens"),
+            cut_off=choice.get("finish_reason") == "length",
         )
 
     async def stream_generate(

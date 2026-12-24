@@ -7,6 +7,17 @@ spec:
   selector: { app: vllm }
   ports: [{ name: http, port: 8000 }]
 ---
+# Draining nodes takes one engine at a time; the next waits until its
+# replacement has loaded the model. The router has no budget: with a single pod
+# a budget would only block the drain.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: vllm }
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: vllm }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: vllm }

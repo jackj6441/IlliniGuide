@@ -197,6 +197,20 @@ def test_a_wrong_fact_is_rewritten_once(box):
     assert "3.99" in model.seen[1][0][-1]["content"]
 
 
+def test_half_an_answer_is_not_shown(box):
+    half = ChatMessage("Take **ECE 391** because it", cut_off=True)
+    answer, _ = ask(ScriptedModel(half, ChatMessage("Take **ECE 391**.")), box)
+    assert answer.text == "Take **ECE 391**."
+    assert ask(ScriptedModel(half, half), box)[0] is None
+
+
+@pytest.mark.parametrize("reason, cut", [("stop", False), ("length", True)])
+def test_the_client_reports_a_cut_answer(reason, cut):
+    body = {"choices": [{"message": {"content": "Take"}, "finish_reason": reason}]}
+    client = VLLMRemoteClient(base_url="http://vllm.test", model_name="m", transport=httpx.MockTransport(lambda _: httpx.Response(200, json=body)))
+    assert asyncio.run(client.chat([{"role": "user", "content": "hi"}], [])).cut_off is cut
+
+
 def test_a_choice_stays_between_the_courses_compared(box):
     model = ScriptedModel(ChatMessage("**CS 374** is best."), ChatMessage("**ECE 391**, for systems work."))
     answer, _ = ask(model, box, "CS 341 or ECE 391? pick one", choices=["CS 341", "ECE 391"])
