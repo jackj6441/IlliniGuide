@@ -1,0 +1,59 @@
+# promtool test rules slo_test.yml
+rule_files: [slo.yml]
+evaluation_interval: 1m
+tests:
+  - name: all turns are fast
+    interval: 1m
+    input_series:
+      - { series: 'illiniguideserve_agent_turn_seconds_bucket{outcome="accepted",le="15.0"}', values: "0+1x120" }
+      - { series: 'illiniguideserve_agent_turn_seconds_count{outcome="accepted"}', values: "0+1x120" }
+    promql_expr_test:
+      - { expr: "agent:bad_ratio:1h", eval_time: 90m, exp_samples: [{ labels: "agent:bad_ratio:1h", value: 0 }] }
+    alert_rule_test:
+      - { eval_time: 90m, alertname: AgentSLOFastBurn, exp_alerts: [] }
+      - { eval_time: 90m, alertname: AgentSLOSlowBurn, exp_alerts: [] }
+
+  - name: vLLM is down and every turn falls back quickly
+    interval: 1m
+    input_series:
+      - { series: 'illiniguideserve_agent_turn_seconds_bucket{outcome="error",le="15.0"}', values: "0+1x120" }
+      - { series: 'illiniguideserve_agent_turn_seconds_count{outcome="error"}', values: "0+1x120" }
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: AgentSLOFastBurn
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "More than half of the agent turns miss 15 s: the 30-day budget is gone in under 6 days."
+              runbook: "docs/runbook.md#agentslofastburn"
+
+  - name: a quarter is slow, which is a ticket and not a page
+    interval: 1m
+    input_series:
+      - { series: 'illiniguideserve_agent_turn_seconds_bucket{outcome="accepted",le="15.0"}', values: "0+3x420" }
+      - { series: 'illiniguideserve_agent_turn_seconds_count{outcome="accepted"}', values: "0+4x420" }
+    alert_rule_test:
+      - { eval_time: 400m, alertname: AgentSLOFastBurn, exp_alerts: [] }
+      - eval_time: 400m
+        alertname: AgentSLOSlowBurn
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "More than 20% of the agent turns miss 15 s: twice as fast as the budget allows."
+              runbook: "docs/runbook.md#agentsloslowburn"
+
+  - name: students who close the page do not count
+    interval: 1m
+    input_series:
+      - { series: 'illiniguideserve_agent_turn_seconds_bucket{outcome="accepted",le="15.0"}', values: "0+1x120" }
+      - { series: 'illiniguideserve_agent_turn_seconds_count{outcome="accepted"}', values: "0+1x120" }
+      - { series: 'illiniguideserve_agent_turn_seconds_count{outcome="cancelled"}', values: "0+9x120" }
+    alert_rule_test:
+      - { eval_time: 90m, alertname: AgentSLOFastBurn, exp_alerts: [] }
+
+  - name: a few slow turns at night
+    interval: 1m
+    input_series:
+      - { series: 'illiniguideserve_agent_turn_seconds_count{outcome="accepted"}', values: "0+0x85 1 2 3 4 5" }
+    alert_rule_test:
+      - { eval_time: 90m, alertname: AgentSLOFastBurn, exp_alerts: [] }

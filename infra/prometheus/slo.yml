@@ -1,0 +1,43 @@
+# Objective: 90% of agent turns give an LLM answer within 15 s, over 30 days.
+# A turn that falls back to the rules engine (error, rejected, empty) is bad even
+# when it is fast: the student got the weaker answer. A cancelled turn is neither.
+#
+# The error budget is 10%, so a burn rate of 1 uses it up in 30 days, and 10 (every
+# turn bad) in 3 days. Both windows must burn: the long one shows that it matters,
+# the short one that it is still going on. What to do: docs/runbook.md
+groups:
+  - name: agent-slo
+    rules:
+      - record: agent:bad_ratio:5m
+        expr: >-
+          1 - (sum(rate(illiniguideserve_agent_turn_seconds_bucket{outcome=~"accepted|rewritten",le="15.0"}[5m])) or vector(0))
+          / (sum(rate(illiniguideserve_agent_turn_seconds_count{outcome!="cancelled"}[5m])) > 0)
+      - record: agent:bad_ratio:1h
+        expr: >-
+          1 - (sum(rate(illiniguideserve_agent_turn_seconds_bucket{outcome=~"accepted|rewritten",le="15.0"}[1h])) or vector(0))
+          / (sum(rate(illiniguideserve_agent_turn_seconds_count{outcome!="cancelled"}[1h])) > 0)
+      - record: agent:bad_ratio:30m
+        expr: >-
+          1 - (sum(rate(illiniguideserve_agent_turn_seconds_bucket{outcome=~"accepted|rewritten",le="15.0"}[30m])) or vector(0))
+          / (sum(rate(illiniguideserve_agent_turn_seconds_count{outcome!="cancelled"}[30m])) > 0)
+      - record: agent:bad_ratio:6h
+        expr: >-
+          1 - (sum(rate(illiniguideserve_agent_turn_seconds_bucket{outcome=~"accepted|rewritten",le="15.0"}[6h])) or vector(0))
+          / (sum(rate(illiniguideserve_agent_turn_seconds_count{outcome!="cancelled"}[6h])) > 0)
+      # At least 20 turns in the long window: three slow ones at night are no incident.
+      - alert: AgentSLOFastBurn
+        expr: >-
+          agent:bad_ratio:1h > 0.5 and agent:bad_ratio:5m > 0.5
+          and sum(increase(illiniguideserve_agent_turn_seconds_count{outcome!="cancelled"}[1h])) >= 20
+        labels: { severity: page }
+        annotations:
+          summary: "More than half of the agent turns miss 15 s: the 30-day budget is gone in under 6 days."
+          runbook: "docs/runbook.md#agentslofastburn"
+      - alert: AgentSLOSlowBurn
+        expr: >-
+          agent:bad_ratio:6h > 0.2 and agent:bad_ratio:30m > 0.2
+          and sum(increase(illiniguideserve_agent_turn_seconds_count{outcome!="cancelled"}[6h])) >= 20
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 20% of the agent turns miss 15 s: twice as fast as the budget allows."
+          runbook: "docs/runbook.md#agentsloslowburn"

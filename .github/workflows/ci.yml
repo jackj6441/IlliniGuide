@@ -74,6 +74,9 @@ jobs:
       - run: >-
           docker run --rm -v "$PWD/infra/k8s-vllm/base:/etc/prometheus" --entrypoint promtool prom/prometheus:v3.5.0
           check config /etc/prometheus/prometheus.yml
+      - run: >-
+          docker run --rm -v "$PWD/infra/prometheus:/rules" -w /rules --entrypoint promtool prom/prometheus:v3.5.0
+          test rules slo_test.yml
       - run: docker build -f backend/Dockerfile.router backend
 
   # The graph rewrite only. The CUDA kernel itself needs a GPU to test.

@@ -16,7 +16,6 @@
 | Work | Why |
 |---|---|
 | Canary rollout between two engine versions with automatic rollback (in `kind`, simulated engines) | The upgrade study ends where a real rollout begins |
-| Runbook with one page per alert, and an error budget for the 15 s target | An alert without an action is noise |
 | Cost per 1,000 turns for each configuration | Speed alone does not decide what to deploy |
 | Student or advisor ratings of answers | All quality scores so far come from LLM judges |
 
