@@ -13,10 +13,11 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from time import perf_counter
 from typing import Any, Protocol
 
 from app.observability.metrics import observe_agent_turn
-from app.observability.request_log import log_failure
+from app.observability.request_log import log_agent_turn, log_failure
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import TOOL_NAMES, Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, ToolCall
@@ -81,7 +82,7 @@ async def run_agent(
     messages = _opening(box, question, history, answers, draft)
     evidence = [m["content"] for m in messages[1:]]
     rewrites = 1
-    calls, outcome = 0, "error"
+    calls, outcome, started, before = 0, "error", perf_counter(), len(collector.tool_calls())
     # Left to itself a small model answers from the first text it sees, so the
     # first turn must look something up. Small talk and the like need nothing.
     first_choice = "auto" if chat_only else "required"
@@ -129,6 +130,7 @@ async def run_agent(
         collector.add_note(f"agent failed ({type(exc).__name__}); using the rules engine")
     finally:
         observe_agent_turn(calls=calls, outcome=outcome)
+        log_agent_turn(calls=collector.tool_calls()[before:], outcome=outcome, duration_s=perf_counter() - started)
     return None
 
 

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import create_db_engine
 from app.observability.metrics import REGISTRY, observe_tool_calls
+from app.observability.request_log import current_request_id, logger
 from app.schemas import ChatRequest
 from app.services.advising_service import build_chat_response
 from app.services.advisor.catalog import load_catalog
@@ -339,3 +340,43 @@ def test_an_answer_that_fails_twice_is_counted_as_rejected(box):
     before = _sample("agent_turns_total", outcome="rejected")
     ask(ScriptedModel(ChatMessage("Take **CS 999**."), ChatMessage("Take **CS 998**.")), box)
     assert _sample("agent_turns_total", outcome="rejected") == before + 1
+
+
+# --- One id and one line per turn -----------------------------------------------
+
+
+def test_a_turn_logs_where_its_time_went(box, caplog, monkeypatch):
+    monkeypatch.setattr(logger, "propagate", True)
+    token = current_request_id.set("req-12345678")
+    try:
+        with caplog.at_level("INFO", logger=logger.name):
+            ask(ScriptedModel(call("course_details", course_ids=["CS 225"]), RuntimeError("engine gone")), box, "private question")
+    finally:
+        current_request_id.reset(token)
+    lines = [json.loads(r.message) for r in caplog.records]
+    turn = next(x for x in lines if "agent_turn" in x)
+    assert turn["agent_turn"] == "error"
+    assert [s["step"] for s in turn["steps"]] == ["llm_chat", "course_details", "llm_chat"]
+    assert turn["steps"][-1]["status"] == "error"
+    assert turn["duration_ms"] + len(turn["steps"]) >= turn["llm_ms"] + turn["tool_ms"]
+    assert {x["request_id"] for x in lines} == {"req-12345678"}
+    assert "private question" not in caplog.text
+
+
+def test_the_engine_gets_a_unique_id_that_starts_with_the_request_id():
+    seen = []
+
+    def server(request):
+        seen.append(request.headers.get("x-request-id"))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+
+    client = VLLMRemoteClient("http://llm", "m", transport=httpx.MockTransport(server))
+    say = lambda: asyncio.run(client.chat([{"role": "user", "content": "hi"}], []))  # noqa: E731
+    say()
+    token = current_request_id.set("req-12345678")
+    try:
+        say(), say()
+    finally:
+        current_request_id.reset(token)
+    assert seen[0] is None
+    assert all(i.startswith("req-12345678-") for i in seen[1:]) and seen[1] != seen[2]
