@@ -38,7 +38,7 @@ for policy in "${POLICIES[@]}"; do
   # Fresh servers for every policy: no cache survives. One after the other,
   # because vLLM sizes its KV cache from the memory that is free at start-up.
   for n in 0 1; do
-    setsid "$VENV/bin/vllm" serve "$MODEL" --port "${PORTS[$n]}" --max-model-len 8192 \
+    setsid "$VENV/bin/vllm" serve "$MODEL" --port "${PORTS[$n]}" --max-model-len 12288 \
       --gpu-memory-utilization 0.45 --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 \
       > "$dir/server$n.log" 2>&1 < /dev/null &
     pids+=($!)
