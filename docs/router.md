@@ -9,7 +9,10 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 3 points). The step-time model is fitted to one GPU replay; two other replays are predicted within 7%.
 - **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
-- **Kubernetes:** tested in kind with simulated engines: scaling, a killed pod, lost metrics. No GPU node was available.
+- **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
+- **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way.
+- **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
+- **Limits:** the 8-replica gain is simulated only. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
 
 ## 1. 解决什么问题
 
@@ -101,7 +104,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 
 - **命中率和仿真一致**（相差不超过 2 个百分点）。这是多副本仿真里唯一没有被单副本回放检验过的环节，所以很重要。仿真那一列来自第 4 节的 2 副本，模型和负载不同，但命中率主要取决于路由和 trace。
 - **延迟上，这里不能说 prefix 比 least-loaded 好**：p50 差 −0.6 ± 0.8 s，达标率差 0 ± 7 点，只有 prefill 的差（−0.02 ± 0.01 s）是清楚的。两个副本时，仿真预测的差距本来就最小；这台机器也没到拥塞点（没有排队）。
-- round-robin 明显更差：decode 每次多 0.52 ± 0.07 s，因为请求分布不均，而且被重复的 prefill 打断。
+- round-robin 明显更差：decode 每次比 least-loaded 多 0.38 ± 0.08 s，因为请求分布不均，而且被重复的 prefill 打断。
 - 完整的表：[two_real_replicas.md](../artifacts/router/two_real_replicas.md)。
 - 两个引擎抢同一块 GPU，所以这里**没有**测到“加副本能加吞吐”。8 副本 +20 点的结论仍然只来自仿真。
 
@@ -174,7 +177,7 @@ cd backend && ROUTER_REPLICAS=http://localhost:8000,http://localhost:8100 .venv/
 cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test_vllm_sim.py tests/test_router_sim.py
 ```
 
-后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 128，记得太多会去追已经被淘汰的 cache。
+后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 142（一块 512 字符，这个负载每 token 约 3.6 字符），记得太多会去追已经被淘汰的 cache。
 
 ## Interview Notes
 

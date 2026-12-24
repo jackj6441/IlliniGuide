@@ -1,6 +1,8 @@
+> **Archived.** A July 2026 work plan; its status lines are out of date: see [status.md](../status.md).
+
 # IlliniGuide Serve — Multi-Agent Delivery Plan
 
-**Source roadmap:** [todo_roadmap.md](todo_roadmap.md)
+**Source roadmap:** [roadmap_2026-07.md](roadmap_2026-07.md)
 
 **Operating principle:** use multiple agents to prepare independent, reviewable changes in parallel; run shared databases, the H200, and status-document updates in controlled sequence.
 

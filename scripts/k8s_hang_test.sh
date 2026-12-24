@@ -43,3 +43,34 @@ k logs job/load > "$OUT/load.log"
 proxy vllm-router:9000 metrics | grep -E "^router_[a-z_]+total" > "$OUT/router_metrics.txt"
 k describe pod "$hung" | sed -n '/^Events:/,$p' > "$OUT/pod_events.txt"
 cat "$OUT/load.log" "$OUT/router_metrics.txt" "$OUT/pod_events.txt"
+
+# The claims this test exists for. The alert is not one of them: the pod of an
+# earlier run may keep it firing for 10 minutes.
+python3 - "$OUT" <<'PY'
+import re, sys
+from pathlib import Path
+
+out = Path(sys.argv[1])
+rows, hung_at = [], None
+for line in (out / "timeline.csv").read_text().splitlines()[1:]:
+    if line.startswith("#"):
+        hung_at = int(line.split()[1])
+    else:
+        t, up, _, restarts, _ = line.split(",", 4)
+        rows.append((int(t), up, restarts))
+load = re.search(r"ok=(\d+) err=(\d+)", (out / "load.log").read_text())
+after = [r for r in rows if hung_at is not None and r[0] > hung_at]
+removed = next((t - hung_at for t, up, _ in after if up == "1"), None)
+restarted = next((t - hung_at for t, _, n in after if n.isdigit() and int(n) > 0), None)
+early = [t for t, up, n in after if removed is not None and t - hung_at > removed and up == "2" and n == "0"]
+checks = {
+    f"the router stopped using it within 40 s ({removed} s)": removed is not None and removed <= 40,
+    f"the pod was restarted within 200 s ({restarted} s)": restarted is not None and restarted <= 200,
+    f"it got no traffic back while it still hung ({early or None})": not early,
+    "both replicas are used again at the end": bool(after) and after[-1][1] == "2",
+    f"at most 5 requests failed ({load and load[2]} of {load and int(load[1]) + int(load[2])})": bool(load) and int(load[1]) > 0 and int(load[2]) <= 5,
+}
+for name, ok in checks.items():
+    print("ok   " if ok else "FAIL ", name)
+sys.exit(not all(checks.values()))
+PY

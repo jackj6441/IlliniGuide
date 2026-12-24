@@ -2,6 +2,14 @@
 
 Status: Implemented（在 ICRN 的 vLLM 上跑过并评测；默认关闭；公网站点**没有**使用，它仍是 `evidence_only`）
 
+## English summary
+
+A self-hosted LLM (Qwen3-14B-AWQ on vLLM) understands the question and explains the answer; course facts come only from typed tools, and plans and lists stay with a deterministic rules engine.
+
+- **Result:** on 63 unseen questions blind LLM judges gave 2.71 of 5, against 2.44 for the rules engine alone (95% interval of the gain: 0.04 to 0.53).
+- **Safety:** course codes and numbers in an answer are checked against the tool results. If the check or the model fails, the rules engine's answer is shown.
+- **Limits:** the judges are LLMs, not students or advisors. It is off by default, and the public site does not use it.
+
 ## 1. 为什么做
 
 规则引擎的七轮盲测停在 3.06/5（[advisor_engine.md](advisor_engine.md) 第 7 节）。

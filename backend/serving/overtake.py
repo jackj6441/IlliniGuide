@@ -1,7 +1,7 @@
 """Let small requests pass one that is waiting for KV cache.
 
-vLLM admits waiting requests strictly in order. When the first one needs more
-blocks than are free, everybody behind it waits too, also a follow-up call whose
+vLLM stops admitting at the first waiting request that does not fit. When it needs
+more blocks than are free, everybody behind it waits too, also a follow-up call whose
 prompt is almost completely cached and needs a few blocks. Here such a request
 may go first. This reordering passes each waiting request at most LIMIT times.
 vLLM itself has no such limit: it always visits requests that needed a grammar

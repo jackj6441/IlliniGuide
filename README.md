@@ -2,8 +2,6 @@
 
 A self-hosted LLM serving stack for an agent workload, built around a real application: course advising for UIUC ECE/CS students. Code decides the facts, the language model explains them, and every serving change is measured before it is kept.
 
-**[Try the public site](https://rl6dz4kylnox52kgguxylalz6e0jwzrh.lambda-url.us-east-2.on.aws/)**. It runs on AWS Lambda *without* a language model and says so; the vLLM path runs on a university GPU and is not behind this link.
-
 ```mermaid
 flowchart LR
   U[Browser] --> G["FastAPI gateway<br/>admission control, SSE"]
@@ -19,17 +17,21 @@ flowchart LR
 
 ## Results
 
-GPU numbers come from vLLM 0.19.1 on a 16 GB MIG slice (1/7) of an H200.
+vLLM 0.19.1 on a 16 GB slice of an NVIDIA H200, unless a row says otherwise. A *turn* is one student question, which takes two or more LLM calls.
 
-| Question | Result | Where |
+| Question | Result | Details |
 |---|---|---|
-| Which vLLM settings help an agent workload? | Recorded agent turns replayed against 7 configurations: n-gram speculation cut the median turn from 8.8 to 6.1 s (−2.7 ± 1.1 s, 3 paired repeats) and at higher load raised turns within 15 s from 56% to 76%. EAGLE-3 decoded faster but halved the KV cache; KV offloading and priority scheduling had no detectable effect | [agent_serving.md](docs/agent_serving.md) |
-| Which routing policy for several replicas? | **Simulated engines**, 8 replicas: turns within 15 s go from 42% (round-robin) and 62% (least-loaded) to 82% (prefix-aware, bounded load). **Two real replicas** on one GPU: the cache hit rates match the simulation, but prefix-aware and least-loaded latency cannot be told apart (p50 −0.6 ± 0.8 s) | [router.md](docs/router.md) |
-| Is a new vLLM version safe to deploy? | 0.19.1 → 0.35.0, same flags: 43% less KV cache, and forced tool calls chose a different tool in 26% of cases, traced to a changed output constraint (one switch restores 99% agreement). Quality on 60 labelled questions was the same | [vllm_upgrade.md](docs/vllm_upgrade.md) |
-| What to do when the KV cache is full? | Qwen3-8B, 64 streams: an FP8 KV cache (2.3× the tokens) removed 82 preemptions, +32% throughput, median time to first token 3.8 → 0.93 s; time per token got worse (45 → 58 ms). Calibrating the scales made no speed difference and little quality difference on this model | [inference report](docs/inference_optimization_report.md) |
-| Why did online FP8 produce garbage? | Traced to vLLM overwriting loaded biases (36 of 36 layers), proven with a one-condition patch. Already fixed upstream in 0.21.0 | [§3.2](docs/inference_optimization_report.md) |
-| Can a custom CUDA kernel help? | Fused SwiGLU + FP8 quantization as a vLLM plugin: 2.2–2.4× over the two kernels, but only 4% of prefill end to end | [fused_ops.md](docs/fused_ops.md) |
-| Does the LLM improve answers? | Blind scores on 63 unseen questions: 2.44 (rules) → 2.71 of 5 (rules + LLM, difference 0.04–0.53) | [llm_agent.md](docs/llm_agent.md) |
+| Which vLLM settings help agent traffic? | N-gram speculative decoding cut the median turn from 8.8 to 6.1 s | [agent_serving.md](docs/agent_serving.md) |
+| Which replica should get a request? | Following the prefix cache: 82% of turns within 15 s instead of 62%, 8 replicas, **simulated**. Two real replicas showed no clear latency difference | [router.md](docs/router.md) |
+| What if an engine hangs but its health check passes? | Taken out after 23 s and restarted, 1 of 261 requests lost (Kubernetes in `kind`, **simulated** engines) | [router.md](docs/router.md) |
+| Is a new vLLM version safe to deploy? | 0.19.1 → 0.35.0: 43% less KV cache with the same flags, and another tool in 26% of forced tool calls, traced to a changed output constraint | [vllm_upgrade.md](docs/vllm_upgrade.md) |
+| What if the KV cache is full? | Storing it in 8 bits gave 32% more throughput at 64 streams (Qwen3-8B) | [inference report](docs/inference_optimization_report.md) |
+| Can a custom CUDA kernel help? | 2.2–2.4× faster than the two kernels it fuses, but only 4% of prefill time | [fused_ops.md](docs/fused_ops.md) |
+| Does the LLM improve the answers? | Blind scores on 63 unseen questions: 2.44 → 2.71 of 5 | [llm_agent.md](docs/llm_agent.md) |
+
+The documents open with a summary in English; the study notes below it are mostly in Chinese.
+
+**[Try the public site](https://rl6dz4kylnox52kgguxylalz6e0jwzrh.lambda-url.us-east-2.on.aws/)**. It runs on AWS Lambda *without* a language model and says so; the vLLM path runs on a university GPU and is not behind this link.
 
 ## Quick start
 
@@ -49,11 +51,10 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 
 | Topic | Documents |
 |---|---|
-| Serving | [router and Kubernetes](docs/router.md), [agent load study](docs/agent_serving.md), [vLLM upgrade study](docs/vllm_upgrade.md), [scheduler plugin](docs/scheduler_overtaking.md), [inference report](docs/inference_optimization_report.md), [fused CUDA operator](docs/fused_ops.md), [serving design](docs/llm_serving_design.md) |
+| Serving | [router and Kubernetes](docs/router.md), [agent load study](docs/agent_serving.md), [vLLM upgrade study](docs/vllm_upgrade.md), [scheduler plugin](docs/scheduler_overtaking.md), [inference report](docs/inference_optimization_report.md), [fused CUDA operator](docs/fused_ops.md), [serving design](docs/llm_serving_design.md), [vLLM internals](docs/vllm_internals.md) |
 | Application | [architecture](docs/architecture.md), [LLM agent](docs/llm_agent.md), [rules engine](docs/advisor_engine.md), [RAG](docs/rag_design.md), [tools](docs/tool_calling_design.md), [data sources](docs/data_sources.md) |
 | Operation | [Compose and Kubernetes](docs/deployment.md), [AWS](docs/deployment_aws.md), [vLLM on ICRN](docs/vllm_setup.md), [PostgreSQL on ICRN](docs/postgres_icrn_setup.md) |
-| Project | [v2 requirements](docs/prd_v2.md), [v1 evidence](docs/launch_v1_report.md), [roadmap](docs/todo_roadmap.md), [SOP](PROJECT_SOP.md), [agent rules](AGENTS.md) |
-| Interview preparation | [vLLM internals, from the source](docs/vllm_internals.md), [vLLM notes](docs/interview_notes_vllm.md), [job requirements](docs/ai_infra_jd_research.md), [resume bullets](docs/resume_bullets.md), [demo script](docs/demo_script.md) |
+| Project | [status with evidence](docs/status.md), [roadmap](docs/todo_roadmap.md), [v2 requirements](docs/prd_v2.md), [v1 evidence](docs/launch_v1_report.md), [demo script](docs/demo_script.md) |
 
 ## Technology Stack
 
@@ -68,7 +69,7 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 
 | Feature | Status | In one line |
 |---|---|---|
-| Backend (FastAPI, services, admission control) | Implemented | 780+ tests; overload answers 503 instead of queueing |
+| Backend (FastAPI, services, admission control) | Implemented | 820+ tests; overload answers 503 instead of queueing |
 | Rules engine, tools, PostgreSQL + pgvector RAG | Implemented | 366 courses from the official API; what the public site runs |
 | LLM agent on self-hosted vLLM | Implemented | Off by default, not on the public site; tool calls with a grounding check |
 | Agent load benchmark | Implemented | Paired open-arrival replays of recorded turns |
@@ -81,8 +82,6 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 | Deployment | Implemented | Docker Compose, Kubernetes (`kind`), AWS Lambda; CI runs the full stack |
 
 Every row with its evidence and limits: [docs/status.md](docs/status.md).
-
-Resume and status claims are evidence-gated. Qwen3-32B, 92% relevance, and “65–70% GPU utilization” are **not** claimed: none has an artifact, and the available GPU slice cannot produce the first or measure the last. See [the roadmap](docs/todo_roadmap.md).
 
 ## Running the Serving Stack on ICRN (One Command)
 

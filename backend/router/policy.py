@@ -99,7 +99,7 @@ class Picker:
     replicas: list[Replica]
     policy: str = "prefix"
     # A replica may hold this times its fair share of the requests in flight.
-    # Tight on purpose: in simulation 1.25 loaded the busiest of 8 replicas 17%
+    # Tight on purpose: in simulation 1.25 loaded the busiest of 8 replicas 16%
     # above the mean, and under overload that cost more than the hits saved.
     load_factor: float = 1.05
     capacity_blocks: int = 4096  # of replicas found later

@@ -46,7 +46,8 @@ for policy in "${POLICIES[@]}"; do
   done
   grep -hoE "GPU KV cache size: [0-9,]+ tokens" "$dir"/server?.log > "$dir/server_facts.txt"
   # The router should remember about as much as a replica caches: a block of 512
-  # characters is about 128 tokens.
+  # characters is taken as 128 tokens. (Agent traffic is nearer to 142; the recorded
+  # runs used 128, so the router remembered 11% more than a replica can hold.)
   kv_tokens=$(grep -hoE "KV cache size: [0-9,]+" "$dir"/server?.log | tr -dc '0-9\n' | sort -n | head -n 1)
   (cd "$REPO/backend" && ROUTER_POLICY="$policy" ROUTER_CAPACITY_BLOCKS=$((kv_tokens / 128)) ROUTER_REPLICAS="http://localhost:8000,http://localhost:8100" \
     exec setsid "$VENV/bin/python" -m uvicorn --factory router.main:create_app --port 9000 --log-level warning > "$dir/router.log" 2>&1 < /dev/null) &

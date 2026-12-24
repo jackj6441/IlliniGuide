@@ -1,0 +1,33 @@
+# A hung engine on Kubernetes, with SIMULATED engines: no GPU is involved.
+# Slow (about 10 minutes), so only for changes that can break it, and weekly.
+name: Kubernetes hang test
+
+on:
+  pull_request:
+    paths: ["infra/k8s-vllm/**", "backend/router/**", "backend/scripts/vllm_sim.py", "backend/Dockerfile.router", "scripts/k8s_hang_test.sh", ".github/workflows/kind.yml"]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kind-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -q -f backend/Dockerfile.router -t illiniguide-router:local backend
+      # kind and kubectl are part of the runner image.
+      - run: kind create cluster --name vllm --wait 150s && kind load docker-image illiniguide-router:local --name vllm
+      - run: |
+          kubectl apply --server-side -f https://github.com/kedacore/keda/releases/download/v2.17.2/keda-2.17.2.yaml > /dev/null
+          kubectl -n keda wait --for=condition=available deploy --all --timeout=240s
+      - run: bash scripts/k8s_hang_test.sh out
+      - if: failure()
+        run: kubectl -n vllm get pods -o wide; kubectl -n vllm get events --sort-by=.lastTimestamp | tail -40; tail -50 out/* || true
