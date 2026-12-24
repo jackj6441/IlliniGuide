@@ -1,0 +1,12 @@
+# vLLM on Kubernetes. Status: these manifests were validated and their routing,
+# scaling and recovery tested in kind with SIMULATED engines (../sim).
+# The GPU parts (nvidia.com/gpu, the vLLM image) have never run on a cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vllm
+resources: [namespace.yaml, vllm.yaml, router.yaml, prometheus.yaml, autoscale.yaml]
+configMapGenerator:
+  - name: prometheus-config
+    files: [prometheus.yml, alerts.yml]
+images:
+  - { name: illiniguide-router, newTag: local }

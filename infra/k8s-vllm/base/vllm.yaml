@@ -1,0 +1,59 @@
+# Headless: DNS returns every ready pod, and the router chooses between them.
+apiVersion: v1
+kind: Service
+metadata: { name: vllm }
+spec:
+  clusterIP: None
+  selector: { app: vllm }
+  ports: [{ name: http, port: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: vllm }
+spec:
+  # No "replicas": KEDA owns the number.
+  selector:
+    matchLabels: { app: vllm }
+  strategy:
+    # A GPU node rarely has room for a spare engine: replace one at a time.
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
+  template:
+    metadata:
+      labels: { app: vllm }
+    spec:
+      terminationGracePeriodSeconds: 150
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.19.1
+          args: [--model, Qwen/Qwen3-14B-AWQ, --max-model-len, "12288", --gpu-memory-utilization, "0.93",
+                 --enable-auto-tool-choice, --tool-call-parser, hermes, --reasoning-parser, qwen3]
+          ports: [{ name: http, containerPort: 8000 }]
+          env: [{ name: HF_HOME, value: /models }]
+          resources:
+            limits: { nvidia.com/gpu: 1 }
+          # Download, load and graph capture take minutes; liveness starts after.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 240
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          lifecycle:
+            # Finish running requests. DNS answers are cached for up to 30 s,
+            # so new ones still arrive for a while.
+            preStop:
+              exec: { command: [sleep, "60"] }
+          volumeMounts:
+            - { name: models, mountPath: /models }
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        # Replace with a shared or node-local volume to avoid a download per pod.
+        - { name: models, emptyDir: {} }
+        - { name: shm, emptyDir: { medium: Memory, sizeLimit: 4Gi } }

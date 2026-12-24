@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 BLOCK_CHARS = 512
-POLICIES = ("round_robin", "least_loaded", "prefix")
+POLICIES = ("round_robin", "least_loaded", "prefix", "cost")
 
 
 def prefix_hashes(body: dict[str, Any]) -> list[bytes]:
@@ -73,13 +73,23 @@ class Picker:
     policy: str = "prefix"
     # A replica may hold this times its fair share of the requests in flight.
     load_factor: float = 1.25
+    # "cost" policy: this many blocks to compute weigh as much as one request
+    # already in flight.
+    blocks_per_request: float = 8.0
+    capacity_blocks: int = 4096  # of replicas found later
     _turn: int = 0
 
     def __post_init__(self) -> None:
         if self.policy not in POLICIES:
             raise ValueError(f"policy must be one of {', '.join(POLICIES)}")
-        if not self.replicas or self.load_factor < 1:
-            raise ValueError("need at least one replica and load_factor >= 1")
+        if self.load_factor < 1:
+            raise ValueError("load_factor must be >= 1")
+
+    def update(self, urls: Sequence[str]) -> None:
+        """Follow the set of running servers. A known replica keeps its memory;
+        a new one takes no traffic before its first health check."""
+        known = {r.url: r for r in self.replicas}
+        self.replicas = [known.get(url) or Replica(url, self.capacity_blocks, healthy=False) for url in urls]
 
     def pick(self, chain: Sequence[bytes], exclude: Sequence[Replica] = ()) -> Replica | None:
         """The replica to use, or None when no healthy one is left."""
@@ -94,6 +104,10 @@ class Picker:
             return usable[0]
         if self.policy == "least_loaded":
             return min(usable, key=lambda r: r.inflight)
+        if self.policy == "cost":
+            # A hit is worth a limited detour. Under overload the queue
+            # dominates, and this turns into least_loaded.
+            return min(usable, key=lambda r: r.inflight + (len(chain) - r.matched(chain)) / self.blocks_per_request)
         # Affinity alone sends every popular prompt to one replica. The bound
         # makes it spill over ("consistent hashing with bounded loads").
         limit = math.ceil(self.load_factor * (sum(r.inflight for r in usable) + 1) / len(usable))

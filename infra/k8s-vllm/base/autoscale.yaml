@@ -1,0 +1,26 @@
+# Needs KEDA (https://keda.sh), which feeds the query into a normal HPA.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: { name: vllm }
+spec:
+  scaleTargetRef: { name: vllm }
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  # If Prometheus is unreachable, hold a safe number instead of scaling down.
+  fallback: { failureThreshold: 3, replicas: 2 }
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp: { stabilizationWindowSeconds: 0 }
+        # A new replica costs minutes of loading and an empty prefix cache.
+        scaleDown: { stabilizationWindowSeconds: 600, policies: [{ type: Pods, value: 1, periodSeconds: 120 }] }
+  triggers:
+    - type: prometheus
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://prometheus:9090
+        # Requests in the engine, not GPU utilization: that one is near 100%
+        # with a single request. Waiting requests alone would react only when
+        # users already wait.
+        query: sum(vllm:num_requests_running) + sum(vllm:num_requests_waiting)
+        threshold: "8"  # per replica

@@ -48,6 +48,17 @@ def test_a_popular_prefix_spills_over_when_its_replica_is_busy() -> None:
     assert picker.pick(chain) is b
 
 
+def test_cost_policy_makes_a_limited_detour_for_a_hit() -> None:
+    a, b = Replica("a"), Replica("b")
+    chain = [bytes([n]) for n in range(16)]
+    a.remember(chain)
+    picker = Picker([a, b], "cost", blocks_per_request=4)  # the hit is worth 16 / 4 = 4 requests
+    a.inflight = 3
+    assert picker.pick(chain) is a
+    a.inflight = 5
+    assert picker.pick(chain) is b
+
+
 def test_round_robin_and_least_loaded() -> None:
     a, b = Replica("a"), Replica("b", inflight=3)
     turns = [Picker([a, b], "round_robin")]
@@ -312,3 +323,40 @@ async def test_a_client_that_leaves_before_the_first_byte_frees_the_slot() -> No
 async def test_a_bad_body_is_a_400(content) -> None:
     _, client = setup(lambda r: httpx.Response(200))
     assert (await client.post("/v1/chat/completions", content=content)).status_code == 400
+
+
+def test_update_keeps_the_memory_of_known_replicas() -> None:
+    old = Replica("http://a")
+    old.remember([b"1"])
+    picker = Picker([old, Replica("http://b")])
+    picker.update(["http://a", "http://c"])
+    assert picker.replicas[0] is old and old.matched([b"1"]) == 1
+    assert [(r.url, r.healthy) for r in picker.replicas] == [("http://a", True), ("http://c", False)]
+
+
+@pytest.mark.anyio
+async def test_the_router_follows_the_service(monkeypatch) -> None:
+    monkeypatch.setattr("router.main.HEALTH_INTERVAL_S", 0.005)
+    pods = ["http://a"]
+
+    async def discover(target):
+        if not pods:
+            raise OSError("no such host")
+        return list(pods)
+
+    monkeypatch.setattr("router.main.discover", discover)
+    picker = Picker([])
+    app = create_app(picker, httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))), target="vllm:8000")
+
+    async def up() -> list[str]:
+        await asyncio.sleep(0.05)
+        return [r.url for r in picker.replicas if r.healthy]
+
+    async with app.router.lifespan_context(app):
+        assert await up() == ["http://a"]
+        pods.append("http://b")
+        assert await up() == ["http://a", "http://b"]
+        pods.remove("http://a")
+        assert await up() == ["http://b"]
+        pods.clear()  # DNS trouble must not empty the list
+        assert await up() == ["http://b"]

@@ -30,10 +30,13 @@ THINK_S = 10.0
 Trace = list[dict[str, Any]]
 
 
-def simulate(trace: Trace, policy: str, replicas: int, rate: float, duration: float, seed: int, settings: Settings) -> dict[str, float]:
+def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, seed: int, settings: Settings) -> dict[str, float]:
     engines = [Engine(settings) for _ in range(replicas)]
     targets = [Replica(str(n), settings.kv_tokens // BLOCK_TOKENS) for n in range(replicas)]
-    picker = Picker(targets, policy)
+    # "prefix:1.1" sets the load factor, "cost:4" the blocks per request.
+    policy, _, value = choice.partition(":")
+    options = {{"prefix": "load_factor", "cost": "blocks_per_request"}[policy]: float(value)} if value else {}
+    picker = Picker(targets, policy, **options)
     config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, seed, 15, "", "")
     arrivals, chosen, run = session_plan(len(trace), config, rate, seed)
     turns: list[float] = []
@@ -110,18 +113,20 @@ def main() -> None:
     parser.add_argument("--rate-per-replica", default="0.2,0.3")
     parser.add_argument("--duration", type=float, default=600)
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--policies", default=",".join(POLICIES))
+    parser.add_argument("--first-seed", type=int, default=0, help="use other seeds for tuning than for the final comparison")
     parser.add_argument("--kv-tokens", type=int, default=Settings.kv_tokens)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     trace = json.loads(gzip.decompress(args.trace.read_bytes()))
-    cases = [(n, float(r), p) for n in map(int, args.replicas.split(",")) for r in args.rate_per_replica.split(",") for p in POLICIES]
+    cases = [(n, float(r), p) for n in map(int, args.replicas.split(",")) for r in args.rate_per_replica.split(",") for p in args.policies.split(",")]
     rows = ["SIMULATED engines, real routing code. Mean ± 95% interval.", "",
             "| replicas | sessions/s each | policy | turns | turn p50 s | turn p95 s | turns <= 15 s % | prefix hit % | busiest / mean load |",
             "|---:|---:|---|---:|---:|---:|---:|---:|---:|"]
     with ProcessPoolExecutor(args.workers) as pool:
         jobs = {
-            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, seed, Settings(kv_tokens=args.kv_tokens)) for seed in range(args.repeats)]
+            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, seed, Settings(kv_tokens=args.kv_tokens)) for seed in range(args.first_seed, args.first_seed + args.repeats)]
             for case in cases
         }
         for (n, rate, policy), futures in jobs.items():

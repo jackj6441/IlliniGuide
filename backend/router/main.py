@@ -3,6 +3,9 @@
     ROUTER_REPLICAS=http://localhost:8000,http://localhost:8100 ROUTER_POLICY=prefix \\
         uvicorn --factory router.main:create_app --port 9000
 
+In Kubernetes, ROUTER_DISCOVER=vllm:8000 replaces the list: the router looks up
+that headless Service and follows its ready pods.
+
 A request that fails before the first response byte goes to another replica. After
 that byte the client has part of an answer, so an error is passed on.
 """
@@ -12,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import socket
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
@@ -88,7 +92,15 @@ class RelayResponse(StreamingResponse):
             await self._upstream.aclose()
 
 
-def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = None) -> FastAPI:
+async def discover(target: str) -> list[str]:
+    """The servers behind a DNS name, one per address."""
+    host, _, port = target.rpartition(":")
+    found = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM, family=socket.AF_INET)
+    return sorted({f"http://{address[0]}:{address[1]}" for *_, address in found})
+
+
+def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = None, target: str = "") -> FastAPI:
+    target = target or os.getenv("ROUTER_DISCOVER", "")
     picker = picker or picker_from_env()
     metrics = Metrics()
     http = client or httpx.AsyncClient(
@@ -135,8 +147,23 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        async def refresh() -> None:
+            try:
+                urls = await discover(target)
+            except OSError:  # no ready pod, or DNS is down: keep what works
+                return
+            gone = {r.url for r in picker.replicas} - set(urls)
+            picker.update(urls)
+            for url in gone:
+                try:
+                    metrics.up.remove(url)
+                except KeyError:  # never checked
+                    pass
+
         async def watch() -> None:
             while True:
+                if target:
+                    await refresh()
                 await asyncio.gather(*(check(r) for r in picker.replicas))
                 await asyncio.sleep(HEALTH_INTERVAL_S)
 
@@ -222,8 +249,10 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
 
 
 def picker_from_env() -> Picker:
-    urls = [u.strip().rstrip("/") for u in os.environ["ROUTER_REPLICAS"].split(",") if u.strip()]
+    urls = [u.strip().rstrip("/") for u in os.getenv("ROUTER_REPLICAS", "").split(",") if u.strip()]
+    if not urls and not os.getenv("ROUTER_DISCOVER"):
+        raise RuntimeError("set ROUTER_REPLICAS or ROUTER_DISCOVER")
     capacity = int(os.getenv("ROUTER_CAPACITY_BLOCKS", "4096"))
     return Picker(
-        [Replica(url, capacity) for url in urls], os.getenv("ROUTER_POLICY", "prefix"), float(os.getenv("ROUTER_LOAD_FACTOR", "1.25"))
+        [Replica(url, capacity) for url in urls], os.getenv("ROUTER_POLICY", "prefix"), float(os.getenv("ROUTER_LOAD_FACTOR", "1.25")), capacity
     )
