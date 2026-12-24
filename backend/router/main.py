@@ -40,7 +40,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 from starlette.types import Receive, Scope, Send
 
-from app.observability.tracing import Span, configure_tracing, start as start_span
+from app.observability.tracing import Span, configure_tracing, start as start_span, stop_tracing
 from router.canary import CANARY, STABLE, Canary
 from router.policy import Picker, Replica, prefix_hashes
 
@@ -290,6 +290,7 @@ def create_app(
         yield
         task.cancel()
         await http.aclose()
+        await stop_tracing()
 
     app = FastAPI(title="vLLM router", lifespan=lifespan)
     app.state.ready = False

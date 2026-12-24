@@ -28,7 +28,9 @@ SCENARIOS: dict[str, dict[str, str]] = {
     "as good as the old one": {},
     "30% of its requests fail": {"SIM_FAIL_RATE": "0.3"},
     "3 times slower": {"SIM_STEP_MS": "90", "SIM_PREFILL_TOK_S": "870"},
+    "so slow that clients give up": {"SIM_STEP_MS": "1200"},
     "hangs, /health stays 200": {"hang": "1"},
+    "good, but one client retries a bad request": {"bad_client": "1"},
 }
 PORT = 19100
 
@@ -67,7 +69,7 @@ async def scenario(name: str, settings: dict[str, str], share: float, rate: floa
     urls = [f"http://127.0.0.1:{PORT + n}" for n in range(4)]
     processes = [
         *(serve("scripts.vllm_sim:create_app", PORT + n) for n in (0, 1)),
-        serve("scripts.vllm_sim:create_app", PORT + 2, **{k: v for k, v in settings.items() if k != "hang"}),
+        serve("scripts.vllm_sim:create_app", PORT + 2, **{k: v for k, v in settings.items() if k.startswith("SIM_")}),
         serve("router.main:create_app", PORT + 3, ROUTER_REPLICAS=",".join(urls[:2]), ROUTER_CANARY_REPLICAS=urls[2], ROUTER_CANARY_SHARE=str(share)),
     ]
     results: list[tuple[int, float, bool]] = []  # status, seconds, sent to the new version
@@ -86,6 +88,19 @@ async def scenario(name: str, settings: dict[str, str], share: float, rate: floa
                 except httpx.HTTPError:
                     results.append((0, time.monotonic() - began, False))
 
+            async def bad_client() -> None:
+                """The same request, too long for the engine, every half second."""
+                for number in range(1000):
+                    body = {"messages": [{"role": "system", "content": "word " * 1500}, {"role": "user", "content": f"bad {number} " + "text " * 60_000}]}
+                    if Canary(share).group(Canary.conversation(body)) == CANARY:
+                        break
+                while True:
+                    refused.append((await client.post(f"{urls[3]}/v1/chat/completions", json=body)).status_code)
+                    await asyncio.sleep(0.5)
+
+            refused: list[int] = []
+            bad = asyncio.create_task(bad_client()) if "bad_client" in settings else None
+
             async def gauge() -> float:
                 text = (await client.get(f"{urls[3]}/metrics")).text
                 return float(re.search(r"^router_canary_active (\S+)$", text, re.M)[1])  # type: ignore[index]
@@ -100,6 +115,9 @@ async def scenario(name: str, settings: dict[str, str], share: float, rate: floa
             await asyncio.gather(*tasks)
             if stopped_after is None and not await gauge():
                 stopped_after = time.monotonic() - started
+            if bad:
+                bad.cancel()
+                name += f" ({len(refused)} times {refused[0]})"
     finally:
         for process in processes:
             process.terminate()

@@ -22,7 +22,7 @@ from app.observability.request_log import (
     current_request_id,
     request_id_from,
 )
-from app.observability.tracing import configure_tracing
+from app.observability.tracing import configure_tracing, stop_tracing
 from app.services.admission import OverloadedError, admission_from_env
 from app.services.llm.vllm_backend import close_shared_clients
 from app.services.rate_limit import RateLimiter
@@ -46,6 +46,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await run_in_threadpool(get_default_embedding_client().embed, ["warm up"])
     yield
     await close_shared_clients()
+    await stop_tracing()
 
 
 def create_app() -> FastAPI:

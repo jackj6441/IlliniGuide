@@ -20,7 +20,7 @@ from app.schemas import (
     RecommendResponse,
 )
 from app.observability.request_log import current_request_id, log_failure
-from app.observability.tracing import span as trace_span
+from app.observability.tracing import current as current_span, span as trace_span
 from app.services.advisor import Reply, respond
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext, Selection
@@ -109,6 +109,7 @@ async def _prepare_agent_chat(
         text = reply.text
         if is_chinese(request.message):
             text = await to_chinese(client, text.removeprefix(CHINESE_NOTE).strip(), collector) or text
+        current_span().set(outcome="engine")
         return _PreparedChat(plan, results, collector, client, started_at, _remember(request, reply.context), text)
     answer = await run_agent(
         client, box, request.message, collector,
