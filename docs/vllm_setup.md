@@ -143,7 +143,7 @@ INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
 vllm serve Qwen/Qwen3-14B-AWQ --port 8000 --max-model-len 12288 --gpu-memory-utilization 0.93 --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 --speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}'
 ```
 
-The last flag drafts tokens from the prompt: the median agent turn fell from 8.8 to 6.1 s ([agent_serving.md](agent_serving.md)).
+The last flag drafts tokens from the prompt: the median agent turn fell from 9.9 to 6.7 s ([agent_serving.md](agent_serving.md)).
 
 If startup fails with `PermissionError: 'nvcc'`, `torch.compile` found an `nvcc` it may not run; put an
 executable stub named `nvcc` earlier in `PATH`. See [llm_agent.md](llm_agent.md).

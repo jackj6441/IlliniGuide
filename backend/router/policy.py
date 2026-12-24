@@ -125,6 +125,11 @@ class Picker:
         for replica in self.replicas:  # an address can be used again by another pod
             replica.canary = replica.url in canary
 
+    def full(self, max_inflight: int) -> bool:
+        """Every replica that takes traffic has this many requests. 0 means no limit."""
+        ready = [r for r in self.replicas if r.healthy and not r.canary]
+        return bool(max_inflight and ready) and all(r.inflight >= max_inflight for r in ready)
+
     def pick(self, chain: Sequence[bytes], exclude: Sequence[Replica] = (), canary: bool = False) -> Replica | None:
         """The replica to use, or None when all were tried. A canary request may
         fall back to the old version, never the other way round: a new version

@@ -4,15 +4,17 @@
 worse, so on its own it rejects good upgrades. This gate adds what decides:
 
 1. KV cache: the new server must hold nearly as many tokens as the old one.
-2. Errors: no failed call.
+2. Errors: no failed call, on the traffic or on the labelled questions.
 3. Decisions: the same tools as before on recorded traffic, or, if they changed,
    not worse on labelled questions. A change without labels fails.
+4. Speed (optional): the median turn of ``agent_bench`` replays with the same load.
 
     python -m scripts.upgrade_gate \
         --old-facts old/server_facts.txt --new-facts new/server_facts.txt \
         --old-answers old/answers.jsonl --new-answers new/answers.jsonl \
         --cases evaluation/tool_call_cases.v1.json \
-        --old-labelled old/required.jsonl --new-labelled new/required.jsonl
+        --old-labelled old/required.jsonl --new-labelled new/required.jsonl \
+        --old-replay old/summary.json --new-replay new/summary.json
 
 The facts files hold vLLM's startup line "GPU KV cache size: N tokens". With 60
 labelled questions the gate sees a large loss of quality, not one of a few percent.
@@ -86,19 +88,42 @@ def check_decisions(
     return [*checks, Check("decisions", not_worse, detail)]
 
 
+def check_labelled_errors(old: list[Answer], new: list[Answer]) -> Check:
+    # Two runs that fail everywhere lose nothing against each other.
+    broken = sum("error" in a for a in old) + sum("error" in a for a in new)
+    return Check("errors, labelled", broken == 0, f"{broken} failed calls in the two labelled runs")
+
+
+def check_speed(old: dict[str, Any], new: dict[str, Any], max_slower: float) -> Check:
+    if not old["levels"] or [(lv["session_rate"], lv["repeat"]) for lv in old["levels"]] != [(lv["session_rate"], lv["repeat"]) for lv in new["levels"]]:
+        raise ValueError("the two replays ran different loads")
+    worst, notes = 0.0, []
+    for rate in dict.fromkeys(lv["session_rate"] for lv in old["levels"]):
+        before, after = ([lv["turn_s"]["p50"] for lv in run["levels"] if lv["session_rate"] == rate] for run in (old, new))
+        if None in before or None in after:
+            return Check("speed", False, f"no finished turn at {rate:g} sessions/s")
+        ratio = sum(after) / sum(before)
+        worst = max(worst, 100 * (ratio - 1))
+        notes.append(f"{sum(before) / len(before):.1f} -> {sum(after) / len(after):.1f} s at {rate:g} sessions/s")
+    return Check("speed", worst <= max_slower, f"median turn {', '.join(notes)} (at most {max_slower:g}% slower wanted)")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("old-facts", "new-facts", "old-answers", "new-answers"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    for name in ("cases", "old-labelled", "new-labelled"):
+    for name in ("cases", "old-labelled", "new-labelled", "old-replay", "new-replay"):
         parser.add_argument(f"--{name}", type=Path)
     parser.add_argument("--min-kv", type=float, default=90, metavar="PCT")
     parser.add_argument("--min-same-tool", type=float, default=95, metavar="PCT")
+    parser.add_argument("--max-slower", type=float, default=10, metavar="PCT")
     parser.add_argument("--max-net-loss", type=int, default=1, help="labelled questions that may get worse, net")
     args = parser.parse_args()
     labels = (args.cases, args.old_labelled, args.new_labelled)
     if any(labels) and not all(labels):
         parser.error("--cases, --old-labelled and --new-labelled belong together")
+    if bool(args.old_replay) != bool(args.new_replay):
+        parser.error("--old-replay and --new-replay belong together")
 
     def read(path: Path) -> list[Any]:
         return [json.loads(line) for line in path.read_text().splitlines()]
@@ -108,6 +133,10 @@ def main() -> None:
         check_kv(kv_tokens(args.old_facts.read_text()), kv_tokens(args.new_facts.read_text()), args.min_kv),
         *check_decisions(read(args.old_answers), read(args.new_answers), args.min_same_tool, labelled, args.max_net_loss),
     ]
+    if args.cases:
+        checks.append(check_labelled_errors(read(args.old_labelled), read(args.new_labelled)))
+    if args.old_replay:
+        checks.append(check_speed(json.loads(args.old_replay.read_text()), json.loads(args.new_replay.read_text()), args.max_slower))
     for check in checks:
         print(f"{'pass' if check.passed else 'FAIL'}  {check.name}: {check.detail}")
     if not all(check.passed for check in checks):

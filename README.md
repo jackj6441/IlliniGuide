@@ -21,8 +21,8 @@ vLLM 0.19.1 on a 16 GB slice of an NVIDIA H200, unless a row says otherwise. A *
 
 | Question | Result | Details |
 |---|---|---|
-| Which vLLM settings help agent traffic? | N-gram speculative decoding cut the median turn from 8.8 to 6.1 s | [agent_serving.md](docs/agent_serving.md) |
-| Which replica should get a request? | Following the prefix cache: 82% of turns within 15 s instead of 62%, 8 replicas, **simulated**. Two real replicas showed no clear latency difference | [router.md](docs/router.md) |
+| Which vLLM settings help agent traffic? | N-gram speculative decoding cut the median turn from 9.9 to 6.7 s; turns within 15 s rose from 85% to 99% | [agent_serving.md](docs/agent_serving.md) |
+| Which replica should get a request? | Following the prefix cache: 82% of turns within 15 s instead of 62%, 8 replicas, **simulated** ([reproduce it](docs/router.md#reproduce) without a GPU). Two real replicas showed no clear latency difference | [router.md](docs/router.md) |
 | What if an engine hangs but its health check passes? | Taken out after 23 s and restarted, 1 of 261 requests lost (Kubernetes in `kind`, **simulated** engines) | [router.md](docs/router.md) |
 | Is a new vLLM version safe to deploy? | 0.19.1 → 0.35.0: 43% less KV cache with the same flags, and another tool in 26% of forced tool calls, traced to a changed output constraint | [vllm_upgrade.md](docs/vllm_upgrade.md) |
 | What if the KV cache is full? | Storing it in 8 bits gave 32% more throughput at 64 streams (Qwen3-8B) | [inference report](docs/inference_optimization_report.md) |

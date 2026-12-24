@@ -7,12 +7,14 @@ Status: Implemented（录制、回放、配对比较的工具，和一块 H200 M
 An agent turn is a chain of LLM calls that resend the same growing conversation. I recorded 126 real turns of the course advisor (from scripted test conversations) and replayed them open-loop against vLLM 0.19.1 with Qwen3-14B-AWQ on a 16 GB slice of an H200. Every configuration got the same arrivals, so differences are paired.
 
 - **Decode is the bottleneck:** 0.33 s prefill and 4.12 s decode per call, with about 75% of prompt tokens cached.
-- **N-gram speculation wins:** median turn 8.8 → 6.1 s (−2.7 ± 1.1 s) at 0.2 sessions/s; at 0.3, turns within 15 s go from 56% to 76% (+21 ± 5 points).
+- **N-gram speculation wins:** in five-minute replays at 0.2 sessions/s the median turn falls from 9.9 to 6.7 s (−3.2 ± 0.7 s) and turns within 15 s rise from 85% to 99% (+14 ± 11 points). At 0.3 sessions/s the slice is overloaded with or without it (7% and 16% within 15 s).
+- **Cost:** about $0.39 per 1,000 turns at full load, if a whole H200 rents for $5 an hour and the slice counts as a seventh. Throughput is measured, the price is an assumption, and idle hours multiply it.
+- **One flag, 22% more KV cache:** vLLM reserves memory for `--max-num-seqs` sampled requests at startup, 256 by default. With 32 the cache grew from 26.5k to 32.4k tokens; turns within 15 s rose by 9 ± 4 points at 0.25 sessions/s and did not change at 0.2.
 - **EAGLE-3** decodes faster, but its draft model halves the KV cache, so requests queue at the higher load.
 - **No detectable effect** (3 repeats): KV offloading, priority for earlier turns, async scheduling.
 - **`ngram_gpu`** is as fast but fails 7% of turns: a known vLLM bug with grammar-constrained tool calls.
 - **Method:** new conversations arrive at random times whether or not the server keeps up; later calls of a turn wait for the earlier ones. Three repeats, each with its own arrivals, compared pair by pair with 95% intervals.
-- **Limits:** one model, one GPU slice, scripted conversations, replays of about two minutes. "No detectable effect" means the interval includes zero, not that there is none.
+- **Limits:** one model, one GPU slice, scripted conversations, the table in section 4 comes from replays of about two minutes, too short to see overload settle; section 5 repeats the main result over five. "No detectable effect" means the interval includes zero, not that there is none.
 - **Checks:** the same configuration run again differs by 0.0 ± 0.1 s; the n-gram gain remains when the model chooses its own output length.
 
 ## 1. 为什么普通压测回答不了这个问题
@@ -80,6 +82,8 @@ compare 每个配置用同一组到达时间和停顿，逐次相减，再求 95
 
 和默认配置（fcfs）在**同一组到达**上的差，均值 ± 95% 区间。粗体表示区间不含 0。
 
+**注意 0.3/s 的几列**：这些回放约两分钟，排队还没涨完，所以达标率偏高（fcfs 56%，跑到五分钟只有 7%）。它们可以用来比较同一段时间里的配置，不能当作 0.3/s 的长期表现，见第 5 节。
+
 | 配置 | KV tokens | 0.2/s：turn p50 | 0.3/s：turn p50 | 0.3/s：≤15 s | 0.3/s：排队 / 调用 | 错误 |
 |---|---:|---:|---:|---:|---:|---:|
 | fcfs（默认） | 30.3k | 8.8 s | 13.7 s | 56% | 0.52 s | 0 |
@@ -104,10 +108,33 @@ compare 每个配置用同一组到达时间和停顿，逐次相减，再求 95
 
 ## 5. 决定
 
-单卡、这种负载：**开 CPU 版 n-gram 投机，其他保持默认。**
+**稳态复核**：每档到达 300 s，去掉前后各 90 s，3 次重复。
+
+| 新会话/秒 | turn p50，默认 → n-gram | turn p95 | ≤15 s | decode / 调用 |
+|---:|---:|---:|---:|---:|
+| 0.2 | 9.9 → 6.7 s（**−3.2 ± 0.7**） | 18.7 → 12.1 s（**−6.6 ± 3.4**） | 85% → 99%（**+14 ± 11**） | 4.52 → 2.94 s |
+| 0.25 | 15.0 → 11.4 s（**−3.6 ± 3.1**） | 31.3 → 24.9 s（−6.5 ± 14.4） | 49% → 71%（+22 ± 28） | 6.74 → 4.96 s |
+| 0.3 | 35.8 → 29.9 s（−5.8 ± 7.3） | 77.5 → 65.9 s（−11.6 ± 17.6） | 7% → 16%（+8 ± 22） | 9.34 → 7.64 s |
+
+完整的表，以及只比较两边都测到的 turn 的结果：[steady.md](../artifacts/agent_serving/steady.md)。
+
+- 能承受的负载下，结论不变，而且更稳：中位数少三分之一，几乎所有 turn 达标。
+- 0.3/s 对这块卡是**长期过载**：到达比完成快，队伍一直变长。n-gram 把崩溃推后，但没有解决它。我原来写的 “0.3/s 达标率 56% → 76%” 是真实测量，但只是过载的前两分钟，所以不再引用。
+
+**再加 `--max-num-seqs 32`：KV cache 多 22%，不花钱。** vLLM 启动时用 `max_num_seqs` 个假请求跑一遍采样器来估算显存峰值，默认 256 个，每个请求一行 15 万词的 logits；开投机还要多跑一遍。可是这块卡同时跑不到 25 个请求。读到这段源码后我预测降到 32 能把那部分还给 KV：实测 26,512 → 32,368 tokens。
+
+| 新会话/秒 | n-gram → 再加 `--max-num-seqs 32`，≤15 s（只比两边都有的 turn） | 排队 / 调用 |
+|---:|---:|---:|
+| 0.2 | 99% → 99%（KV 没满，所以没差别） | 0 → 0 s |
+| 0.25 | 66% → 75%（**+9 ± 4 点**） | 0.45 → 0.03 s |
+| 0.3 | 10% → 22%（**+12 ± 5 点**） | 5.3 → 1.5 s |
+
+- 教训：先确认队伍已经稳定，再报告一个负载的延迟。看同一次回放里前半段和后半段是否一样。
+
+单卡、这种负载：**开 CPU 版 n-gram 投机，加 `--max-num-seqs 32`，其他保持默认。**
 
 ```bash
-vllm serve Qwen/Qwen3-14B-AWQ --speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}'
+vllm serve Qwen/Qwen3-14B-AWQ --max-num-seqs 32 --speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}'
 ```
 
 **两项复核**（0.3/s，3 次重复）：
@@ -121,6 +148,24 @@ vllm serve Qwen/Qwen3-14B-AWQ --speculative-config '{"method":"ngram","num_specu
 
 这和本项目更早的结论不同：在 Qwen2.5-3B 上，并发 4 以上时 n-gram 反而慢 6–14%（[inference report](inference_optimization_report.md) §7）。模型、prompt 和输出都不一样，所以不能把一次测量推广到所有负载。规则是用自己的 trace 测。
 
+**每 1,000 个 turn 要多少钱**
+
+Status: Partial（吞吐是实测；租价是假设；没有真实账单）。
+
+只有达标的吞吐才算数：目标是 90% 的 turn 在 15 秒内。
+
+| 配置，新会话/秒 | ≤15 s | 达标吗 | 完成的 turn / 小时 | 每 1,000 turn |
+|---|---:|---|---:|---:|
+| 默认，0.2 | 85% | 否（点估计） | 1,800 | 不算：要更低的负载才达标，所以更贵 |
+| **n-gram，0.2** | 99% | 是 | 1,830 | **约 $0.39** |
+| n-gram，0.25 | 71% | 否 | 2,820 | 不算 |
+
+算法：`每小时租价 ÷ 每小时完成的 turn × 1,000`。假设整张 H200 每小时 $5，slice 按 1/7 算，即 $0.71。2026 年秋的公开报价大约在 $3.85 到 $10.85 之间（[比价页](https://www.thundercompute.com/blog/nvidia-h200-pricing)，没有逐家核对），换算后是 $0.30 到 $0.85。
+
+- **这是满载时的下限。** 一小时只来 180 个 turn 时，单价是 10 倍。选课咨询的流量集中在几周里，所以闲时缩容比再快 10% 更省钱。
+- **和托管 API 比**：每个 turn 平均 6,665 个输入 token、211 个输出 token。API 价格是每百万输入 $a、输出 $b 时，1,000 个 turn 要 `6.7a + 0.21b` 美元。b = 4a 时，a 高于约 $0.05，自托管在满载下才便宜。所以这个项目自托管的理由不是省钱，而是能控制版本、约束和数据，以及学习。
+- slice 通常不能单独租，整卡上的吞吐也不是 slice 的 7 倍，要重测。
+
 ## 6. 不能从这里得出的结论
 
 - 一个模型、一块 1/7 的 GPU、一组录下的课程咨询对话。换成长输出的负载，或者 KV 更大的卡，排序可能不同。
@@ -128,6 +173,8 @@ vllm serve Qwen/Qwen3-14B-AWQ --speculative-config '{"method":"ngram","num_specu
 - MIG 的邻居可能共用内存带宽以外的资源，不受我控制。
 
 ## 7. 怎么重现
+
+录下的 trace 含完整提示，没有公开。公开的是它的形状 [trace_shape.json](../artifacts/agent_serving/trace_shape.json)：每条消息的长度、和之前哪条消息开头相同、token 数和停顿，没有任何文字。它够路由仿真用（结果和完整 trace 逐位相同），但不能发给真模型。真机回放要自己录：
 
 ```bash
 cd backend && .venv/bin/python -m scripts.agent_bench record evaluation/conversations_dev.v1.json trace.json.gz --parallel 4
@@ -151,14 +198,14 @@ cd backend && .venv/bin/python -m scripts.agent_compare ../out/fcfs ../out/noasy
 
 ### 60-second explanation
 
-> "Standard LLM benchmarks send independent requests, but an agent turn is a chain of calls, so I recorded real agent turns and replayed the sessions as open-loop arrivals against vLLM on a slice of an H200. Every configuration got the same arrivals, so I could compare them pair by pair. The first thing I learned is where the time goes: with a 75 percent prefix cache hit rate, prefill was a third of a second per call and decode was four seconds. That predicted the results. Priority scheduling and KV offloading did nothing I could measure. N-gram speculation cut the median turn from 8.8 to 6.1 seconds with no extra model. EAGLE-3 decoded even faster, but its draft head halved the KV cache, so at higher load requests queued and it was no better than n-gram."
+> "Standard LLM benchmarks send independent requests, but an agent turn is a chain of calls, so I recorded real agent turns and replayed the sessions as open-loop arrivals against vLLM on a slice of an H200. Every configuration got the same arrivals, so I could compare them pair by pair. The first thing I learned is where the time goes: with a 75 percent prefix cache hit rate, prefill was a third of a second per call and decode was four seconds. That predicted the results. Priority scheduling and KV offloading did nothing I could measure. N-gram speculation cut the median turn from 9.9 to 6.7 seconds with no extra model. EAGLE-3 decoded even faster, but its draft head halved the KV cache, so at higher load requests queued and it was no better than n-gram."
 
 ### Deep-dive questions
 
 1. *(L1) TTFT、TPOT 和 turn 延迟有什么区别？*
    Answer: TTFT 是第一个 token 的等待时间，TPOT 是之后每个 token 的时间，两者描述一次调用。Turn 延迟是学生从提问到看到答案，包含多次调用和工具时间，是用户真正感受到的。
 2. *(L2) 你的负载真的是开环吗？到稳态了吗？*
-   Answer: 会话到达是开环：真实用户不会因为服务器慢就少来。会话内部是闭环，因为人要先看到答案。所以慢的配置会让后面的问题来得更晚，两次回放测到的 turn 不完全相同；我用 `agent_compare --same-turns` 只比较两边都有的 turn。稳态是审查时发现的问题：一个会话约 50 秒，而最早的回放只预热 20 秒，延迟偏乐观（0.3/s 的 p50 是 13.7 s，去掉前 50 秒后是 15.7 s）。n-gram 的收益没有消失，从 −3.9 变成 −4.6 s（[same_turns.md](../artifacts/agent_serving/same_turns.md)；§4 的 −3.8 包含只有一边有的 turn，所以差 0.1）。
+   Answer: 会话到达是开环：真实用户不会因为服务器慢就少来。会话内部是闭环，因为人要先看到答案。所以慢的配置会让后面的问题来得更晚，两次回放测到的 turn 不完全相同；我用 `agent_compare --same-turns` 只比较两边都有的 turn。稳态是审查时发现的问题：一个会话约 50 秒，而最早的回放只预热 20 秒，延迟偏乐观（0.3/s 的 p50 是 13.7 s，去掉前 50 秒后是 15.7 s）。n-gram 的收益没有消失，从 −3.9 变成 −4.6 s（[same_turns.md](../artifacts/agent_serving/same_turns.md)；§4 的 −3.8 包含只有一边有的 turn，所以差 0.1）。后来又跑了五分钟的回放：0.2/s 的结论更稳（−3.2 ± 0.7 s），而 0.3/s 其实是长期过载，两分钟看不出来（§5）。
 3. *(L2) 只有 3 次重复，怎么敢下结论？*
    Answer: 每个配置收到完全相同的到达和停顿，逐次相减去掉了最大的噪声来源。区间按 3 对数据的 t 分布算，所以很宽；只对不含 0 的下结论。也有代价：比较了 6 个配置、多个指标，偶尔会有假阳性，所以我只看事先选定的主指标 turn p50，而且要求两个负载方向一致。
 4. *(L3) 投机解码在大 batch 时不是会变慢吗？*

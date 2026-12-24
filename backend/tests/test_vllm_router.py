@@ -626,3 +626,60 @@ async def test_a_stalled_replica_comes_back_only_when_it_makes_a_token(monkeypat
         while not replica.healthy:
             await asyncio.sleep(0.01)
         assert not replica.must_answer
+
+
+@pytest.mark.anyio
+async def test_new_turns_are_refused_when_every_replica_is_full(monkeypatch) -> None:
+    monkeypatch.setenv("ROUTER_MAX_INFLIGHT", "2")
+    replicas, client = setup(lambda request: httpx.Response(200, stream=Stream([b"{}"])))
+    new = {"x-sheddable": "1"}
+
+    async def status(headers) -> int:
+        return (await client.post("/v1/chat/completions", json=chat("q"), headers=headers)).status_code
+
+    replicas[0].inflight, replicas[1].inflight = 2, 1
+    assert await status(new) == 200  # one has room
+    replicas[1].inflight = 2
+    answer = await client.post("/v1/chat/completions", json=chat("q"), headers=new)
+    assert answer.status_code == 429 and answer.headers["retry-after"]
+    assert await status({}) == 200  # a later call of a turn, or a client that did not opt in
+    replicas[0].healthy = False  # its room does not count
+    replicas[0].inflight = 0
+    assert await status(new) == 429
+    assert "router_shed_total 2.0" in (await client.get("/metrics")).text
+
+
+@pytest.mark.anyio
+async def test_nothing_is_refused_without_a_limit_or_a_healthy_replica(monkeypatch) -> None:
+    replicas, client = setup(lambda request: httpx.Response(200, stream=Stream([b"{}"])))
+    replicas[0].inflight = replicas[1].inflight = 99
+    assert (await client.post("/v1/chat/completions", json=chat("q"), headers={"x-sheddable": "1"})).status_code == 200
+    # All checks failing says nothing about load: route() decides what to do.
+    assert not Picker([Replica("a", healthy=False, inflight=99)]).full(1)
+
+
+@pytest.mark.anyio
+async def test_the_model_list_comes_from_a_replica_that_answers() -> None:
+    down = {"a"}
+
+    def handler(request):
+        if request.url.host in down:
+            raise httpx.ConnectError("refused")
+        return httpx.Response(200, json={"data": []})
+
+    _, client = setup(handler)
+    assert [(await client.get("/v1/models")).status_code for _ in range(4)] == [200] * 4
+    down.add("b")
+    assert (await client.get("/v1/models")).status_code == 503
+
+
+@pytest.mark.anyio
+async def test_only_a_request_that_moved_counts_as_a_retry() -> None:
+    def handler(request):
+        raise httpx.ConnectError("refused")
+
+    app = create_app(Picker([Replica("http://a")]), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    client = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router")
+    assert (await client.post("/v1/chat/completions", json=chat("q"))).status_code == 503
+    text = (await client.get("/metrics")).text
+    assert 'router_retries_total{replica="http://a"} 1.0' not in text and "router_rejections_total 1.0" in text

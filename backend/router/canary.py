@@ -24,7 +24,7 @@ STABLE, CANARY = "stable", "canary"
 WINDOWS = {STABLE: 500, CANARY: 100}  # latest attempts that count
 MIN_FAILURES = 3
 # Stop when this many failures would be this unlikely for the old version. A fixed
-# margin ("5 points worse") stopped 95% of equally good versions within 500 attempts
+# margin ("5 points worse") stopped 96% of equally good versions within 500 attempts
 # at 3% failures: the check runs after every attempt, so chance gets many tries.
 MAX_CHANCE = 0.0003
 MIN_FAILURE_RATE = 0.01  # assumed for the old version when it shows fewer
@@ -32,7 +32,10 @@ MIN_TIMES = 20
 MAX_SLOWDOWN = 2.0  # of the median time to the first byte
 
 
-def _results() -> dict[str, deque[tuple[bool, float | None]]]:
+Attempt = tuple[bool, float | None, bytes]  # worked, seconds to the first byte, conversation
+
+
+def _results() -> dict[str, deque[Attempt]]:
     return {group: deque(maxlen=size) for group, size in WINDOWS.items()}
 
 
@@ -45,41 +48,60 @@ def chance(failed: int, attempts: int, rate: float) -> float:
 class Canary:
     share: float
     stopped: str = ""  # the reason, once rolled back
-    results: dict[str, deque[tuple[bool, float | None]]] = field(default_factory=_results)
+    results: dict[str, deque[Attempt]] = field(default_factory=_results)
 
     def __post_init__(self) -> None:
         if not 0 <= self.share <= 1:
             raise ValueError("the canary share must be between 0 and 1")
 
-    def group(self, body: dict[str, Any]) -> str:
-        """Decided by the first user message, so all calls of one agent turn go to one
-        version, where their KV cache is. Our app writes the first question of a
-        conversation differently from its second turn on, so there it may switch once."""
-        if self.stopped or not self.share:
-            return STABLE
+    @staticmethod
+    def conversation(body: dict[str, Any]) -> bytes:
+        """The same up to the first user message: all calls of one agent turn. Our app
+        writes the first question differently from the second turn on, so a longer
+        conversation counts as two."""
         start: list[Any] = []
         for message in body.get("messages") or []:
             start.append(message)
             if message.get("role") == "user":
                 break
-        digest = hashlib.blake2b(json.dumps(start, sort_keys=True).encode(), digest_size=8).digest()
-        return CANARY if int.from_bytes(digest) < self.share * 2**64 else STABLE
+        return hashlib.blake2b(json.dumps(start, sort_keys=True).encode(), digest_size=8).digest()
 
-    def record(self, group: str, ok: bool, first_byte_s: float | None = None) -> str:
+    def group(self, conversation: bytes) -> str:
+        """One version for all its calls: that is where their KV cache is."""
+        if self.stopped or not self.share:
+            return STABLE
+        return CANARY if int.from_bytes(conversation) < self.share * 2**64 else STABLE
+
+    def record(self, group: str, ok: bool, first_byte_s: float | None = None, conversation: bytes = b"") -> str:
         """Returns the reason when this attempt ends the canary, else ""."""
         if self.stopped:
             return ""
-        self.results[group].append((ok, first_byte_s))
+        # A client that repeats one bad request meets the same version each time.
+        # The binomial test needs independent attempts, so it counts once.
+        if not ok and conversation and any(not worked and conversation == other for worked, _, other in self.results[group]):
+            return ""
+        self.results[group].append((ok, first_byte_s, conversation))
         self.stopped = self._problem() if group == CANARY else ""
         return self.stopped
 
+    def record_left(self, group: str, waited_s: float, conversation: bytes = b"") -> str:
+        """The client gave up before the first byte. That proves slowness only when it
+        waited much longer than normal: people also close pages."""
+        times = self._times(STABLE)
+        if len(times) < MIN_TIMES or waited_s <= MAX_SLOWDOWN * median(times):
+            return ""
+        return self.record(group, True, waited_s, conversation)  # it would have taken at least this long
+
+    def _times(self, group: str) -> list[float]:
+        return [t for ok, t, _ in self.results[group] if ok and t is not None]
+
     def _problem(self) -> str:
         new, old = self.results[CANARY], self.results[STABLE]
-        failed = sum(not ok for ok, _ in new)
-        old_rate = sum(not ok for ok, _ in old) / len(old) if old else 0.0
+        failed = sum(not ok for ok, *_ in new)
+        old_rate = sum(not ok for ok, *_ in old) / len(old) if old else 0.0
         if failed >= MIN_FAILURES and chance(failed, len(new), max(old_rate, MIN_FAILURE_RATE)) < MAX_CHANCE:
             return f"{failed} of the last {len(new)} attempts failed, {100 * old_rate:.0f}% on the old version"
-        new_times, old_times = ([t for ok, t in rows if ok and t is not None] for rows in (new, old))
+        new_times, old_times = self._times(CANARY), self._times(STABLE)
         if min(len(new_times), len(old_times)) >= MIN_TIMES and median(new_times) > MAX_SLOWDOWN * median(old_times):
             return f"median first byte after {median(new_times):.2f} s, {median(old_times):.2f} s on the old version"
         return ""

@@ -51,6 +51,7 @@ from scripts.vllm_bench import (
 
 Trace = list[dict[str, Any]]  # [{"id", "turns": [[{"request", "before_s", ...}]]}]
 POLICIES = ("none", "turn")
+SHED = "refused: no capacity"
 
 
 # --------------------------------------------------------------------------
@@ -144,7 +145,7 @@ def tagged(messages: list[dict[str, Any]], tag: str) -> list[dict[str, Any]]:
 
 
 async def send_call(
-    client: httpx.AsyncClient, model: str, call: dict[str, Any], tag: str, priority: int | None, natural: bool = False
+    client: httpx.AsyncClient, model: str, call: dict[str, Any], tag: str, priority: int | None, natural: bool = False, first: bool = False
 ) -> CallRecord:
     request = call["request"]
     # Same work for every configuration: as many output tokens as recorded. A
@@ -163,7 +164,10 @@ async def send_call(
         payload["priority"] = priority
     result, started = CallRecord(), perf_counter()
     try:
-        async with client.stream("POST", "/v1/chat/completions", json=payload) as response:
+        async with client.stream("POST", "/v1/chat/completions", json=payload, headers={"X-Sheddable": "1"} if first else {}) as response:
+            if response.status_code == 429:  # the router is full; the app would use its rules engine
+                result.error = SHED
+                return result
             if response.status_code != 200:
                 result.error = f"HTTP {response.status_code}: {(await response.aread())[:200]!r}"
                 return result
@@ -256,7 +260,7 @@ async def replay_level(
                 # Lower runs first. The arrival of the turn, not of the call:
                 # later rounds of an old turn go ahead of newer turns.
                 priority = int(arrived * 1000) if config.policy == "turn" else None
-                result = await send_call(client, model, call, f"{run}-{number}", priority, config.natural_length)
+                result = await send_call(client, model, call, f"{run}-{number}", priority, config.natural_length, first=not turn.calls)
                 turn.calls.append(result)
                 if result.error:
                     break
@@ -273,6 +277,7 @@ async def replay_level(
 def summarize(turns: list[TurnRecord], server: ServerSnapshot, config: ReplayConfig, rate: float, repeat: int) -> dict[str, Any]:
     measured = [t for t in turns if t.measured]
     ok = [t for t in measured if t.ok]
+    shed = sum(any(c.error == SHED for c in t.calls) for t in measured)
     window = config.duration_s - 2 * config.ramp_s
     calls = [c for t in ok for c in t.calls]
     counters = server.counters_delta
@@ -286,7 +291,7 @@ def summarize(turns: list[TurnRecord], server: ServerSnapshot, config: ReplayCon
         return counters[name] / all_calls if name in counters else None
 
     return {
-        "session_rate": rate, "repeat": repeat, "turns": len(measured), "errors": len(measured) - len(ok),
+        "session_rate": rate, "repeat": repeat, "turns": len(measured), "errors": len(measured) - len(ok) - shed, "shed": shed,
         "turn_s": {k: v / 1000 if v is not None and k != "count" else v for k, v in _dist_ms([t.seconds for t in ok]).items()}
         | {"p95": percentile([t.seconds for t in ok], 95)},
         "ttft_first_ms": _dist_ms([t.calls[0].ttft_s for t in ok if t.calls and t.calls[0].ttft_s is not None]),
@@ -341,7 +346,7 @@ def _line(level: dict[str, Any]) -> str:
     turn, server = level["turn_s"], level["server"]
     show = lambda value, digits=1: "-" if value is None else f"{value:.{digits}f}"  # noqa: E731
     return (
-        f"rate={level['session_rate']:g} turns={level['turns']} err={level['errors']} turn p50={show(turn['p50'])}s "
+        f"rate={level['session_rate']:g} turns={level['turns']} err={level['errors']} shed={level['shed']} turn p50={show(turn['p50'])}s "
         f"p95={show(turn['p95'])}s p99={show(turn['p99'])}s slo={show((level['slo_attainment'] or 0) * 100, 0)}% "
         f"per call queue={show(server['queue_s'], 2)} prefill={show(server['prefill_s'], 2)} decode={show(server['decode_s'], 2)}s "
         f"cached={show((server['cached'] or 0) * 100, 0)}% hit={show((server['prefix_hit'] or 0) * 100, 0)}% ext={show((server['external_hit'] or 0) * 100, 0)}% "

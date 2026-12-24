@@ -132,7 +132,7 @@ decode 的每一步形状几乎相同，所以 vLLM 启动时为一组 batch siz
    Answer: KV 不够时的队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。我用 `--scheduler-cls` 做了这个实验，见 [scheduler_overtaking.md](scheduler_overtaking.md)：模拟预测它几乎没有帮助。做这个实验时还发现另一个顺序问题：需要语法的请求总是先走，对 agent 来说就是新 turn 插到做了一半的 turn 前面。
 
 8. *(L3) n-gram 投机没有草稿模型，为什么 KV cache 还是变小了？*
-   Answer: KV 的大小 = 显存预算 − 权重 − 预跑时的峰值。预跑会用 `max_num_seqs` 个请求走一遍采样器，每个请求一行词表大小的 logits（Qwen3 是 151,936 列）；开投机后还要用更多行再跑一遍 rejection sampler（`_dummy_sampler_run`）。在我的卡上少了 0.58 GiB，也就是 3.8k tokens。默认 `max_num_seqs` 是 256，而这块卡同时最多跑约 20 个请求，所以可以把它调小，换回 KV。
+   Answer: KV 的大小 = 显存预算 − 权重 − 预跑时的峰值。预跑会用 `max_num_seqs` 个请求走一遍采样器，每个请求一行词表大小的 logits（Qwen3 是 151,936 列）；开投机后还要用更多行再跑一遍 rejection sampler（`_dummy_sampler_run`）。在我的卡上少了 0.58 GiB，也就是 3.8k tokens。默认 `max_num_seqs` 是 256，而这块卡同时最多跑约 20 个请求，所以把它调小能换回 KV。后来测了：设成 32，KV 从 26,512 涨到 32,368 tokens，比不开投机的默认值（30,304）还多；负载高时达标率多 9–12 点（[agent_serving.md](agent_serving.md) §5）。
 
 9. *(L3) 升级 vLLM 会改变模型的回答吗？*
    Answer: 会，而且不只是浮点误差。0.35.0 把 `tool_choice: required` 的约束从 JSON 数组换成模型原生的 `<tool_call>` 格式，26% 的调用选了别的工具；一个环境变量就能换回去。见 [vllm_upgrade.md](vllm_upgrade.md)。

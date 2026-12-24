@@ -132,3 +132,21 @@ def test_metrics_of_several_servers_are_combined() -> None:
     assert total.counters_delta == {"prefix_cache_hits": 17} and total.samples == 4
     # A server whose metrics are missing makes the sum unknown, not smaller.
     assert combine([ServerSnapshot({}, {"preemptions": 1}, 5), ServerSnapshot({}, {}, 5)]).counters_delta == {}
+
+
+@pytest.mark.anyio
+async def test_a_refused_turn_is_not_an_error_but_misses_the_objective() -> None:
+    marks: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/chat/completions":
+            marks.append(request.headers.get("x-sheddable"))
+            if marks[-1]:
+                return httpx.Response(429)
+        return inner.handler(request)
+
+    inner = _server([])
+    result, _ = await replay(TRACE, _config(), transport=httpx.MockTransport(handler))
+    level = result["levels"][0]
+    assert level["shed"] == level["turns"] > 0 and level["errors"] == 0 and level["slo_attainment"] == 0
+    assert set(marks) == {None, "1"}  # the warm-up is not marked

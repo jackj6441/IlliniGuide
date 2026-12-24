@@ -1,4 +1,14 @@
+from contextvars import ContextVar
 from dataclasses import dataclass
+
+
+# True while the current call may be refused when the servers are full: the first
+# call of an agent turn. Later ones carry work that a refusal would throw away.
+sheddable: ContextVar[bool] = ContextVar("sheddable", default=False)
+
+
+class LLMBusyError(Exception):
+    """The servers are full and refused the call at once. Not a failure of theirs."""
 
 
 VALID_ROLES = frozenset({"system", "user", "assistant"})

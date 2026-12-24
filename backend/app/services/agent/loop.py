@@ -21,7 +21,7 @@ from app.observability.metrics import observe_agent_turn
 from app.observability.request_log import log_agent_turn, log_failure
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import TOOL_NAMES, Toolbox, tool_schemas
-from app.services.llm.schemas import ChatMessage, ToolCall
+from app.services.llm.schemas import ChatMessage, LLMBusyError, ToolCall, sheddable
 from app.services.rag.normalize import extract_course_ids
 from app.services.tools.trace import ToolTraceCollector
 
@@ -92,6 +92,7 @@ async def run_agent(
         for number in range(MAX_ROUNDS + 2):
             last = number >= MAX_ROUNDS
             calls += 1
+            sheddable.set(number == 0)
             with collector.time_tool("llm_chat", {"backend": client.backend_name, "model": client.model_name, "round": number + 1}) as span:
                 reply = await client.chat(messages, tool_schemas(), tool_choice="none" if last else "auto" if number else first_choice, max_tokens=MAX_ANSWER_TOKENS)
                 span.set_result_summary({"prompt_tokens": reply.prompt_tokens, "completion_tokens": reply.completion_tokens})
@@ -132,10 +133,14 @@ async def run_agent(
     except asyncio.CancelledError:  # the student closed the page: not a failure
         outcome = "cancelled"
         raise
+    except LLMBusyError:  # the router protects the turns that already run
+        outcome = "refused"
+        collector.add_note("the model servers are full; using the rules engine")
     except Exception as exc:  # the student still gets the engine's answer
         log_failure("agent", exc)
         collector.add_note(f"agent failed ({type(exc).__name__}); using the rules engine")
     finally:
+        sheddable.set(False)
         duration = perf_counter() - started
         observe_agent_turn(calls=calls, outcome=outcome, duration_s=duration)
         log_agent_turn(calls=collector.tool_calls()[before:], outcome=outcome, duration_s=duration)

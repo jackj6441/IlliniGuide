@@ -30,7 +30,7 @@ from app.services.llm.client import (
     DEFAULT_TEMPERATURE,
     _validate_generate_kwargs,
 )
-from app.services.llm.schemas import ChatMessage, LLMMessage, LLMResponse, ToolCall
+from app.services.llm.schemas import ChatMessage, LLMBusyError, LLMMessage, LLMResponse, ToolCall, sheddable
 from app.services.llm.thinking_filter import ThinkingFilter, strip_thinking
 
 
@@ -78,6 +78,10 @@ class VLLMUnavailableError(VLLMBackendError):
 
 class VLLMClientError(VLLMBackendError):
     """Client-side (4xx) error. Never retried — retry cannot fix it."""
+
+
+class VLLMBusyError(VLLMClientError, LLMBusyError):
+    """429. Not retried either: a retry adds load, and the user would wait."""
 
 
 @dataclass
@@ -272,7 +276,8 @@ class VLLMRemoteClient:
                         f"{response.text[:500]}"
                     )
                 if response.status_code >= 400:
-                    raise VLLMClientError(
+                    kind = VLLMBusyError if response.status_code == 429 else VLLMClientError
+                    raise kind(
                         f"vLLM server returned {response.status_code}: "
                         f"{response.text[:500]}"
                     )
@@ -320,6 +325,8 @@ class VLLMRemoteClient:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        if sheddable.get():
+            headers["X-Sheddable"] = "1"  # router/main.py may answer 429
         if request_id := current_request_id.get():
             # vLLM uses the header as its own id, which must be unique: a turn
             # makes several calls. The common beginning still finds them all.

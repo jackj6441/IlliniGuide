@@ -81,7 +81,12 @@ PW=$(openssl rand -hex 16); kubectl -n illiniguide create secret generic backend
 kubectl apply -k infra/k8s
 ```
 
-With vLLM, set `CHAT_MAX_INFLIGHT` per pod: two replicas × 4 = the 8 the GPU can take.
+With one vLLM server and no router, set `CHAT_MAX_INFLIGHT` per pod: two pods × 4 = the 8 the GPU can take.
+
+Behind the router (`infra/k8s-vllm`), leave the limit to the router and set the gateway's much higher, for
+example 32 per pod. A turn has at most one LLM call at a time, so 2 × 4 turns can never show the autoscaler
+more than 8 requests in flight, which is its target for *one* replica: it would never add a second one, and
+students would get 503 instead of the rules engine's answer.
 
 `infra/k8s/ingress.example.yaml` shows an Ingress; it is not applied by default and is untested.
 

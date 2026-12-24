@@ -1,16 +1,19 @@
 # 多副本路由：把请求送到已有 KV cache 的副本
 
-Status: Implemented（路由器、测试、kind 部署）；多副本的效果只在**模拟引擎**上测过，见第 4 节；真机双副本见第 5 节
+Status: Implemented（路由器、测试、kind 部署）；多副本和过载保护的效果只在**模拟引擎**上测过，见第 4、8 节；真机双副本见第 5 节
 
 ## English summary
 
 A small router in front of several vLLM replicas. It hashes each prompt in 512-character blocks, remembers which blocks it sent where, and prefers the replica with the longest match unless that replica is above 1.05 times its fair share.
 
-- **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 3 points). The step-time model is fitted to one GPU replay; two other replays are predicted within 7%.
+- **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 3 points). The step-time model is fitted to one GPU replay. Nine later 5-minute replays were predicted with a median error of at most 14%; under overload p95 is overestimated by about 26%.
 - **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
+- **With n-gram speculation on** (approximated by shorter steps), the gain at that load shrinks to +7 points, but at 0.3 sessions/s per replica it is 20% against 84%: the same replicas carry about half as many sessions again.
+- **Against existing routers** (their rules re-implemented in the same simulation): equal to production-stack's `loadaware`, slightly ahead of llm-d's default weights. Use one of those in production; this one exists to be understood.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
 - **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. With simulated engines a version that fails 30% of its requests was stopped after 13 s and a hung one after 22 s; an equally good one was kept. It cannot see answers that are fast and wrong.
+- **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. In simulation at 1.5 times the load one replica can hold, turns answered by the model within 15 s rise from 15% to 56%.
 - **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way.
 - **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
 - **Limits:** the 8-replica gain is simulated only. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
@@ -46,7 +49,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - **有活却不出字节的副本要摘除**，即使 `/health` 是 200（见 Q7）。如果只剩它一个，仍然每次试一下：它可能已经恢复，直接回 503 帮不了任何人。
 - **一次慢响应不摘除副本**，连续 3 次失败才摘；连接被拒绝是确定的，立刻摘。请求失败和健康检查失败**分开计数**：否则每 2 秒一次成功的 `/health` 会把请求失败清零，坏副本永远留在里面。因请求失败被摘的副本冷却 10 秒。恢复后清空对它的记忆，因为重启后 cache 是空的。
 - **路由器只有一个 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，匹配会变差。它重启后从流量里重新学。
-- **为什么不用现成的**（vLLM production-stack、llm-d、NVIDIA Dynamo）：生产里应该用。这里自己写是为了能解释每一步，也没有新的依赖。
+- **为什么不用现成的**（vLLM production-stack、llm-d、NVIDIA Dynamo）：生产里应该用。这里自己写是为了能解释每一步，也没有新的依赖。选副本的效果和它们最好的策略一样，见第 4 节。
 
 ## 3. 仿真可信吗
 
@@ -62,6 +65,16 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | 2 | 0.3 | 11.5 / 21.5 s / 70% | 10.8 / 22.9 s / 63% |
 
 没有参与拟合的回放上，p50 和 p95 的误差都在 7% 以内，达标率最多差 7 个百分点。这两次没有用来拟合参数，但我在修正模拟器时看过它们，所以不是严格的盲测。
+
+**后来补了一次盲测。** 参数不动，在 9 次 5 分钟的 GPU 回放完成之前（前 4 次刚跑完，还没有用来改任何东西）写下预测，3 次重复的平均误差：
+
+| sessions/s | p50 | p95 | ≤15 s |
+|---:|---:|---:|---:|
+| 0.2 | −3% | +1% | +2 点 |
+| 0.25 | +3% | +5% | −1 点 |
+| 0.3（过载） | +11% | +26% | −2 点 |
+
+单次最大误差：p50 14%，p95 37%（过载时）。所以没过载时仿真可信；过载时它偏悲观，p95 只能看策略之间的差，不能当绝对值。逐次对比：[steady_validation.md](../artifacts/router/steady_validation.md)。
 
 **第一版差得多（最多 45%）。** 外部视角的审查要求我拿命中率对比，才发现原因：我假设 4 个字符是一个 token，而这份 trace 是 3.6 个，所以每个 prompt 尾部有一截永远不会命中，prefill 被高估。同一次审查还指出，模拟器会在发生抢占的同一步接纳新请求，而 vLLM 不会。第三次审查又发现，vLLM 有**两个**等待队列，需要语法约束的请求（`tool_choice: required`，也就是每个 turn 的首次调用）总是先被看到，而模拟器只有一个；补上后上表几乎不变，因为只有排队时才有区别。现在引擎按 32 token 一块缓存，路由器仍按 512 字符一块猜，两者的误差也在仿真里。
 
@@ -92,6 +105,37 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - **上限必须紧。** 另一组到达序列上比较过 1.05、1.25 和 2：8 副本过载时，1.25 让最忙的副本多 16% 负载，p50 比 least-loaded **慢** 16 秒；设为 2 则请求挤在一半的副本上，完全不可用。
 
 完整表格和调参记录：[simulated_policies.md](../artifacts/router/simulated_policies.md)。
+
+### 开了 n-gram 以后，路由还值得吗
+
+上表的引擎是默认配置，但部署开了 n-gram，两个收益不能直接相加。把仿真的每步时间从 30 ms 改成 18 ms（近似 n-gram：单副本 p50 7.2 s，真机 6.7 s），8 副本，≤15 s：
+
+| 每副本新会话/秒 | least-loaded | prefix | 差 |
+|---:|---:|---:|---:|
+| 0.2 | 91% | 97% | +7 ± 2 点 |
+| 0.3 | 20% | **84%** | **+64 ± 6 点** |
+
+decode 变快后，0.2/s 已经很轻松，路由帮不上多少。真正的收益是**同样的卡能多接约一半的会话**：least-loaded 在 0.3/s 已经崩溃，prefix 没有。
+
+### 和现成路由器的策略比
+
+规则照着源码重写（[other_routers.py](../backend/scripts/other_routers.py)），放进同一个仿真，8 副本，≤15 s：
+
+| 策略 | 0.2/s，默认 | 0.2/s，近似 n-gram | 0.3/s，近似 n-gram |
+|---|---:|---:|---:|
+| least-loaded | 62% | 91% | 20% |
+| 按会话固定（production-stack `session`） | 70% | 93% | 47% |
+| llm-d v1.1.0 默认：2×队列 + 2×空闲 KV + 3×前缀 | 77% | 96% | 81% |
+| production-stack 0.1.14 `loadaware`：匹配比例 − 相对负载 | 82% | 97% | 84% |
+| **本项目：最长匹配，负载不超过平均的 1.05 倍** | 82% | 97% | 84% |
+| production-stack `prefixaware`，默认参数 | 0% | 0% | 0% |
+
+- **我的策略不比它们好，和最好的一样。** 三种规则都在做同一件事：用 cache，但不让负载倾斜。所以生产里应该用现成的，它们还有我没有的功能（KV 事件、LoRA、流控）。
+- llm-d 的默认权重在这里稍弱，是因为队列为空时它只看 KV 使用率，最忙的副本多 13–23% 负载。它的权重可以调，我没有调。
+- **`prefixaware` 用默认参数会垮**：它选最长匹配，不看负载。所有请求共享系统提示，所以第一个副本永远匹配得最长，8 个副本只用了 1 个。它有 `--prefix-min-match-length` 来避免这个问题，默认是 0。
+- 局限：只比选副本的规则；队列和 KV 直接从引擎读，没有真实指标的延迟，这对 llm-d 有利。
+
+完整表格：[other_routers_simulated.md](../artifacts/router/other_routers_simulated.md)。
 
 ## 5. 真机：同一块 GPU 上的两个副本
 
@@ -184,7 +228,8 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 | 按第一条用户消息的 hash 分流，不按请求随机分 | 一个 agent turn 的几次调用要去同一个版本，否则 prefix cache 用不上，两次调用的行为也可能不一致 |
 | 和**同一时间的旧版本**比，不和固定门槛比 | 负载高或客户端发错请求时两边都会变差，不该怪新版本 |
 | 新版本出错，重试去旧版本；旧版本出错，**不**去新版本 | 新版本不能因为旧版本有麻烦就拿到超过 5% 的流量 |
-| 4xx 也算失败 | 升级时常见的错误是新版本不认识某个旧参数。客户端自己的错误两边一样多，会抵消 |
+| 4xx 也算失败 | 升级时常见的错误是新版本不认识某个旧参数。客户端自己的错误两边都有；同一个对话反复发同一个坏请求只算一次失败（评审发现：同一客户端重试 3–5 次就能误停一个好版本，因为它每次都被分到新版本） |
+| 客户端等不及走了，也算“慢” | 新版本慢到超过客户端的 30 秒超时，就没有任何请求“完成”，第一版对此一无所知。只有等待超过旧版本中位数 2 倍才算，因为人也会随手关掉网页 |
 | 用二项检验，不用“高 5 个百分点” | 见下 |
 
 **第一版规则是错的，算过误报率才知道。** “最近 50 次里至少 3 次失败，而且比旧版本高 5 个百分点”听起来合理。但每次请求后都检查一次，偶然性就有很多次机会：两个**一样好**的版本，失败率 3% 时有 96% 会被误停。现在的规则问的是：如果新版本和旧版本一样好，出现这么多失败的概率是多少？低于 0.03% 才停。
@@ -216,7 +261,58 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 - 决定只在内存里：路由器重启后会再试一次。告警 `CanaryRolledBack` 提醒人把新版本的副本数改成 0。
 - 慢的判断不考虑负载：新版本只有一个副本，比例给太大时会因为排队而变慢。
 
-## 8. 怎么运行
+## 8. 过载保护
+
+Status: 路由器和应用 Implemented（有测试）；效果只有**仿真**，真机回放已排队。
+
+持续过载时，vLLM 不会拒绝任何请求，队伍一直变长，结果是**所有人**都超时。真机五分钟回放里，0.3 新会话/秒时只有 7–16% 的 turn 达标。
+
+```text
+应用：一个 turn 的第一次调用带上 X-Sheddable: 1
+路由器：每个健康副本都已有 10 个在途请求？ -> 429，应用马上用规则引擎回答
+        没有这个标记的请求（turn 的后续调用、其他客户端）-> 永远不拒绝
+```
+
+**初学者解释**：餐厅坐满了，门口就告诉新客人“今天请去隔壁”，而不是让他们进来等两小时。已经点了菜的客人，菜一定会上完。
+
+| 决定 | 原因 |
+|---|---|
+| 只拒绝**新 turn**，不拒绝后续调用 | 做到一半再拒绝，前面的 GPU 时间全浪费了 |
+| 由客户端标记，而不是路由器猜 | 我原来想看最后一条消息是不是 `user`，但录制的 142 次后续调用里有 15 次（自动纠错）也是。没有标记就不拒绝，默认是安全的 |
+| 429，不是 503 | 应用对 5xx 会重试，还会触发熔断；429 说明服务器是好的，只是现在不接新活 |
+| 上限 10，扩容目标 8 | 先扩容，新副本加载的几分钟里才拒绝 |
+| 被拒绝的数量也进扩容指标 | 有了上限，在途请求数不再增长，真实需求会被藏起来 |
+
+仿真，每副本 0.2 / 0.3 / 0.45 新会话/秒，600 秒，5 组到达。“达标”= 模型在 15 秒内回答，分母是**所有** turn，被拒绝的算不达标：
+
+| 副本 | 每步 | 负载 | 达标：不限 → 限 10 | 拒绝 | 接受的 turn p95：不限 → 限 10 |
+|---:|---|---:|---:|---:|---:|
+| 1 | 30 ms（默认） | 0.2 | 74% → 74% | 7% | 24 → 21 s |
+| 1 | 30 ms | 0.3 | 15% → **56%** | 24% | 125 → 24 s |
+| 1 | 30 ms | 0.45 | 0% → **38%** | 46% | 336 → 25 s |
+| 4 | 30 ms | 0.3 | 18% → **56%** | 19% | 113 → 25 s |
+| 1 | 18 ms（近似 n-gram） | 0.2 | 94% → 93% | 2% | 16 → 15 s |
+| 1 | 18 ms | 0.3 | 48% → **80%** | 12% | 71 → 18 s |
+| 4 | 18 ms | 0.45 | 0% → **56%** | 31% | 309 → 21 s |
+
+- 上限在另外 4 组到达上选的：6、8、10、12、14 里，10 在过载时接近最好，正常负载时只多拒绝几个百分点。
+- **不限的那一列偏悲观**：仿真的客户端会一直等，而真实应用等 30 秒就走，等于一种又晚又浪费的“拒绝”。真机回放会用 30 秒超时比较。
+- 它不增加吞吐，只决定让谁得到好的回答。这个目标下，被拒绝仍然算“坏”，所以长期拒绝说明该加副本（告警 `RouterShedding`）。
+- 没有按用户公平分配：一个很吵的客户端可以占满名额。应用前面有每 IP 限流。
+
+## 9. 怎么运行
+
+### Reproduce
+
+The simulated headline (8 replicas, 62% → 82% of turns within 15 s) needs no GPU, no model and about ten seconds. The trace is published as lengths and shared prefixes only, without any text:
+
+```bash
+cd backend && .venv/bin/python -m scripts.router_sim ../artifacts/agent_serving/trace_shape.json --replicas 8 --rate-per-replica 0.2 --first-repeat 200 --policies prefix,least_loaded
+```
+
+它应当打印 82 ± 3 和 62 ± 5。换 `--replicas`、`--prefill-tok-s`、`--kv-tokens` 可以看结论在什么条件下变弱。
+
+### Run it
 
 ```bash
 cd backend && ROUTER_REPLICAS=http://localhost:8000,http://localhost:8100 .venv/bin/uvicorn --factory router.main:create_app --port 9000
@@ -252,7 +348,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，并按 session hash 把流量固定到其中一个。
 
 6. *(L3) 仿真只用一个副本拟合，凭什么相信多副本的结论？*
-   Answer: 单副本的延迟在两组没参与拟合的回放上误差不到 7%，命中率也对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
+   Answer: 单副本：参数固定后，对 9 次五分钟回放的预测，p50 误差最大 14%，p95 最大 37%（过载时偏悲观），命中率对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
 7. *(L3) 一个引擎卡住了，`/health` 还是 200，但不出 token，怎么办？*
    Answer: 这叫 gray failure。路由器累计每个副本“有活却没有输出”的时间，满 20 秒判定卡死，把还没收到首字节的请求转走；之后每隔几秒向它要一个 token，答得出才放回。从引擎停下到转走约 23–25 秒，因为检查有间隔；应用的超时是 30 秒，所以卡死时已经等了超过约 5 秒的请求来不及救。有两个容易错的地方，我第一版都错了：（1）客户端超时比判定时间短时，每次断开都会让计时归零，卡死的副本永远不被发现，所以时间要**跨请求累计**；（2）不用流式的长回答本来就没有字节，会误杀健康的副本，所以静默 2 秒后每次检查都读引擎的 `generation_tokens_total`，它在涨就不算卡死（原来 10 秒才读一次，会把很久以前的 token 当成现在的进展，检测最多晚 10 秒）。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本仍在出 token；按请求超时会在过载时引发重试风暴。已经输出一半的流不会转走。
 8. *(L3) 为什么扩容目标是每副本 8 个在途请求？*
@@ -260,6 +356,9 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 
 9. *(L3) How does your canary decide, and how often is it wrong?*
    Answer: "After every attempt it asks how likely that many failures would be if the new version were as good as the old one, using the old version's failure rate from the same period. Below 0.03% it stops. My first rule was a fixed margin of five points. I simulated equally good versions and it stopped 96% of them at a 3% failure rate, because checking after every request gives chance many tries. The binomial rule stops 4% of those and still catches a version with 10% failures after about 47 attempts."
+
+10. *(L3) Under overload, why not just let requests queue?*
+   Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. In simulation at one and a half times capacity that takes turns within 15 seconds from 15 to 56 percent. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
 
 ### Failure modes
 

@@ -20,7 +20,7 @@ More than half of the turns are bad now. Students still get answers from the rul
 
 ## AgentSLOSlowBurn
 
-More than a fifth of the turns are bad for hours. Usually the load has grown past what the replicas can hold: one 16 GB slice gives 80 to 85% within 15 s at 0.2 new conversations per second, and far less at 0.3 ([steady_validation.md](../artifacts/router/steady_validation.md)). Add a replica, or lower the number of conversations the gateway admits. Not urgent.
+More than a fifth of the turns are bad for hours. Usually the load has grown past what the replicas can hold: one 16 GB slice with n-gram speculation gives 99% within 15 s at 0.2 new conversations per second, 71% at 0.25 and 16% at 0.3 ([steady.md](../artifacts/agent_serving/steady.md)). Without n-gram it is 85% at 0.2: check that the flag is still there. Then add a replica. Many `refused` turns: see [RouterShedding](#routershedding). Not urgent.
 
 ## VLLMNoReplica
 
@@ -56,6 +56,14 @@ Replicas fail requests before the first token.
 1. `sum by (replica, status) (rate(router_requests_total[5m]))` shows which replica, and `error` (connection) or a 5xx status.
 2. One replica: read its log, then delete the pod. The router stops using it by itself after 3 failures.
 3. All replicas: probably a request they all refuse. The request id in the router log is also in the vLLM log.
+
+## RouterShedding
+
+Every replica has `ROUTER_MAX_INFLIGHT` requests, so the router answers new agent turns with 429 and the app uses its rules engine. This protects the turns that already run; it is not a fault by itself.
+
+1. `k get hpa` and `k get pods`: is a new replica loading? Then it ends by itself.
+2. At the maximum: add GPUs and raise `maxReplicaCount`. If there are none, leave it. Raising the limit only turns fast refusals into slow answers for everybody ([router.md](router.md)).
+3. One replica down or stalled makes the others full: check `router_replica_up`.
 
 ## VLLMStalled
 

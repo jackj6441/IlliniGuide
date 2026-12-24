@@ -1,7 +1,9 @@
 import pytest
 
+from router.policy import Replica
+from scripts.other_routers import OTHERS
 from scripts.router_sim import simulate
-from scripts.vllm_sim import Settings
+from scripts.vllm_sim import Engine, Sequence, Settings
 
 
 def _trace() -> list[dict]:
@@ -31,3 +33,25 @@ def test_same_input_gives_the_same_result() -> None:
 def test_prefix_routing_hits_more_than_round_robin(replicas) -> None:
     hit = {p: simulate(_trace(), p, replicas, 0.3 * replicas, 200, 1, Settings())["hit"] for p in ("round_robin", "prefix")}
     assert hit["prefix"] > hit["round_robin"] + 5
+
+
+def test_refusing_new_turns_helps_only_under_overload() -> None:
+    def good(rate: float, limit: int) -> dict[str, float]:
+        return simulate(_trace(), "prefix", 1, rate, 300, 1, Settings(), max_inflight=limit)
+
+    assert good(0.05, 10) == good(0.05, 0)
+    without, limited = good(0.8, 0), good(0.8, 10)
+    assert limited["shed"] > 0 == without["shed"] and limited["slo"] > without["slo"] + 20
+
+
+def test_the_rules_of_other_routers() -> None:
+    replicas, engines = [Replica("a", inflight=4), Replica("b", inflight=1)], [Engine(Settings()), Engine(Settings())]
+    replicas[0].remember([b"1", b"2"])
+    choose = {name: rule(replicas, engines, [b"1", b"2"], "s", 0) for name, rule in OTHERS.items()}
+    assert choose["llmd"] == choose["stack_prefix"] == 0  # the cache, and no queue
+    assert choose["stack_loadaware"] == 1  # 1 - 0.6 against 0 + 0.6
+    engines[0].private = engines[0].total  # full
+    engines[0].add(Sequence([], 10, 10))
+    assert OTHERS["llmd"](replicas, engines, [b"1", b"2"], "s", 0) == 1  # 3 against 2 + 2
+    assert len({OTHERS["stack_session"](replicas, engines, [], str(n), n) for n in range(20)}) == 2
+    assert simulate(_trace(), "llmd", 2, 0.4, 120, 1, Settings())["turns"] > 0
