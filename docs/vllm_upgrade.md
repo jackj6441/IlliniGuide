@@ -6,7 +6,7 @@ Status: **Partial** — 行为、显存和延迟已测；KV 一样大时的延�
 
 I replayed the same recorded agent traffic against vLLM 0.19.1 and 0.35.0 (Qwen3-14B-AWQ, 16 GB H200 slice) before touching the deployment. Same flags, two surprises:
 
-- **Less KV cache, for two reasons.** 19.5k tokens instead of 32.4k on the first start and 25.6k on every later one. On the first start 0.35.0 charges the memory `torch.compile` needed as if every request needed it; the upstream fix, merged hours after the release, removes that part when I apply it. The rest is stricter accounting: 0.19.1 used 0.8 GiB more than its budget. Near capacity (0.25 sessions/s) turns within 15 s fell from 77% to 44% even with a warm cache.
+- **Less KV cache, for two reasons.** 19.5k tokens instead of 32.4k on the first start and 25.6k on every later one. On the first start 0.35.0 charges the memory `torch.compile` needed as if every request needed it; the upstream fix, merged hours after the release, removes that part when I apply it. This is 0.94 GiB, a lot on a 16 GB slice; it only happens when compiling needs more memory than the forward pass, and upstream saw no loss with default settings on an H100. The rest fits stricter accounting (0.19.1 used 0.8 GiB more than its budget), which I did not isolate. Near capacity (0.25 sessions/s) turns within 15 s fell by 33 ± 32 points (77 to 44%, 3 repeats) even with a warm cache.
 - **Other decisions.** With `tool_choice="required"` the model chose a different tool in 26% of calls and different arguments in 58%, while two runs of the same version agree 100%. Cause: 0.35.0 constrains such calls to the model's own `<tool_call>` format instead of a JSON array. Switching that off (`VLLM_ENFORCE_STRICT_TOOL_CALLING=0`) brings the agreement back to 99%.
 - **Different, not worse:** on 60 labelled questions both versions choose the right tool 55 times.
 - By default 0.35.0 no longer enforces argument schemas for `required`; `--tool-strict-level parameter` does.
@@ -81,9 +81,12 @@ The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache,
 
 - 上游已修：[PR 54209](https://github.com/vllm-project/vllm/pull/54209) 在编译结束后把峰值清零。它在 0.35.0 发布当天、晚几个小时合并，所以不在这个版本里。我把它的代码改动打到 0.35.0 上，冷启动就等于热启动。这是因果证据，不只是相关。
 - **初学者解释**：量一个房间住几个人够用，结果把搬家那天的纸箱也算进去了，于是以后永远空着那块地方。
-- **在集群里的样子**：每个全新的 Pod 都是冷启动。自动扩容加出来的副本，KV 恰好比老副本少四分之一，而且没有任何报错。所以清单把 `VLLM_CACHE_ROOT` 放在和权重同一个卷上。
+- **什么时候会遇到**：只有编译的峰值高于前向的峰值时。这里 `--max-num-seqs 32` 让前向的峰值很小（0.25 GiB），而且 16 GB 的卡只有约 4 GiB 给 KV，所以少 0.94 GiB 就是 24%。上游在 80 GB 的 H100 上，默认参数时冷热没有差别，只有极小的配置少约 1%。
+- **账对得上吗**：两份启动日志里，“kept for transient activations” 是 1.48 对 0.64 GiB（热启动时由 torch 的预留增长决定，不是 0.25 的激活峰值），再加上按峰值算的余量（1.11 对 1.0 GiB），合计差 0.95 GiB；KV 少 0.94 GiB。
+- **0.19.1 为什么冷热一样**：它的编译短得多（0.9 对 6.4 秒），但内存上的原因我没有查。
+- **在集群里的样子**：全新的 Pod 是冷启动，所以自动扩容加出来的副本可能比重启过的老副本少四分之一 KV，而且没有任何报错。清单把 `VLLM_CACHE_ROOT` 放在权重的卷上，但那个卷默认是 `emptyDir`：**只有容器重启能受益，新 Pod 仍是冷的**。要让新 Pod 也受益，得换成节点本地或共享的可写卷，或者把缓存做进镜像。共享可写卷有代价：一个 Pod 写的编译产物会被别的 Pod 加载执行，所以只能在互相信任的 Pod 之间共享。
 
-**原因二：算法变了。** 热启动仍少 21%。0.19.1 要的是 0.93（14.9 GiB），进程实际占了 15.7 GiB，因为 CUDA graph 等不在预算里。0.35.0 把它们算进去，并另外留出余量。新的更诚实，旧的只是没有出事。给 0.35.0 指定同样大小的 KV 再比一次：**待填**。
+**原因二：算法变了（来自源码和日志，没有单独做对照）。** 热启动仍少 21%，约 1.03 GiB。0.19.1 要的是 0.93（14.9 GiB），`nvidia-smi` 里进程实际占了 15.7 GiB，因为 CUDA graph 等不在预算里。0.35.0 把它们算进去，并另外留出约 1 GiB 余量。给 0.35.0 指定同样大小的 KV 再比一次：**待填**。
 
 **我先前写错过两次**，留在这里，因为面试时更值得讲：
 
@@ -94,10 +97,10 @@ The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache,
 
 | 0.35.0 | 0.2/s：p50，≤15 s | 0.25/s：p95，≤15 s | 0.3/s：p50，≤15 s |
 |---|---|---|---|
-| 冷启动，KV 19,456 | **+0.8 ± 0.5 s**，−2 ± 5 点 | **+26.6 ± 11.1 s**，**−49 ± 49 点** | **+22.6 ± 13.2 s**，**−24 ± 9 点** |
+| 冷启动，KV 19,456 | **+0.8 ± 0.5 s**，−2 ± 5 点 | **+26.6 ± 11.1 s**，−49 ± 49 点 | **+22.6 ± 13.2 s**，**−24 ± 9 点** |
 | 热启动，KV 25,600 | +0.5 ± 0.9 s，−1 ± 4 点 | **+13.4 ± 7.8 s**，**−33 ± 32 点** | **+12.4 ± 6.7 s**，**−21 ± 9 点** |
 
-- 负载低时两个版本差不多；接近满载时，KV 少的一方先开始排队和抢占，差距迅速放大。
+- 负载低时两个版本差不多；接近满载时，0.35.0 先开始排队和抢占。这符合“KV 少”的解释，但还不能排除引擎本身的差别，所以要做上面那次 KV 相同的回放。完整表格：[upgrade_steady.md](../artifacts/agent_serving/upgrade_steady.md)。
 - 0.35.0 每次调用的 prefill 在每一档都多 0.06–0.27 s，这也可能是 KV 少、命中率低的结果。
 - **接受率不能跨版本比**：0.19.1 是 38%，0.35.0 是 14%。旧版本找不到重复的片段就不草拟；新版本在 GPU 上给每个请求都草拟 4 个，没找到就用最后一个 token 填充。分母不同。
 
@@ -106,7 +109,7 @@ The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache,
 ## 5. 升级清单
 
 1. 同版本跑两次，量出噪声。
-2. **启动两次**，用第二次的 KV tokens 比较（`server_facts.txt`），并记下第一次少了多少。只启动一次会把冷编译当成版本差异。
+2. **启动两次**，比较两次的 KV tokens（`server_facts.txt`）。只启动一次会把冷编译当成版本差异；而如果部署里每个新 Pod 都是冷的，它们实际得到的是**第一次**的值，判断要用那个值。
 3. 比较行为。差异大时先按 `tool_choice` 拆开看原因（第一条命令）。
 4. **不同不等于变差**，用有标注的题判断。`upgrade_gate`（第二条命令）把 KV、错误、行为和标注题合成一个结论：行为变了而没有标注证据，不放行；标注题没有变差，放行并提醒先读差异。
 5. 回放同样的到达，比较延迟和错误率。
@@ -142,7 +145,7 @@ cd backend && .venv/bin/python -m scripts.upgrade_gate --old-facts old/server_fa
 
 ### 60-second explanation
 
-> "Before upgrading vLLM by sixteen minor versions I replayed our recorded agent traffic against both. The same flags gave 40 percent less KV cache on the first start but only 21 percent less on the second. The first start compiles inside the memory profiling window, so vLLM reserves the compiler's memory forever. The fix was merged hours after the release; I applied it to prove the cause. The more interesting part was behaviour. I compare decisions, not just speed, and run the old version twice to know the noise. The old one agreed with itself completely, but the new one picked a different tool in a quarter of the forced tool calls. I split the result by tool choice, saw that only 'required' was affected, read both versions, and found that the constraint had changed from a JSON array to the model's native tool-call format. One environment variable switched it back and the difference disappeared. On labelled questions the new behaviour was equally good, so it is not a bug, but it is a change nobody would have seen in a dashboard."
+> "Before upgrading vLLM by sixteen minor versions I replayed our recorded agent traffic against both. The same flags gave 40 percent less KV cache on the first start but only 21 percent less on the second. The first start compiles inside the memory profiling window, so on this small GPU vLLM reserves the compiler's memory for the life of the process. The fix was merged hours after the release; I applied it to prove the cause. The more interesting part was behaviour. I compare decisions, not just speed, and run the old version twice to know the noise. The old one agreed with itself completely, but the new one picked a different tool in a quarter of the forced tool calls. I split the result by tool choice, saw that only 'required' was affected, read both versions, and found that the constraint had changed from a JSON array to the model's native tool-call format. One environment variable switched it back and the difference disappeared. On labelled questions the new behaviour was equally good, so it is not a bug, but it is a change nobody would have seen in a dashboard."
 
 ### Deep-dive questions
 
@@ -158,9 +161,9 @@ cd backend && .venv/bin/python -m scripts.upgrade_gate --old-facts old/server_fa
    Answer: 离线过门槛，再把 5% 的 turn 导到新版本。路由器用二项检验和同一时间的旧版本比失败率，也比首字节时间，变差就自动停。它看不见“很快但错”，所以离线门槛不能省；最后滚动更新。路由器按 prefix 亲和，新旧副本的 cache 不能共用，所以切换期间命中率会下降。灰度只用模拟引擎演练过，没有真实流量。
 
 6. *(L3) 新副本比老副本慢，配置完全一样，怎么查？*
-   Answer: 先比启动日志里的 `GPU KV cache size`。0.35.0 上，全新的 Pod 冷编译，KV 少 24%，忙的时候先排队；重启后又好了，所以很容易误判成“偶发”。修法：编译缓存放进持久卷或镜像，或者直接用 `--kv-cache-memory` 指定大小，再对 KV 偏小的副本告警。
+   Answer: 先比启动日志里的 `GPU KV cache size`。0.35.0 上，全新的 Pod 冷编译，KV 少 24%，忙的时候先排队；重启后又好了，所以很容易误判成“偶发”。只有编译峰值高于前向峰值时才会这样，大卡上默认参数多半看不到。修法：编译缓存放进持久卷或镜像，或者直接用 `--kv-cache-memory` 指定大小，再对 KV 偏小的副本告警。
 7. *(L3) 怎么证明是编译造成的，而不是“第一次启动总是不一样”？*
-   Answer: 三步。交替启动冷和热各 3 次，结果完全重复；日志里激活峰值 1.48 对 0.25 GiB，vLLM 因此多留出的显存和少掉的 0.94 GiB KV 对得上；最后只打上“编译后清零峰值”的补丁，冷启动就和热启动一样。
+   Answer: 三步。交替启动冷和热各 3 次，结果完全重复；日志里 vLLM 给临时显存留了 1.48 对 0.64 GiB，加上余量，和少掉的 0.94 GiB KV 对得上；最后只打上“编译后清零峰值”的补丁，冷启动就和热启动一样。
 
 ### Failure modes
 

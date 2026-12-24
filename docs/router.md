@@ -13,7 +13,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
 - **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
-- **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. In simulation at 1.5 times the load one replica can hold, turns answered by the model within 15 s rise from 15% to 56%.
+- **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. On one real replica at 0.3 sessions/s, more than it can hold, turns answered by the model within 15 s rose from 25% to 72% (simulated beforehand: 26 to 75%); with several replicas this is only simulated.
 - **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way.
 - **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
 - **Limits:** the 8-replica gain is simulated only. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
@@ -334,7 +334,7 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 
 Status: 路由器和应用 Implemented（有测试）；效果先仿真，再在单副本真机上证实；多副本只有**仿真**。
 
-持续过载时，vLLM 不会拒绝任何请求，队伍一直变长，结果是**所有人**都超时。真机五分钟回放里，0.3 新会话/秒时只有 7–16% 的 turn 达标。
+持续过载时，vLLM 不会拒绝任何请求，队伍一直变长，结果是**所有人**都超时。真机五分钟回放里，0.3 新会话/秒时，部署的配置只有 25–28% 的 turn 达标。
 
 ```text
 应用：一个 turn 的第一次调用带上 X-Sheddable: 1
@@ -365,21 +365,23 @@ Status: 路由器和应用 Implemented（有测试）；效果先仿真，再在
 
 单副本不限时，不同到达序列之间差别很大（0.2 和 0.3 两行的区间都是 ±41 点），看方向，不要引用准确的差。完整表格：[shedding_simulated.md](../artifacts/router/shedding_simulated.md)。
 
-**真机上对得上。** 预测写在前，真机在后：H200 16 GB 切片，单副本，部署的引擎参数，每档 300 秒，3 组到达两边相同，客户端 30 秒没有新输出就放弃：
+**真机上，限流后的达标率和预测一致。** 预测写在前，真机在后：H200 16 GB 切片，单副本，部署的引擎参数，每档 300 秒，3 组到达两边相同，客户端 30 秒没有新输出就放弃：
 
-| 负载 | 达标：不限 → 限 10 | 配对差 | 仿真预测 | 拒绝 | 接受的 turn p95 | 超时失败的 turn |
+| 负载 | 达标：不限 → 限 10 | 配对差 | 仿真预测 | 拒绝 | 答完的 turn p95 | 超时失败的 turn |
 |---:|---:|---:|---:|---:|---:|---:|
 | 0.3 | 25% → **72%** | **+47 ± 9 点** | 26 → 75% | 21% | 49 → 17 s | 0 → 0 |
 | 0.45 | 5% → **56%** | **+51 ± 10 点** | 2 → 53% | 34% | 72 → 18 s | 126 → 0 |
 
-- **为什么有用**：不限时 KV 用满、发生抢占，prefix 命中从 76% 掉到约 60%，在途请求又多，每次调用的 decode 从 3.6 变成 8.3 秒。限流后 KV 最多用到 75%，没有抢占。它让 GPU 少做重复的活，所以每分钟**达标**的 turn 从 14 变成 43（0.3/s）。
+- **为什么有用**：不限时 KV 用满，每次回放平均抢占 14 次（0.3/s），prompt 从缓存读到的比例从 76% 掉到 66%（0.45/s 时 62%），在途请求又多，每次调用的 decode 从 3.6 变成 8.3 秒。限流后 KV 最多用到 75%，没有抢占。它让 GPU 少做重复的活，所以每分钟**达标**的 turn 从 14 变成 43（0.3/s）。
 - 被拒绝的学生得到的是规则引擎的回答，不是错误页。规则引擎的回答质量较低，所以这是降级，不是免费的。
+- **仿真哪里不准**：不限流时，它的延迟是真机的 2–4 倍（0.3/s 的 p95：92 对 49 秒），因为仿真跑得更久、客户端不会放弃。对得上的是限流后的达标率（75 对 72%，53 对 56%）。
+- p95 只算答完的 turn：0.45/s 不限流时，359 个里有 126 个超时，不在那 72 秒里。
 - 局限：一块卡、一份 trace，不限那组 3 次之间差别很大。原始表格：[shedding_gpu.md](../artifacts/router/shedding_gpu.md)。
 
 **多个路由器 Pod 要分摊上限。** 每个 Pod 只数自己转发的请求，各自限 10，每个副本实际最多 20 个，保护就失效了：4 副本、0.45/s 时达标率从 51% 掉到 5%，各自限 5 又回到 51%。我先写成“手动减半”，但那样挂掉一个 Pod 后，剩下的仍只肯接一半。现在路由器每次健康检查时从 DNS 数一次就绪的同伴（`ROUTER_PEERS`），上限除以这个数；同伴消失后，它那份自动归还。
 
 - 上限在另外 4 组到达上选的：6、8、10、12、14 里，10 在过载时接近最好，正常负载时只多拒绝几个百分点。
-- 仿真的客户端会一直等，真实应用等 30 秒就走。下面的真机回放用了 30 秒。
+- 仿真的客户端会一直等，真实应用等 30 秒就走。上面的真机回放用了 30 秒。
 - 它不增加吞吐，只决定让谁得到好的回答。这个目标下，被拒绝仍然算“坏”，所以长期拒绝说明该加副本（告警 `RouterShedding`）。
 - 没有按用户公平分配：一个很吵的客户端可以占满名额。应用前面有每 IP 限流。
 
@@ -401,7 +403,7 @@ Status: 配置 Implemented，依据只有**仿真**（[autoscale_sim.py](../back
 - **改成 6**：它是这几个值里最省 GPU、又在每种情形都守住 90% 的。
 - **突然的高峰，目标值救不了。** 从 8 降到 4，最差 10 分钟也只从 67% 到 81%；启动时间从 180 s 降到 60 s，目标 6 就从 74% 到 90%。加快启动（权重放本地盘、预先编译）比调目标更值得做。
 - **自动扩容不一定省钱。** 高峰占半小时的时候，固定 4 个副本只比目标 6 多 4% 的 GPU，最差 10 分钟却是 94%。能预知的高峰（选课开放）应该按时间表提前加副本。固定副本数的前提是事先知道峰值。
-- **启动时间，真机**（vLLM 0.19.1，Qwen3-14B-AWQ，从进程启动到 `/health` 通过，不含拉镜像和下载权重）：全新的机器 151 s（1 次）；权重已在内存、没有编译缓存 95–102 s；编译缓存也在 76–77 s（各 3 次）。所以 180 s 对第一次启动大致合理，60 s 目前做不到。
+- **启动时间，真机**（vLLM 0.19.1，Qwen3-14B-AWQ，从进程启动到 `/health` 通过，不含拉镜像和下载权重）：全新的机器 151 s（1 次）；权重已在内存、没有编译缓存 95–102 s；编译缓存也在 76–77 s（各 3 次）。所以镜像和权重已在节点上时，180 s 大致合理，60 s 目前做不到。清单里的 `emptyDir` 会让每个新 Pod 重新下载权重，那要更久，没有测。
 - 局限：没有仿真拿不到 GPU 的情况；`maxReplicaCount` 在清单里是 4，仿真放宽到 6，好让目标值而不是上限起作用。
 
 完整表格：[autoscale_target_simulated.md](../artifacts/router/autoscale_target_simulated.md)。
@@ -465,7 +467,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: "After every attempt it asks how likely that many failures would be if the new version were as good as the old one, using the old version's failure rate from the same period. Below 0.03% it stops. My first rule was a fixed margin of five points. I simulated equally good versions and it stopped 96% of them at a 3% failure rate, because checking after every request gives chance many tries. The binomial rule stops 4% of those and still catches a version with 10% failures after about 47 attempts."
 
 10. *(L3) Under overload, why not just let requests queue?*
-   Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. In simulation at four replicas and 0.45 sessions per second each, where everything would time out, half of all turns still get an answer from the model within 15 seconds. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
+   Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. On one GPU at 0.3 sessions per second, that raised the turns answered by the model within 15 seconds from 25 to 72 percent; 21 percent were refused. With four replicas I only simulated it. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
 
 11. *(L3) You balance by the number of requests. What if one replica holds three huge prompts?*
    Answer: "Then the count is wrong, and I would see it as queueing on one replica while others are idle. For this traffic it is good enough: prompts are 3.1k tokens at the median and 4.5k at the 95th percentile, and every request shares the first 1.8k. For mixed traffic I would weigh a request by the tokens that are not cached plus the expected output, which is what llm-d's token-load scorer does."

@@ -31,8 +31,10 @@ def test_less_kv_cache_fails() -> None:
 def test_a_start_that_compiled_is_named_as_a_possible_reason() -> None:
     cold = "Compiling a graph for compile range (1, 2048) takes 6.46 s\nGPU KV cache size: 19,456 tokens"
     assert compiled_at_start(cold) and not compiled_at_start("GPU KV cache size: 25,600 tokens")
-    assert "warm cache" in check_kv(32368, 19456, 90, new_compiled=True).detail
-    assert "warm cache" not in check_kv(32368, 32368, 90, new_compiled=True).detail
+    assert "new server compiled" in check_kv(32368, 19456, 90, new_compiled=True).detail
+    assert "compiled" not in check_kv(32368, 32368, 90, new_compiled=True).detail
+    # An old number that is too low could hide a real loss.
+    assert "old server compiled" in check_kv(19456, 19456, 90, old_compiled=True).detail
 
 
 def test_changed_decisions_need_labels_and_must_not_be_worse() -> None:

@@ -16,7 +16,8 @@ worse, so on its own it rejects good upgrades. This gate adds what decides:
         --old-labelled old/required.jsonl --new-labelled new/required.jsonl \
         --old-replay old/summary.json --new-replay new/summary.json
 
-The facts files hold vLLM's startup line "GPU KV cache size: N tokens". With 60
+The facts files hold vLLM's startup line "GPU KV cache size: N tokens", and the line
+"Compiling a graph ..." if the server compiled during that start. With 60
 labelled questions the gate sees a large loss of quality, not one of a few percent.
 """
 
@@ -49,15 +50,17 @@ def kv_tokens(facts: str) -> int:
 
 
 def compiled_at_start(facts: str) -> bool:
-    """vLLM 0.35.0 counts the memory torch.compile needed as if every request needed it."""
+    """Such a start may understate the KV cache: 0.35.0 counts the compiler's memory too."""
     return "Compiling a graph" in facts
 
 
-def check_kv(old: int, new: int, min_pct: float, new_compiled: bool = False) -> Check:
+def check_kv(old: int, new: int, min_pct: float, old_compiled: bool = False, new_compiled: bool = False) -> Check:
     pct = 100 * new / old
     detail = f"{old:,} -> {new:,} tokens ({pct:.0f}%, at least {min_pct:g}% wanted)"
     if pct < min_pct and new_compiled:
-        detail += "; the new server compiled during this start: start it again with a warm cache before you judge"
+        detail += "; the new server compiled during this start, which can lower the number: compare with a restart"
+    if pct >= min_pct and old_compiled:
+        detail += "; the old server compiled during its start, so its number may be too low: compare with a restart"
     return Check("KV cache", pct >= min_pct, detail)
 
 
@@ -139,7 +142,7 @@ def main() -> None:
     labelled = labelled_change(json.loads(args.cases.read_text()), read(args.old_labelled), read(args.new_labelled)) if args.cases else None
     old_facts, new_facts = args.old_facts.read_text(), args.new_facts.read_text()
     checks = [
-        check_kv(kv_tokens(old_facts), kv_tokens(new_facts), args.min_kv, compiled_at_start(new_facts)),
+        check_kv(kv_tokens(old_facts), kv_tokens(new_facts), args.min_kv, compiled_at_start(old_facts), compiled_at_start(new_facts)),
         *check_decisions(read(args.old_answers), read(args.new_answers), args.min_same_tool, labelled, args.max_net_loss),
     ]
     if args.cases:

@@ -20,7 +20,7 @@ More than half of the turns are bad now. Students still get answers from the rul
 
 ## AgentSLOSlowBurn
 
-More than a fifth of the turns are bad for hours. Usually the load has grown past what the replicas can hold: one 16 GB slice with n-gram speculation gives 99% within 15 s at 0.2 new conversations per second, 71% at 0.25 and 16% at 0.3 ([steady.md](../artifacts/agent_serving/steady.md)). Without n-gram it is 85% at 0.2: check that the flag is still there. Then add a replica. Many `refused` turns: see [RouterShedding](#routershedding). Not urgent.
+More than a fifth of the turns are bad for hours. Usually the load has grown past what the replicas can hold: one 16 GB slice as deployed gives 99% within 15 s at 0.2 new conversations per second, 77% at 0.25 and 28% at 0.3 ([steady.md](../artifacts/agent_serving/steady.md)). Without n-gram it is 85% at 0.2: check that the flag is still there. Then add a replica. Many `refused` turns: see [RouterShedding](#routershedding). Not urgent.
 
 ## VLLMNoReplica
 
