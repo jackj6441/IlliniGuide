@@ -14,8 +14,8 @@ Always collect the reference twice, and read a candidate against that noise.
 
 With ``--trace`` the calls are also split by ``tool_choice``, because a server
 constrains ``required`` and ``auto`` in different ways. With ``--min-same-tool 95``
-the exit code is 1 if a candidate picks other tools more often than that, so an
-upgrade script can stop there.
+the exit code is 1 if a candidate picks the same tools less often than that, in
+total or for one ``tool_choice``, so an upgrade script can stop there.
 """
 
 from __future__ import annotations
@@ -148,12 +148,17 @@ def main() -> None:
         rows[name] = compare(reference, answers)
         if trace:
             rows |= {f"{name}, {choice}": row for choice, row in compare_by_choice(trace, reference, answers).items()}
-        same = rows[name]["same_tool_pct"]
-        if args.min_same_tool is not None and (rows[name]["errors"] or (same is not None and same < args.min_same_tool)):
-            failed.append(name)
+        if args.min_same_tool is not None and not rows[name]["tool_calls"]:
+            failed.append(f"{name} (no tool call to compare)")
     print(table(rows))
+    if args.min_same_tool is not None:
+        if any("error" in answer for answer in reference):
+            failed.append("the reference itself has errors")
+        for name, row in rows.items():
+            if row["errors"] or (row["same_tool_pct"] is not None and row["same_tool_pct"] < args.min_same_tool):
+                failed.append(name)
     if failed:
-        raise SystemExit(f"other decisions than the reference: {', '.join(failed)}")
+        raise SystemExit(f"not the same decisions as the reference: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ from typing import Any
 from router.policy import BLOCK_CHARS, POLICIES, Picker, Replica, prefix_hashes, prompt_text
 from scripts.agent_bench import ReplayConfig, session_plan, tagged
 from scripts.vllm_bench import mean_and_ci, percentile
-from scripts.vllm_sim import BLOCK_TOKENS, Engine, Sequence, Settings
+from scripts.vllm_sim import BLOCK_TOKENS, Engine, Sequence, Settings, needs_grammar
 
 THINK_S = 10.0
 BASELINE = "least_loaded"  # what a normal load balancer can do
@@ -62,7 +62,7 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             for call in calls:
                 yield "sleep", call["before_s"]
                 body = call["request"] | {"messages": tagged(call["request"]["messages"], f"{run}-{number}")}
-                now = yield "call", (prefix_hashes(body), Sequence(prefix_hashes(body, engine_block), call["prompt_tokens"], call["completion_tokens"]))
+                now = yield "call", (prefix_hashes(body), Sequence(prefix_hashes(body, engine_block), call["prompt_tokens"], call["completion_tokens"], grammar=needs_grammar(body)))
             if ramp <= began < duration - ramp:
                 turns.append(now - began)
             now = yield "sleep", pauses.expovariate(1 / THINK_S)

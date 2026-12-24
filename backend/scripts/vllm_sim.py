@@ -72,6 +72,9 @@ class Sequence:
     queued_at: float = 0.0
     aborted: bool = False
     overtaken: int = 0
+    # tool_choice "required" or a named tool. vLLM keeps requests that needed a
+    # grammar in a second queue and always visits that one first.
+    grammar: bool = False
 
     def __post_init__(self) -> None:
         # Only full blocks of the prompt can be shared.
@@ -91,7 +94,8 @@ class Engine:
         self.refs: dict[bytes, int] = {}
         self.idle: OrderedDict[bytes, None] = OrderedDict()  # cached, used by nobody
         self.private = 0
-        self.waiting: deque[Sequence] = deque()
+        self.constrained: deque[Sequence] = deque()  # vLLM: skipped_waiting
+        self.others: deque[Sequence] = deque()
         self.running: list[Sequence] = []
         self.counters = dict.fromkeys(
             ("prefix_cache_queries", "prefix_cache_hits", "num_preemptions", "prompt_tokens", "generation_tokens"), 0
@@ -101,8 +105,13 @@ class Engine:
     def used(self) -> int:
         return len(self.refs) + self.private
 
+    @property
+    def waiting(self) -> list[Sequence]:
+        """In the order in which they are admitted."""
+        return [*self.constrained, *self.others]
+
     def add(self, seq: Sequence) -> None:
-        self.waiting.append(seq)
+        (self.constrained if seq.grammar else self.others).append(seq)
 
     def _reserve(self, blocks: int) -> bool:
         """Make room for new blocks by evicting idle ones, oldest first."""
@@ -169,7 +178,7 @@ class Engine:
             while seq.length // BLOCK_TOKENS + 1 > len(seq.held) + seq.private and not self._reserve(1):
                 victim = self.running.pop()
                 self._release(victim)
-                self.waiting.appendleft(victim)
+                self.others.appendleft(victim)  # its grammar is ready, so it is an ordinary one now
                 self.counters["num_preemptions"] += 1
                 preempted = True
                 back = given.pop(id(victim), 0)
@@ -187,17 +196,24 @@ class Engine:
             if tokens and seq.computed == seq.length:
                 produced.append(seq)
         # Like vLLM: memory that a preemption just freed is not given away again.
-        while not preempted and self.waiting and budget > 0 and len(self.running) < MAX_SEQS:
-            head = seq = self.waiting[0]
-            if not head.aborted and not self._admit(head):
-                if head.overtaken >= self.settings.overtake:
+        while not preempted and (waiting := self.waiting) and budget > 0 and len(self.running) < MAX_SEQS:
+            seq = waiting[0]
+            if not seq.aborted and not self._admit(seq):
+                passed = []
+                for seq in waiting[:1 + WINDOW] if self.settings.overtake else ():
+                    if passed and not seq.aborted and self._admit(seq):
+                        break
+                    if seq.overtaken >= self.settings.overtake:
+                        passed = []
+                        break
+                    passed.append(seq)
+                else:
+                    passed = []
+                if not passed:
                     break
-                others = list(self.waiting)[1:1 + WINDOW]
-                seq = next((s for s in others if not s.aborted and self._admit(s)), None)
-                if seq is None:
-                    break
-                head.overtaken += 1
-            self.waiting.remove(seq)
+                for other in passed:
+                    other.overtaken += 1
+            (self.constrained if seq in self.constrained else self.others).remove(seq)
             if seq.aborted:
                 continue
             self.running.append(seq)
@@ -218,6 +234,10 @@ class Engine:
                 self._finish(seq)
         s = self.settings
         return (s.step_ms + s.seq_ms * len(self.running)) / 1000 + prefilled / s.prefill_tok_s
+
+
+def needs_grammar(body: dict[str, Any]) -> bool:
+    return bool(body.get("tools")) and body.get("tool_choice") not in (None, "auto", "none")
 
 
 def create_app() -> FastAPI:
@@ -263,7 +283,7 @@ def create_app() -> FastAPI:
             return JSONResponse({"error": "loading"}, 503)
         length = len(prompt_text(body)) // CHARS_PER_TOKEN + 1
         chain = prefix_hashes(body, BLOCK_TOKENS * CHARS_PER_TOKEN)
-        seq = Sequence(chain, length, int(body.get("max_tokens") or 64))
+        seq = Sequence(chain, length, int(body.get("max_tokens") or 64), grammar=needs_grammar(body))
         if seq.prompt_tokens + seq.max_tokens > engine.settings.kv_tokens - BLOCK_TOKENS:
             return JSONResponse({"error": {"message": "longer than the KV cache"}}, 400)
         engine.add(seq)

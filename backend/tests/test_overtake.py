@@ -1,9 +1,11 @@
 from collections import deque
 from types import SimpleNamespace
 
-import pytest
-
 from serving.overtake import LIMIT, WINDOW, Overtaking
+
+
+WAITING = SimpleNamespace(name="WAITING")
+GRAMMAR = SimpleNamespace(name="WAITING_FOR_STRUCTURED_OUTPUT_GRAMMAR")
 
 
 class Queue(deque):
@@ -18,18 +20,24 @@ class Base:
         self.free, self.running, self.max_num_running_reqs = free, [], 100
         self.waiting, self.skipped_waiting = Queue(), Queue()
 
-    def _is_blocked_waiting_status(self, status: str) -> bool:
-        return status == "grammar"
+    def _is_blocked_waiting_status(self, status) -> bool:
+        return status is GRAMMAR
 
     def schedule(self) -> list[str]:
-        admitted = []
+        admitted, stepped_over = [], []
         while queue := self.skipped_waiting or self.waiting:
-            if queue[0].status == "grammar" or queue[0].need > self.free:
+            request = queue[0]
+            if request.status is GRAMMAR and not request.structured_output_request.grammar:
+                stepped_over.append(queue.popleft())
+                continue
+            request.status = WAITING
+            if request.need > self.free:
                 break
-            request = queue.popleft()
+            queue.popleft()
             self.free -= request.need
             self.running.append(request)
             admitted.append(request.name)
+        self.skipped_waiting.extendleft(reversed(stepped_over))
         return admitted
 
 
@@ -38,8 +46,11 @@ class Scheduler(Overtaking, Base):
         return request.need <= self.free
 
 
-def ask(name: str, need: int, status: str = "waiting") -> SimpleNamespace:
-    return SimpleNamespace(name=name, need=need, status=status)
+def ask(name: str, need: int, grammar: str | None = None) -> SimpleNamespace:
+    """``grammar``: "ready" or "compiling"; the status is the same until schedule() looks."""
+    return SimpleNamespace(
+        name=name, need=need, status=GRAMMAR if grammar else WAITING, structured_output_request=SimpleNamespace(grammar=grammar == "ready"),
+    )
 
 
 def test_a_small_request_passes_one_that_does_not_fit() -> None:
@@ -64,12 +75,30 @@ def test_nobody_is_overtaken_more_often_than_the_limit() -> None:
     assert scheduler.schedule()[0] == "big"
 
 
-@pytest.mark.parametrize("blocked", ["head", "candidate"])
-def test_a_request_without_its_grammar_neither_moves_nor_counts(blocked) -> None:
+def test_every_request_that_is_passed_counts_not_only_the_first() -> None:
+    scheduler = Scheduler(free=1000)
+    scheduler.waiting.extend([ask("big", 5000), ask("large", 2000)])
+    scheduler.waiting.extend(ask(str(n), 1) for n in range(3 * LIMIT))
+    for _ in range(LIMIT + 2):
+        scheduler.schedule()
+    scheduler.waiting.popleft()  # big is gone; large was passed as often and must not wait again
+    assert [name for _ in range(5) for name in scheduler.schedule()] == [] and scheduler.waiting[0].name == "large"
+
+
+def test_a_compiling_grammar_blocks_nobody_and_does_not_count() -> None:
     scheduler = Scheduler(free=10)
-    scheduler.skipped_waiting.append(ask("first", 50, "grammar" if blocked == "head" else "waiting"))
-    scheduler.waiting.append(ask("second", 1, "grammar" if blocked == "candidate" else "waiting"))
-    assert scheduler.schedule() == []
+    compiling = ask("compiling", 50, "compiling")
+    scheduler.skipped_waiting.append(compiling)
+    scheduler.waiting.extend([ask("big", 50), ask("also compiling", 1, "compiling"), ask("small", 1)])
+    assert scheduler.schedule() == ["small"] and not hasattr(compiling, "times_overtaken")
+
+
+def test_a_ready_grammar_can_pass_and_be_passed() -> None:
+    scheduler = Scheduler(free=10)
+    scheduler.skipped_waiting.extend([ask("first", 50, "ready"), ask("second", 1, "ready")])
+    assert scheduler.schedule() == ["second"]
+    scheduler.waiting.append(ask("follow-up", 1))
+    assert scheduler.schedule() == ["follow-up"]
 
 
 def test_it_moves_between_the_two_queues_and_looks_only_so_far() -> None:

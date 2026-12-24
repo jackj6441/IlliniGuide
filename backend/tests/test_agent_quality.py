@@ -71,7 +71,7 @@ def test_a_change_in_required_calls_is_separated_from_auto_and_stops_an_upgrade(
         files[run].write_text("".join(json.dumps(a) + "\n" for a in ({"tools": [[tool, {}]], "text": ""}, {"tools": [], "text": "x"})))
     command = ["agent_quality", "compare", str(files["old"]), str(files["new"]), "--trace", str(tmp_path / "trace.json.gz"), "--min-same-tool", "95"]
     monkeypatch.setattr("sys.argv", command)
-    with pytest.raises(SystemExit, match="other decisions"):
+    with pytest.raises(SystemExit, match="not the same decisions"):
         main()
     rows = [line.split(" | ") for line in capsys.readouterr().out.splitlines()]
     required, auto = (next(r for r in rows if r[0].endswith(f", {name}")) for name in ("required", "auto"))
@@ -79,3 +79,19 @@ def test_a_change_in_required_calls_is_separated_from_auto_and_stops_an_upgrade(
 
     monkeypatch.setattr("sys.argv", [*command[:3], str(files["old"]), *command[4:]])
     main()
+
+
+@pytest.mark.parametrize("reference, candidate, passes", [
+    ([{"error": "timeout"}], [{"tools": [["a", {}]], "text": ""}], False),
+    ([{"tools": [], "text": "x"}], [{"tools": [], "text": "x"}], False),  # nothing that shows a decision
+    ([{"tools": [["a", {}]], "text": ""}], [{"tools": [["a", {}]], "text": ""}], True),
+])
+def test_the_gate_does_not_pass_without_evidence(tmp_path, monkeypatch, reference, candidate, passes) -> None:
+    for name, answers in (("reference", reference), ("candidate", candidate)):
+        (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers))
+    monkeypatch.setattr("sys.argv", ["agent_quality", "compare", str(tmp_path / "reference.jsonl"), str(tmp_path / "candidate.jsonl"), "--min-same-tool", "95"])
+    if passes:
+        main()
+    else:
+        with pytest.raises(SystemExit):
+            main()

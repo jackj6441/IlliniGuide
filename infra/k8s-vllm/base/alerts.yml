@@ -18,4 +18,4 @@ groups:
         annotations: { summary: "Replicas keep failing requests before the first token." }
       - alert: VLLMStalled
         expr: increase(router_stalls_total[10m]) > 0
-        annotations: { summary: "A replica had work but sent nothing for a minute while /health said 200. Restart it." }
+        annotations: { summary: "A replica had work but made no token for 20 seconds while /health said 200. Nothing restarts it: delete the pod." }

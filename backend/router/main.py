@@ -149,6 +149,10 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         if replica in picker.replicas:  # one that left must not come back in the metrics
             metrics.up.labels(replica.url).set(healthy)
             metrics.inflight.labels(replica.url).set(replica.inflight)  # exists before the first request
+            # A counter that first appears at 1 has no increase for Prometheus:
+            # without the zero, the first stall would raise no alert.
+            metrics.stalls.labels(replica.url)
+            metrics.retries.labels(replica.url)
 
     def check_failed(replica: Replica, error: Exception | None = None) -> None:
         replica.failures += 1
@@ -181,7 +185,9 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         replica.tokens = tokens
 
     async def check(replica: Replica) -> None:
-        if replica.healthy and replica.silent_s(time.monotonic()) > STALL_S / 2:
+        # From the first silent check on: a reading that is compared with an old
+        # one would count tokens made long ago as progress now.
+        if replica.healthy and replica.silent_s(time.monotonic()) > HEALTH_INTERVAL_S:
             await look_for_progress(replica)
         if stalled(replica) and replica.healthy:
             replica.out_until = time.monotonic() + 5 * STALL_S
@@ -282,13 +288,22 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
             matched = replica.matched(chain)
             metrics.matched.inc(matched)
             replica.remember(chain)
-            replica.began(time.monotonic())
+            sent_at, last_resort = time.monotonic(), not replica.healthy
+            replica.began(sent_at)
             sent += 1
             metrics.inflight.labels(replica.url).set(replica.inflight)
             log.info(json.dumps({"request_id": request_id, "replica": replica.url, "attempt": len(tried), "blocks": len(chain), "matched": matched}))
             attempt = asyncio.create_task(start(replica, raw, headers))
+
+            def give_up() -> bool:
+                if replica.healthy or not stalled(replica):
+                    return False
+                # Nothing better was left when this one was sent. The replica may
+                # have recovered since it was taken out, so give it the full time.
+                return not last_resort or time.monotonic() - sent_at > STALL_S
+
             try:
-                while not attempt.done() and not gone.done() and not (stalled(replica) and not replica.healthy):
+                while not attempt.done() and not gone.done() and not give_up():
                     await asyncio.wait({attempt, gone}, timeout=STALL_CHECK_S, return_when=asyncio.FIRST_COMPLETED)
                 if not attempt.done() and not gone.done():  # stalled, and the client has no byte yet
                     attempt.cancel()

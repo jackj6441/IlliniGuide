@@ -3,8 +3,9 @@
 vLLM admits waiting requests strictly in order. When the first one needs more
 blocks than are free, everybody behind it waits too, also a follow-up call whose
 prompt is almost completely cached and needs a few blocks. Here such a request
-may go first. Each waiting request is overtaken at most LIMIT times, so none
-starves.
+may go first. This reordering passes each waiting request at most LIMIT times.
+vLLM itself has no such limit: it always visits requests that needed a grammar
+(tool_choice "required") before all others.
 
 Nothing of ``schedule()`` is copied: this only reorders the queue before it.
 No vLLM import here, so that the rule can be tested without a GPU.
@@ -29,26 +30,38 @@ class Overtaking:
         return super().schedule(*args, **kwargs)  # type: ignore[misc]
 
     def _let_one_pass(self) -> None:
-        # The order in which vLLM's FCFS policy visits its two queues.
-        order = [*self.skipped_waiting, *self.waiting]  # type: ignore[attr-defined]
-        if len(order) < 2 or len(self.running) >= self.max_num_running_reqs:  # type: ignore[attr-defined]
+        if len(self.running) >= self.max_num_running_reqs:  # type: ignore[attr-defined]
             return
-        head = order[0]
-        times = getattr(head, "times_overtaken", 0)
-        if times >= LIMIT or self._is_blocked_waiting_status(head.status) or self._fits(head):  # type: ignore[attr-defined]
+        # The order in which vLLM's FCFS policy visits its two queues. It steps
+        # over a request that waits for its grammar, so such a one blocks nobody.
+        order = [r for r in (*self.skipped_waiting, *self.waiting) if self._ready(r)]  # type: ignore[attr-defined]
+        if len(order) < 2 or self._fits(order[0]):
             return
-        for request in order[1 : 1 + WINDOW]:
-            if not self._is_blocked_waiting_status(request.status) and self._fits(request):  # type: ignore[attr-defined]
+        passed = []
+        for request in order[: 1 + WINDOW]:
+            if passed and self._fits(request):
                 break
+            if getattr(request, "times_overtaken", 0) >= LIMIT:
+                return
+            passed.append(request)
         else:
             return
-        head.times_overtaken = times + 1
+        for other in passed:
+            other.times_overtaken = getattr(other, "times_overtaken", 0) + 1
         source = self.skipped_waiting if request in list(self.skipped_waiting) else self.waiting  # type: ignore[attr-defined]
         source.remove_request(request)
         (self.skipped_waiting or self.waiting).prepend_request(request)  # type: ignore[attr-defined]
         self.overtakes = getattr(self, "overtakes", 0) + 1
         if self.overtakes % 10 == 1:
             log.info("overtakes so far: %d", self.overtakes)
+
+    def _ready(self, request: Any) -> bool:
+        """Would ``schedule()`` consider it now? A finished grammar only shows in
+        the status when ``schedule()`` gets to the request."""
+        if not self._is_blocked_waiting_status(request.status):  # type: ignore[attr-defined]
+            return True
+        constrained = request.structured_output_request
+        return request.status.name == "WAITING_FOR_STRUCTURED_OUTPUT_GRAMMAR" and bool(constrained and constrained.grammar)
 
     def _fits(self, request: Any) -> bool:
         """The admission test of ``schedule()``, without its effect on the metrics."""

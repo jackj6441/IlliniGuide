@@ -3,7 +3,7 @@ import random
 import httpx
 import pytest
 
-from scripts.vllm_sim import BLOCK_TOKENS, Engine, Sequence, Settings, create_app
+from scripts.vllm_sim import BLOCK_TOKENS, Engine, Sequence, Settings, create_app, needs_grammar
 
 
 def seq(name: str, blocks: int = 4, output: int = 3, shared: int = 0) -> Sequence:
@@ -124,3 +124,25 @@ def test_a_small_prompt_may_overtake_one_that_does_not_fit(limit, order) -> None
     assert [name for name, job in jobs.items() if job in engine.running] == order
     drain(engine)
     assert all(job.generated == 3 for job in jobs.values())
+
+
+def test_a_request_with_a_grammar_goes_before_older_ones() -> None:
+    """vLLM 0.19.1 visits skipped_waiting, where such requests start, before waiting."""
+    engine = Engine(Settings(kv_tokens=16 * BLOCK_TOKENS))
+    engine.add(seq("running", blocks=12, output=5))
+    engine.step()
+    follow_up, first_call = seq("old", blocks=12), seq("new", blocks=12)
+    first_call.grammar = True
+    engine.add(follow_up)
+    engine.add(first_call)
+    while engine.running != [first_call]:
+        assert follow_up not in engine.running
+        engine.step()
+
+
+@pytest.mark.parametrize("body, needed", [
+    ({"tools": [{}], "tool_choice": "required"}, True), ({"tools": [{}], "tool_choice": "auto"}, False),
+    ({"tools": [{}], "tool_choice": {"type": "function"}}, True), ({"tool_choice": "required"}, False),
+])
+def test_only_forced_tool_calls_need_a_grammar(body, needed) -> None:
+    assert needs_grammar(body) is needed
