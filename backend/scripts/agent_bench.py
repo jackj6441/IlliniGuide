@@ -205,6 +205,8 @@ class ReplayConfig:
     # Let the model stop by itself. A check for speculative decoding: text forced
     # on after its natural end may repeat itself, which is easy to predict.
     natural_length: bool = False
+    # Longest silence a client accepts. The app uses 30.
+    timeout_s: float = 600
 
 
 def combine(snapshots: list[ServerSnapshot]) -> ServerSnapshot:
@@ -313,7 +315,7 @@ def summarize(turns: list[TurnRecord], server: ServerSnapshot, config: ReplayCon
 async def replay(trace: Trace, config: ReplayConfig, transport: httpx.AsyncBaseTransport | None = None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     limits = httpx.Limits(max_connections=None, max_keepalive_connections=256)
     levels, raw = [], []
-    async with httpx.AsyncClient(base_url=config.base_url, timeout=600, limits=limits, transport=transport) as client:
+    async with httpx.AsyncClient(base_url=config.base_url, timeout=config.timeout_s, limits=limits, transport=transport) as client:
         model = await detect_model(client)
         watched = [httpx.AsyncClient(base_url=url) for url in config.metrics_urls] or [client]
         # Compile, and cache the system prompt and tools, before measuring.
@@ -403,6 +405,7 @@ def main() -> None:
     rep.add_argument("--seed", type=int, default=0)
     rep.add_argument("--slo", type=float, default=15, help="seconds a turn may take")
     rep.add_argument("--natural-length", action="store_true", help="don't pin the output to its recorded length")
+    rep.add_argument("--timeout", type=float, default=600, help="longest silence in seconds before the client gives up")
     rep.add_argument("--label", default="run")
     rep.add_argument("--server-args", default="")
     rep.add_argument("--output-dir", type=Path)
@@ -420,7 +423,7 @@ def main() -> None:
     config = ReplayConfig(
         args.base_url.rstrip("/"), [float(r) for r in args.session_rate.split(",")], args.duration, args.ramp,
         args.think, args.policy, args.repeats, args.seed, args.slo, args.label, args.server_args,
-        [url.rstrip("/") for url in args.metrics_url.split(",") if url], args.natural_length,
+        [url.rstrip("/") for url in args.metrics_url.split(",") if url], args.natural_length, args.timeout,
     )
     result, raw = asyncio.run(replay(_read_trace(args.trace), config))
     print(table(result))

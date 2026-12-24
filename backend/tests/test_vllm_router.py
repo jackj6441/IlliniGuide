@@ -435,6 +435,20 @@ def test_silent_time_adds_up_over_requests_but_not_over_idle_time() -> None:
 
 
 @pytest.mark.anyio
+async def test_a_replica_that_recovers_starts_with_a_clean_record(monkeypatch) -> None:
+    fast(monkeypatch)
+    replica = Replica("http://a", healthy=False)
+    replica.began(0)
+    replica.ended(1000)  # a long silence before it was taken out
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200))))
+    async with app.router.lifespan_context(app), asyncio.timeout(5):
+        while not replica.healthy:
+            await asyncio.sleep(0.01)
+    replica.began(2000)
+    assert replica.silent_s(2001) == 1
+
+
+@pytest.mark.anyio
 async def test_a_hung_engine_is_found_although_every_client_gives_up_earlier(monkeypatch) -> None:
     fast(monkeypatch)
 

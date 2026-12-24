@@ -66,7 +66,7 @@ class Replica:
             self._silent += now - self._since
 
     def made_progress(self, now: float) -> None:
-        self._silent, self._since = 0.0, now
+        self._silent, self._since, self.tokens = 0.0, now, None
 
     def silent_s(self, now: float) -> float:
         """How long it has had work without showing progress."""

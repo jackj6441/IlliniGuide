@@ -41,7 +41,8 @@ EJECT_S = 10.0
 # An engine can hang while its /health still answers 200. A replica that has work
 # but shows no progress for this long is stalled. The time adds up over requests:
 # clients with a shorter timeout would otherwise reset it each time they give up.
-STALL_S = 60.0
+# Below the 30 s timeout of our app, so that a request can still move in time.
+STALL_S = 20.0
 STALL_CHECK_S = 1.0
 DISCOVER_S = 1.0
 # A request that was sent may have reached the engine. Try it this often in total;
@@ -140,6 +141,7 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
     def set_health(replica: Replica, healthy: bool) -> None:
         if healthy and not replica.healthy:
             replica.forget()
+            replica.made_progress(time.monotonic())  # what it did before counts no more
         replica.healthy = healthy
         app.state.ready = app.state.ready or healthy
         if healthy:
