@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from app.observability.metrics import observe_agent_turn
 from app.observability.request_log import log_failure
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import TOOL_NAMES, Toolbox, tool_schemas
@@ -80,13 +81,15 @@ async def run_agent(
     messages = _opening(box, question, history, answers, draft)
     evidence = [m["content"] for m in messages[1:]]
     rewrites = 1
+    calls, outcome = 0, "error"
     # Left to itself a small model answers from the first text it sees, so the
     # first turn must look something up. Small talk and the like need nothing.
     first_choice = "auto" if chat_only else "required"
     try:
         for number in range(MAX_ROUNDS + 2):
             last = number >= MAX_ROUNDS
-            with collector.time_tool("llm_chat", {"model": client.model_name, "round": number + 1}) as span:
+            calls += 1
+            with collector.time_tool("llm_chat", {"backend": client.backend_name, "model": client.model_name, "round": number + 1}) as span:
                 reply = await client.chat(messages, tool_schemas(), tool_choice="none" if last else "auto" if number else first_choice, max_tokens=MAX_ANSWER_TOKENS)
                 span.set_result_summary({"prompt_tokens": reply.prompt_tokens, "completion_tokens": reply.completion_tokens})
             if reply.tool_calls and not last:
@@ -98,6 +101,7 @@ async def run_agent(
                 continue
             text = reply.content.strip()
             if not text:
+                outcome = "empty"
                 return None
             wrong = problems_in(text, box, "\n".join(evidence))
             first = next(iter(extract_course_ids(text)), None)
@@ -105,9 +109,11 @@ async def run_agent(
                 wrong.insert(0, f"the student chooses between {' and '.join(choices)}; start with one of those, not {first}")
             if not wrong:
                 ids = [i for i in dict.fromkeys(extract_course_ids(text)) if box.catalog.get(i)]
+                outcome = "accepted" if rewrites else "rewritten"
                 return AgentAnswer(text, ids)
             collector.add_note(f"grounding check: {'; '.join(wrong)} | rejected: {text[:600]}")
             if not rewrites:
+                outcome = "rejected"
                 return None
             rewrites -= 1
             # Hand over the real facts of the courses it named from memory.
@@ -121,6 +127,8 @@ async def run_agent(
     except Exception as exc:  # the student still gets the engine's answer
         log_failure("agent", exc)
         collector.add_note(f"agent failed ({type(exc).__name__}); using the rules engine")
+    finally:
+        observe_agent_turn(calls=calls, outcome=outcome)
     return None
 
 

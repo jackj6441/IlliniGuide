@@ -26,7 +26,8 @@ BACKEND="$REPO/backend"
 PGDATA="${PGDATA:-/tmp/jackj6_pgdata}"
 LOGDIR="${LOGDIR:-/tmp}"
 
-VLLM_MODEL="${VLLM_MODEL:-Qwen/Qwen2.5-7B-Instruct}"
+# Must fit a 16 GB slice: 7B in float16 leaves no room for the KV cache.
+VLLM_MODEL="${VLLM_MODEL:-Qwen/Qwen3-14B-AWQ}"
 VLLM_PORT="${VLLM_PORT:-8000}"
 PG_PORT="${PG_PORT:-5432}"
 BACKEND_PORT="${BACKEND_PORT:-8001}"
@@ -74,12 +75,12 @@ if port_free "$VLLM_PORT"; then
     # shellcheck disable=SC1091
     source .venv/bin/activate
     nohup vllm serve "$VLLM_MODEL" \
-        --host 0.0.0.0 \
+        --host 127.0.0.1 \
         --port "$VLLM_PORT" \
-        --dtype float16 \
-        --max-model-len 8192 \
-        --gpu-memory-utilization 0.85 \
-        --enable-prefix-caching \
+        --max-model-len 12288 \
+        --gpu-memory-utilization 0.93 \
+        --enable-auto-tool-choice --tool-call-parser hermes \
+        --reasoning-parser qwen3 \
         > "$LOGDIR/vllm.log" 2>&1 &
     VLLM_PID=$!
     log "vllm PID $VLLM_PID  logs: $LOGDIR/vllm.log"

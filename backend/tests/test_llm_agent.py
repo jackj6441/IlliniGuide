@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.db.session import create_db_engine
+from app.observability.metrics import REGISTRY, observe_tool_calls
 from app.schemas import ChatRequest
 from app.services.advising_service import build_chat_response
 from app.services.advisor.catalog import load_catalog
@@ -314,3 +315,27 @@ def test_blind_pairs_hide_and_recover_the_system(tmp_path):
     ]
     (tmp_path / "ab" / "scores_x.json").write_text(json.dumps(judged))
     assert score(tmp_path / "ab")["all"] == {"turns": 20, "first": 2.0, "second": 5.0, "second_better": 20, "first_better": 0}
+
+
+def _sample(name, **labels):
+    return REGISTRY.get_sample_value(f"illiniguideserve_{name}", labels) or 0.0
+
+
+def test_agent_llm_calls_reach_the_llm_metrics(box):
+    # Regression: agent calls were counted as a generic tool only, so the LLM
+    # latency panel stayed empty while the agent was the only LLM user.
+    labels = {"backend": ScriptedModel.backend_name, "model": ScriptedModel.model_name}
+    latency, turns, calls = _sample("llm_latency_seconds_count", **labels), _sample("agent_turns_total", outcome="accepted"), _sample("agent_llm_calls_sum")
+
+    _, trace = ask(ScriptedModel(call("search_courses", about="embedded"), ChatMessage("Take **ECE 391** next.")), box)
+    observe_tool_calls(trace.tool_calls())
+
+    assert _sample("llm_latency_seconds_count", **labels) == latency + 2
+    assert _sample("agent_turns_total", outcome="accepted") == turns + 1
+    assert _sample("agent_llm_calls_sum") == calls + 2
+
+
+def test_an_answer_that_fails_twice_is_counted_as_rejected(box):
+    before = _sample("agent_turns_total", outcome="rejected")
+    ask(ScriptedModel(ChatMessage("Take **CS 999**."), ChatMessage("Take **CS 998**.")), box)
+    assert _sample("agent_turns_total", outcome="rejected") == before + 1

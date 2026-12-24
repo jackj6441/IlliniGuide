@@ -45,10 +45,13 @@ RETRIEVAL_LATENCY = Histogram(
     ("retriever",),
     registry=REGISTRY,
 )
+# Default buckets stop at 10 s; an agent call under load can take longer.
+LLM_BUCKETS = (0.1, 0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 45, 60, 120)
 LLM_LATENCY = Histogram(
     "illiniguideserve_llm_latency_seconds",
-    "LLM generation latency in seconds.",
+    "Latency of one LLM call in seconds. An agent turn makes several.",
     ("backend", "model"),
+    buckets=LLM_BUCKETS,
     registry=REGISTRY,
 )
 ADMISSION_INFLIGHT = Gauge(
@@ -65,6 +68,18 @@ ANSWERS = Counter(
     "illiniguideserve_answers_total",
     "Chat answers by how they were produced (llm, evidence_only, llm_truncated).",
     ("mode", "intent"),
+    registry=REGISTRY,
+)
+AGENT_CALLS = Histogram(
+    "illiniguideserve_agent_llm_calls",
+    "LLM calls made for one agent turn.",
+    buckets=(1, 2, 3, 4, 5, 6, 8),
+    registry=REGISTRY,
+)
+AGENT_TURNS = Counter(
+    "illiniguideserve_agent_turns_total",
+    "Agent turns by how they ended (accepted, rewritten, rejected, empty, error).",
+    ("outcome",),
     registry=REGISTRY,
 )
 STREAM_TTFT = Histogram(
@@ -106,11 +121,17 @@ def observe_tool_calls(calls: Iterable[ToolCallTrace]) -> None:
             RETRIEVAL_LATENCY.labels(retriever="course_docs").observe(
                 duration_seconds
             )
-        if call.tool_name in {"llm_generate", "llm_generate_stream"}:
+        if call.tool_name in {"llm_generate", "llm_generate_stream", "llm_chat"}:
             LLM_LATENCY.labels(
                 backend=str(call.arguments.get("backend", "unknown")),
                 model=str(call.arguments.get("model", "unknown")),
             ).observe(duration_seconds)
+
+
+def observe_agent_turn(*, calls: int, outcome: str) -> None:
+    """Record one finished agent turn."""
+    AGENT_CALLS.observe(calls)
+    AGENT_TURNS.labels(outcome=outcome).inc()
 
 
 def observe_stream_ttft(
