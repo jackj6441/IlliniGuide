@@ -25,6 +25,7 @@ GPU numbers come from vLLM 0.19.1 on a 16 GB MIG slice (1/7) of an H200.
 |---|---|---|
 | Which vLLM settings help an agent workload? | Recorded agent turns replayed against 7 configurations: n-gram speculation cut the median turn from 8.8 to 6.1 s (−2.7 ± 1.1 s, 3 paired repeats) and at higher load raised turns within 15 s from 56% to 76%. EAGLE-3 decoded faster but halved the KV cache; KV offloading and priority scheduling had no detectable effect | [agent_serving.md](docs/agent_serving.md) |
 | Which routing policy for several replicas? | **Simulated engines**, 8 replicas: turns within 15 s go from 42% (round-robin) and 62% (least-loaded) to 82% (prefix-aware, bounded load). **Two real replicas** on one GPU: the cache hit rates match the simulation, but prefix-aware and least-loaded latency cannot be told apart (p50 −0.6 ± 0.8 s) | [router.md](docs/router.md) |
+| Is a new vLLM version safe to deploy? | 0.19.1 → 0.35.0, same flags: 43% less KV cache, and forced tool calls chose a different tool in 26% of cases, traced to a changed output constraint (one switch restores 99% agreement). Quality on 60 labelled questions was the same | [vllm_upgrade.md](docs/vllm_upgrade.md) |
 | What to do when the KV cache is full? | Qwen3-8B, 64 streams: an FP8 KV cache (2.3× the tokens) removed 82 preemptions, +32% throughput, median time to first token 3.8 → 0.93 s; time per token got worse (45 → 58 ms). Calibrating the scales made no speed difference and little quality difference on this model | [inference report](docs/inference_optimization_report.md) |
 | Why did online FP8 produce garbage? | Traced to vLLM overwriting loaded biases (36 of 36 layers), proven with a one-condition patch. Already fixed upstream in 0.21.0 | [§3.2](docs/inference_optimization_report.md) |
 | Can a custom CUDA kernel help? | Fused SwiGLU + FP8 quantization as a vLLM plugin: 2.2–2.4× over the two kernels, but only 4% of prefill end to end | [fused_ops.md](docs/fused_ops.md) |
@@ -48,7 +49,7 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 
 | Topic | Documents |
 |---|---|
-| Serving | [router and Kubernetes](docs/router.md), [agent load study](docs/agent_serving.md), [inference report](docs/inference_optimization_report.md), [fused CUDA operator](docs/fused_ops.md), [serving design](docs/llm_serving_design.md) |
+| Serving | [router and Kubernetes](docs/router.md), [agent load study](docs/agent_serving.md), [vLLM upgrade study](docs/vllm_upgrade.md), [scheduler plugin](docs/scheduler_overtaking.md), [inference report](docs/inference_optimization_report.md), [fused CUDA operator](docs/fused_ops.md), [serving design](docs/llm_serving_design.md) |
 | Application | [architecture](docs/architecture.md), [LLM agent](docs/llm_agent.md), [rules engine](docs/advisor_engine.md), [RAG](docs/rag_design.md), [tools](docs/tool_calling_design.md), [data sources](docs/data_sources.md) |
 | Operation | [Compose and Kubernetes](docs/deployment.md), [AWS](docs/deployment_aws.md), [vLLM on ICRN](docs/vllm_setup.md), [PostgreSQL on ICRN](docs/postgres_icrn_setup.md) |
 | Project | [v2 requirements](docs/prd_v2.md), [v1 evidence](docs/launch_v1_report.md), [roadmap](docs/todo_roadmap.md), [SOP](PROJECT_SOP.md), [agent rules](AGENTS.md) |
@@ -65,29 +66,21 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 
 ## Current Status
 
-| Feature | Status | Notes |
+| Feature | Status | In one line |
 |---|---|---|
-| FastAPI and service layering | Implemented | Thin routes call services; tool work runs off the event loop and gives its database connection back before the model starts. Admission control sheds load with 503. More than 750 backend tests, 5 of them against a real PostgreSQL. |
-| Conversation engine (public site) | Implemented | No LLM: a trained intent classifier picks a deterministic function; the browser holds the conversation state. Seven rounds of blind tests by LLM testers scored it from 2.27 to 3.06 out of 5, and a later unseen set scored 2.44, where 5 means as good as ChatGPT with the same data. It is **not** at ChatGPT level. See [docs/advisor_engine.md](docs/advisor_engine.md). |
-| Structured academic tools | Implemented | Course profile, GPA, prerequisites (AND/OR parser), comparison, recommendation over the whole corpus, and document search. |
-| PostgreSQL + pgvector schema | Implemented | Structured course/GPA tables, vector chunks, and evaluation tables are initialized by the database layer. |
-| Course data | Implemented | Versioned snapshot `backend/data/corpus.v1.json`: 366 ECE/CS courses (Fall 2026) from the official Course Explorer API and GPA rows since 2021. `scripts.bootstrap` loads it idempotently. |
-| Semantic RAG | Implemented | Section chunking, MiniLM embeddings, pgvector cosine search, course filtering, scope guard, keyword fallback. Its quality is only partly evaluated; see Evaluation. |
-| LLM with tools (self-hosted) | Implemented | Off by default and **not** on the public site. Qwen3-14B-AWQ on vLLM explains, compares and translates using catalog tools; plans and lists stay with the engine. On 63 unseen questions, blind LLM judges scored 2.71 of 5 against 2.44 for the engine alone (95% interval of the gain: 0.04 to 0.53). See [docs/llm_agent.md](docs/llm_agent.md). |
-| Self-hosted vLLM | Implemented | vLLM 0.19.1 on ICRN. ICRN now provides an H200 **MIG 1g.18gb slice** (16 GiB, 16 SMs), on which Qwen2.5-3B (BF16/block-FP8), Qwen2.5-7B (block-FP8/AWQ) and Qwen3-8B-FP8 are served and measured. The July notes describe Qwen2.5-7B FP16 on a larger allocation. Qwen3-32B does not fit the slice and is not claimed. |
-| Streaming | Implemented | `POST /api/chat/stream` emits SSE content and metadata; the React client parses the stream, renders incrementally, and supports cancellation. The frontend production build previously passed. |
-| Inference optimization | Implemented | Engine benchmark (`backend/scripts/vllm_bench.py`) plus a quality gate (`quality_probe.py`) with saved artifacts. The gate rejected vLLM 0.19.1's online FP8 (garbage text; root cause proven: the loader overwrites layer biases); the offline block-FP8 converter (`fp8_block_quantize.py`) gives 1.33× decode speed at batch 1 and 1.16× throughput at 64 streams, with answers close to BF16 (0.76 similarity); prefix caching 5.3× throughput with a 2.6k-token shared prompt; Qwen3-8B-FP8 KV exhaustion (82 preemptions) at 64 streams, removed by an FP8 KV cache (0 preemptions, +32% throughput, TTFT p50 3.8 → 0.93 s; the same with and without calibrated scales, `kv_scale_calibrate.py`). See the report. |
-| Fused GPU operator | Implemented | CUDA kernel plus a vLLM graph pass (`kernels/`): 2.2–2.4× faster than the two kernels it replaces, 4% less prefill time end to end, under 1% for decode. Outputs are identical one request at a time; at concurrency 16, 86% match with it on or off, against 90% between two runs without it. Measured on one model and one GPU slice; not used by the public site. |
-| Agent load study | Implemented | Recorded agent turns replayed against vLLM on the GPU slice with identical arrivals for every configuration, compared per repeat with 95% intervals. See [docs/agent_serving.md](docs/agent_serving.md). |
-| Router for several vLLM replicas | Implemented; benefit measured in simulation | Prefix-aware with bounded load, retries before the first byte, DNS discovery. See [docs/router.md](docs/router.md). |
-| vLLM on Kubernetes | Partial | Manifests, KEDA scaling on requests in flight, alerts. Tested in `kind` with **simulated** engines: scaling up and back, a killed pod (only the 5 requests it was streaming failed, of 266), and lost metrics without a scale-down. No GPU node was available. |
-| Gateway load test | Partial | 50 concurrent streams (DB pool: 15): 0/900 failed, against a fake upstream that measures the gateway only. No new end-to-end run with vLLM. Older notes: streaming p50 TTFT 55 ms at concurrency 10. |
-| Observability | Partial | Application metrics, JSON request and failure logs, and live Prometheus scraping into a provisioned Grafana dashboard were verified. Each agent turn writes one log line with the time of every step, and its request id reaches the vLLM logs. The LLM, router and vLLM panels have not been seen with vLLM data; a test checks that their metric names exist. |
-| Evaluation | Partial | Advising set 36/36 (after correcting labels; first run 26/36). Retrieval Recall@3 on the original labels fell from 20/22 to 16/22 when the corpus grew; new labels give 22/22 but are not blind. Safety 4/4. Generated answers were scored by blind LLM judges, not by students or advisors. |
-| Public site on AWS | Implemented | Lambda, read-only SQLite vectors, int8 ONNX embeddings, `evidence_only` mode. Rate limit and an automatic kill switch, both tested. |
-| Docker | Implemented | `docker-compose.prod.yml`: empty volume to ready in 32 s with built images, then 10/10 smoke checks. |
-| Kubernetes | Implemented (tested in `kind` only) | Under 20 requests/s: rolling update 0/1100 failed, backend pod kill 0/500, database pod delete 43/600 (503 for about 2 s). Scaling the backend itself and GPU scheduling are Planned. |
-| CI | Implemented | Tests with a real PostgreSQL, frontend build, full-stack smoke test, Terraform validation and Lambda package check. Deployment is manual. |
+| Backend (FastAPI, services, admission control) | Implemented | 780+ tests; overload answers 503 instead of queueing |
+| Rules engine, tools, PostgreSQL + pgvector RAG | Implemented | 366 courses from the official API; what the public site runs |
+| LLM agent on self-hosted vLLM | Implemented | Off by default, not on the public site; tool calls with a grounding check |
+| Agent load benchmark | Implemented | Paired open-arrival replays of recorded turns |
+| Quantization, KV cache and speculation study | Implemented | Speed results must pass a quality gate |
+| Fused CUDA operator | Implemented | A vLLM graph pass inserts it; 4% less prefill time end to end |
+| Router for several vLLM replicas | Implemented | Its latency gain is shown in simulation only |
+| vLLM on Kubernetes | Partial | Autoscaling and failures tested in `kind` with simulated engines, no GPU node |
+| Observability | Partial | Dashboards work; the vLLM panels have not been seen with vLLM data |
+| Answer evaluation | Partial | Blind LLM judges, no students or advisors |
+| Deployment | Implemented | Docker Compose, Kubernetes (`kind`), AWS Lambda; CI runs the full stack |
+
+Every row with its evidence and limits: [docs/status.md](docs/status.md).
 
 Resume and status claims are evidence-gated. Qwen3-32B, 92% relevance, and “65–70% GPU utilization” are **not** claimed: none has an artifact, and the available GPU slice cannot produce the first or measure the last. See [the roadmap](docs/todo_roadmap.md).
 

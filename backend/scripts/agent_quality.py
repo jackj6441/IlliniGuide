@@ -11,6 +11,11 @@ Always collect the reference twice, and read a candidate against that noise.
 
     python -m scripts.agent_quality collect TRACE out.jsonl --base-url http://localhost:8000
     python -m scripts.agent_quality compare reference.jsonl again.jsonl candidate.jsonl
+
+With ``--trace`` the calls are also split by ``tool_choice``, because a server
+constrains ``required`` and ``auto`` in different ways. With ``--min-same-tool 95``
+the exit code is 1 if a candidate picks the same tools less often than that, in
+total or for one ``tool_choice``, so an upgrade script can stop there.
 """
 
 from __future__ import annotations
@@ -90,6 +95,19 @@ def compare(reference: list[Answer], candidate: list[Answer]) -> dict[str, float
     }
 
 
+def compare_by_choice(
+    trace: list[dict[str, Any]], reference: list[Answer], candidate: list[Answer]
+) -> dict[str, dict[str, float | int | None]]:
+    """The same comparison for each value of ``tool_choice`` in the recorded requests."""
+    choices = [str(call["request"].get("tool_choice")) for session in trace for turn in session["turns"] for call in turn]
+    if not len(choices) == len(reference) == len(candidate):
+        raise ValueError("the files hold different calls")
+    return {
+        choice: compare(*([a for a, c in zip(answers, choices, strict=True) if c == choice] for answers in (reference, candidate)))
+        for choice in dict.fromkeys(choices)
+    }
+
+
 def table(rows: dict[str, dict[str, Any]]) -> str:
     columns = list(next(iter(rows.values())))
     lines = ["| candidate | " + " | ".join(columns) + " |", "|---|" + "---:|" * len(columns)]
@@ -108,6 +126,8 @@ def main() -> None:
     com = commands.add_parser("compare")
     com.add_argument("reference", type=Path)
     com.add_argument("candidates", type=Path, nargs="+")
+    com.add_argument("--trace", type=Path, help="the recorded requests, to split the result by tool_choice")
+    com.add_argument("--min-same-tool", type=float, metavar="PCT")
     args = parser.parse_args()
     if args.command == "collect":
         answers = asyncio.run(collect(_read_trace(args.trace), args.base_url, args.parallel))
@@ -120,7 +140,25 @@ def main() -> None:
         return [json.loads(line) for line in path.read_text().splitlines()]
 
     reference = read(args.reference)
-    print(table({path.stem: compare(reference, read(path)) for path in args.candidates}))
+    trace = _read_trace(args.trace) if args.trace else None
+    rows, failed = {}, []
+    for path in args.candidates:
+        # The matrix names every file answers_N.jsonl, so the directory is part of the name.
+        name, answers = f"{path.parent.name}/{path.stem}", read(path)
+        rows[name] = compare(reference, answers)
+        if trace:
+            rows |= {f"{name}, {choice}": row for choice, row in compare_by_choice(trace, reference, answers).items()}
+        if args.min_same_tool is not None and not rows[name]["tool_calls"]:
+            failed.append(f"{name} (no tool call to compare)")
+    print(table(rows))
+    if args.min_same_tool is not None:
+        if any("error" in answer for answer in reference):
+            failed.append("the reference itself has errors")
+        for name, row in rows.items():
+            if row["errors"] or (row["same_tool_pct"] is not None and row["same_tool_pct"] < args.min_same_tool):
+                failed.append(name)
+    if failed:
+        raise SystemExit(f"not the same decisions as the reference: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

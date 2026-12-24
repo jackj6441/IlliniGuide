@@ -7,6 +7,17 @@ spec:
   selector: { app: vllm }
   ports: [{ name: http, port: 8000 }]
 ---
+# Draining nodes takes one engine at a time; the next waits until its
+# replacement has loaded the model. The router has no budget: with a single pod
+# a budget would only block the drain.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: vllm }
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: vllm }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: vllm }
@@ -53,11 +64,14 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 5  # a busy engine answers late, and is not down
             failureThreshold: 3
+          # Not /health: it stays 200 when the engine process hangs. Restarts such
+          # an engine about 2 minutes after its last token.
           livenessProbe:
-            httpGet: { path: /health, port: http }
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 6
+            exec: { command: [python3, /probe/liveness.py] }
+            periodSeconds: 20
+            timeoutSeconds: 35
+            failureThreshold: 3
+            terminationGracePeriodSeconds: 10  # nothing to drain in a hung engine
           lifecycle:
             # DNS answers are cached for up to 30 s, so new requests still arrive
             # for a while. SIGTERM comes after the sleep and drains the rest.
@@ -66,7 +80,9 @@ spec:
           volumeMounts:
             - { name: models, mountPath: /models }
             - { name: shm, mountPath: /dev/shm }
+            - { name: liveness, mountPath: /probe }
       volumes:
         # Replace with a shared or node-local volume to avoid a download per pod.
         - { name: models, emptyDir: {} }
         - { name: shm, emptyDir: { medium: Memory, sizeLimit: 4Gi } }
+        - { name: liveness, configMap: { name: vllm-liveness } }

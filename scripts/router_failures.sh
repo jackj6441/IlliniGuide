@@ -27,7 +27,8 @@ stop() { end "$router" TERM; for s in "${servers[@]}"; do end "$s" CONT; end "$s
 trap stop EXIT
 
 serve() {  # serve INDEX: a new process group, so that its pid names all its processes
-  setsid "$VENV/bin/vllm" serve "$MODEL" --port "${PORTS[$1]}" --max-model-len 12288 --gpu-memory-utilization 0.45 \
+  # Development mode only for /reset_prefix_cache, so nobody else may reach it.
+  VLLM_SERVER_DEV_MODE=1 setsid "$VENV/bin/vllm" serve "$MODEL" --host 127.0.0.1 --port "${PORTS[$1]}" --max-model-len 12288 --gpu-memory-utilization 0.45 \
     --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 >> "$OUT/server$1.log" 2>&1 < /dev/null &
   servers[$1]=$!
 }
@@ -38,7 +39,11 @@ for port in "${PORTS[@]}" 9000; do
 done
 for n in 0 1; do serve $n; ready "localhost:${PORTS[$n]}/health" || exit 1; done
 
-for seed in $SEEDS; do for failure in $FAILURES; do for version in "$@"; do
+versions=("$@")
+for seed in $SEEDS; do for failure in $FAILURES; do for n in "${!versions[@]}"; do
+  # Another version goes first each time, and nobody inherits a warm cache.
+  version="${versions[$(( (n + seed) % ${#versions[@]} ))]}"
+  for port in "${PORTS[@]}"; do curl -sf -X POST "localhost:$port/reset_prefix_cache" >/dev/null || echo "cache of $port not cleared"; done
   label="${version%%=*}"; dir="$OUT/$failure-$label-$seed"; mkdir -p "$dir"; echo "== $failure $label seed $seed"
   (cd "${version#*=}" && ROUTER_POLICY=prefix ROUTER_CAPACITY_BLOCKS=100 ROUTER_REPLICAS="http://localhost:8000,http://localhost:8100" \
     exec setsid "$VENV/bin/python" -m uvicorn --factory router.main:create_app --port 9000 --log-level info > "$dir/router.log" 2>&1 < /dev/null) &

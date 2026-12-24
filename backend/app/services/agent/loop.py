@@ -107,6 +107,8 @@ async def run_agent(
                 outcome = "empty"
                 return None
             wrong = problems_in(text, box, "\n".join(evidence))
+            if reply.cut_off:  # HTTP 200 and correct facts, but half an answer
+                wrong.insert(0, "it was cut off at the length limit; answer in at most 6 sentences")
             first = next(iter(extract_course_ids(text)), None)
             if choices and first and first not in box.catalog.expand(choices):
                 wrong.insert(0, f"the student chooses between {' and '.join(choices)}; start with one of those, not {first}")

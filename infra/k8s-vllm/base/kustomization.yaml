@@ -8,5 +8,7 @@ resources: [namespace.yaml, vllm.yaml, router.yaml, prometheus.yaml, autoscale.y
 configMapGenerator:
   - name: prometheus-config
     files: [prometheus.yml, alerts.yml]
+  - name: vllm-liveness
+    files: [liveness.py]
 images:
   - { name: illiniguide-router, newTag: local }

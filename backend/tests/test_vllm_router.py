@@ -561,3 +561,37 @@ async def test_a_huge_body_is_refused(monkeypatch) -> None:
     _, client = setup(lambda _: httpx.Response(200))
     assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 413
     assert (await client.get("/live")).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_the_only_replica_is_used_again_as_soon_as_it_works(monkeypatch) -> None:
+    """It stays marked as down for a while, but refusing without trying helps nobody."""
+    fast(monkeypatch)
+    hung = True
+
+    async def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/chat/completions" and hung:
+            await asyncio.sleep(60)
+        return httpx.Response(200, stream=Stream([b"{}"]))
+
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client, asyncio.timeout(5):
+        assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 503
+        # Still hung: a last try gets its own full time, and then ends.
+        assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 503
+        hung = False
+        assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 200
+        assert not replica.healthy
+
+
+@pytest.mark.anyio
+async def test_counters_with_alerts_exist_before_the_first_event(monkeypatch) -> None:
+    fast(monkeypatch)
+    replica = Replica("http://a", healthy=False)
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200))))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client, asyncio.timeout(5):
+        while not replica.healthy:
+            await asyncio.sleep(0.01)
+        text = (await client.get("/metrics")).text
+    assert 'router_stalls_total{replica="http://a"} 0.0' in text and 'router_retries_total{replica="http://a"} 0.0' in text
