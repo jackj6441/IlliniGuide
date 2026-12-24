@@ -23,12 +23,14 @@ from typing import Any
 from router.canary import Canary
 from router.policy import BLOCK_CHARS, POLICIES, Picker, Replica, prefix_hashes, prompt_text
 from scripts.agent_bench import ReplayConfig, session_plan, tagged
+from scripts.autoscale_sim import SYNC_S, Autoscaler, warp
 from scripts.other_routers import OTHERS
 from scripts.trace_shape import load
 from scripts.vllm_bench import mean_and_ci, percentile
 from scripts.vllm_sim import BLOCK_TOKENS, Engine, Sequence, Settings, needs_grammar
 
 THINK_S = 10.0
+WINDOW_S = 600.0
 PEER_GONE_S = 10.0  # until the probe fails and DNS drops a dead router pod
 BASELINE = "least_loaded"  # what a normal load balancer can do
 Trace = list[dict[str, Any]]
@@ -39,7 +41,7 @@ def chars_per_token(trace: Trace) -> float:
     return sum(len(prompt_text(c["request"])) for c in calls) / sum(c["prompt_tokens"] for c in calls)
 
 
-def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None, max_inflight: int = 0, routers: int = 1, sticky: bool = False, lose_router: bool = False) -> dict[str, float]:
+def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None, max_inflight: int = 0, routers: int = 1, sticky: bool = False, lose_router: bool = False, scaler: Autoscaler | None = None, shape: list[tuple[float, float]] | None = None) -> dict[str, float]:
     engines = [Engine(settings) for _ in range(replicas)]
     # The router guesses with blocks of characters; the engine has its own, finer
     # blocks of tokens. So the simulated router can be wrong, as the real one.
@@ -70,9 +72,12 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
 
     config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, 0, 15, "", "")
     arrivals, chosen, run = session_plan(len(trace), config, rate, repeat)
+    if shape:
+        arrivals = warp(arrivals, shape)
     turns: list[float] = []
     after: list[float] = []  # turns that begin in the minute after the loss
     shed = shed_after = 0
+    windows: dict[int, list[bool]] = {}
     ramp = duration / 6 if ramp is None else ramp
 
     def session(number: int) -> Generator[tuple[str, Any], float, None]:
@@ -89,13 +94,17 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
                 body = call["request"] | {"messages": tagged(call["request"]["messages"], f"{run}-{number}")}
                 if not place and pickers[router_for(Canary.conversation(body), now)].full(limit(now)):
                     # The app answers with its rules engine at once.
+                    if scaler:
+                        scaler.refused(now)
                     shed += ramp <= began < duration - ramp
+                    windows.setdefault(int(began // WINDOW_S), []).append(False)
                     shed_after += duration / 2 <= began < duration / 2 + 60
                     break
                 now = yield "call", (f"{run}-{number}", Canary.conversation(body), prefix_hashes(body), Sequence(prefix_hashes(body, engine_block), call["prompt_tokens"], call["completion_tokens"], grammar=needs_grammar(body)))
             else:
                 if ramp <= began < duration - ramp:
                     turns.append(now - began)
+                    windows.setdefault(int(began // WINDOW_S), []).append(now - began <= 15)
                 if duration / 2 <= began < duration / 2 + 60:
                     after.append(now - began)
             now = yield "sleep", pauses.expovariate(1 / THINK_S)
@@ -110,8 +119,41 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     def push(at: float, kind: str, what: Any) -> None:
         heapq.heappush(events, (at, next(order), kind, what))
 
+    # Autoscaling, with one router: the first ``active`` replicas exist, in the order
+    # they were made; the HPA removes the newest. A new one is cold.
+    active = list(range(scaler.first if scaler else replicas))
+    gpu_s, most = 0.0, len(active)
+    if scaler:
+        assert routers == 1
+        for n, replica in enumerate(views[0]):
+            replica.healthy = n in active
+        push(SYNC_S, "scale", None)
+
+    def scale(now: float) -> None:
+        nonlocal gpu_s, most
+        assert scaler
+        gpu_s += len(active) * SYNC_S
+        wanted = scaler.replicas(now, sum(r.inflight for r in views[0]), len(active))
+        while len(active) > wanted:
+            views[0][active.pop()].healthy = False  # finishes what it has
+        for n in [n for n in range(replicas) if n not in active and not busy[n]][: max(0, wanted - len(active))]:
+            active.append(n)
+            engines[n] = Engine(settings)
+            views[0][n].seen.clear()
+            push(now + scaler.start_s, "started", (n, engines[n]))
+        most = max(most, len(active))
+        if now + SYNC_S <= duration:
+            push(now + SYNC_S, "scale", None)
+
     while events:
         now, _, kind, what = heapq.heappop(events)
+        if kind == "scale":
+            scale(now)
+            continue
+        if kind == "started":
+            n, engine = what
+            views[0][n].healthy = n in active and engines[n] is engine
+            continue
         if now >= lost_at and not broken:
             broken = sum(r.inflight for r in views[0]) or -1
             if routers == 1:
@@ -155,6 +197,8 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
         "p50": percentile(turns, 50) or 0.0, "p95": percentile(turns, 95) or 0.0,
         # Of all turns: one that is refused gets no answer from the model.
         "slo": 100 * sum(t <= 15 for t in turns) / max(1, len(turns) + shed),
+        "worst": min(100 * sum(w) / len(w) for w in windows.values()) if windows else 100.0,
+        "gpu_hours": gpu_s / 3600, "most": most,
         "broken": max(0, broken), "after": 100 * sum(t <= 15 for t in after) / max(1, len(after) + shed_after),
         "shed_after": 100 * shed_after / max(1, len(after) + shed_after),
         "hit": 100 * hits / max(1, sum(e.counters["prefix_cache_queries"] for e in engines)),

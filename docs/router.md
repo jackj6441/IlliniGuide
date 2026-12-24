@@ -349,7 +349,7 @@ Status: 路由器和应用 Implemented（有测试）；效果只有**仿真**�
 | 只拒绝**新 turn**，不拒绝后续调用 | 做到一半再拒绝，前面的 GPU 时间全浪费了 |
 | 由客户端标记，而不是路由器猜 | 我原来想看最后一条消息是不是 `user`，但录制的 142 次后续调用里有 15 次（自动纠错）也是。没有标记就不拒绝，默认是安全的 |
 | 429，不是 503 | 应用对 5xx 会重试，还会触发熔断；429 说明服务器是好的，只是现在不接新活 |
-| 上限 10，扩容目标 8 | 先扩容，新副本加载的几分钟里才拒绝 |
+| 上限 10，扩容目标 6 | 先扩容，新副本加载的几分钟里才拒绝 |
 | 被拒绝的数量也进扩容指标 | 有了上限，在途请求数不再增长，真实需求会被藏起来 |
 
 仿真，引擎参数按部署的配置拟合（n-gram、`--max-num-seqs 32`），每副本 0.2 / 0.3 / 0.45 新会话/秒，600 秒，5 组到达。“达标”= 模型在 15 秒内回答，分母是**所有** turn，被拒绝的算不达标：
@@ -371,6 +371,28 @@ Status: 路由器和应用 Implemented（有测试）；效果只有**仿真**�
 - **不限的那一列偏悲观**：仿真的客户端会一直等，而真实应用等 30 秒就走，等于一种又晚又浪费的“拒绝”。真机回放会用 30 秒超时比较。
 - 它不增加吞吐，只决定让谁得到好的回答。这个目标下，被拒绝仍然算“坏”，所以长期拒绝说明该加副本（告警 `RouterShedding`）。
 - 没有按用户公平分配：一个很吵的客户端可以占满名额。应用前面有每 IP 限流。
+
+### 扩容目标该设多少
+
+Status: 配置 Implemented，依据只有**仿真**（[autoscale_sim.py](../backend/scripts/autoscale_sim.py)）。
+
+一个小时里，总负载从 0.2 涨到 0.8 新会话/秒再降回来，从 2 个副本开始，最多 6 个，10 组到达。HPA 的规则照 `autoscale.yaml` 重写，路由和拒绝用真实代码。每格是“整小时达标率 / 最差 10 分钟”：
+
+| 每副本目标 | 慢慢涨，启动 180 s | 突然涨，启动 180 s | 突然涨，启动 60 s | GPU 小时（突然涨，180 s） |
+|---:|---:|---:|---:|---:|
+| 4 | 98 / 96% | 95 / 81% | 98 / 95% | 4.7 |
+| 5 | 97 / 93% | 95 / 81% | 97 / 93% | 4.2 |
+| **6** | 96 / 91% | 93 / 74% | 96 / 90% | 3.8 |
+| 8（原来） | 92 / 85% | **89** / 67% | 93 / 82% | 3.1 |
+| 10 | 85 / 68% | 82 / 54% | 86 / 71% | 2.5 |
+| 固定 4 个副本 | 97 / 95% | 96 / 94% | – | 4.0 |
+
+- **改成 6**：它是这几个值里最省 GPU、又在每种情形都守住 90% 的。
+- **突然的高峰，目标值救不了。** 从 8 降到 4，最差 10 分钟也只从 67% 到 81%；启动时间从 180 s 降到 60 s，目标 6 就从 74% 到 90%。加快启动（权重放本地盘、预先编译）比调目标更值得做。
+- **自动扩容不一定省钱。** 高峰占半小时的时候，固定 4 个副本只比目标 6 多 4% 的 GPU，最差 10 分钟却是 94%。能预知的高峰（选课开放）应该按时间表提前加副本。固定副本数的前提是事先知道峰值。
+- 局限：180 s 和 60 s 是假设，没有在真机上测启动时间；没有仿真拿不到 GPU 的情况；`maxReplicaCount` 在清单里是 4，仿真放宽到 6，好让目标值而不是上限起作用。
+
+完整表格：[autoscale_target_simulated.md](../artifacts/router/autoscale_target_simulated.md)。
 
 ## 9. 怎么运行
 
@@ -423,8 +445,9 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: 单副本：参数固定后，对 9 次五分钟回放的预测，p50 误差最大 14%，p95 最大 37%（过载时偏悲观），命中率对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
 7. *(L3) 一个引擎卡住了，`/health` 还是 200，但不出 token，怎么办？*
    Answer: 这叫 gray failure。路由器累计每个副本“有活却没有输出”的时间，满 20 秒判定卡死，把还没收到首字节的请求转走；之后每隔几秒向它要一个 token，答得出才放回。从引擎停下到转走约 23–25 秒，因为检查有间隔；应用的超时是 30 秒，所以卡死时已经等了超过约 5 秒的请求来不及救。有两个容易错的地方，我第一版都错了：（1）客户端超时比判定时间短时，每次断开都会让计时归零，卡死的副本永远不被发现，所以时间要**跨请求累计**；（2）不用流式的长回答本来就没有字节，会误杀健康的副本，所以静默 2 秒后每次检查都读引擎的 `generation_tokens_total`，它在涨就不算卡死（原来 10 秒才读一次，会把很久以前的 token 当成现在的进展，检测最多晚 10 秒）。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本仍在出 token；按请求超时会在过载时引发重试风暴。已经输出一半的流不会转走。
-8. *(L3) 为什么扩容目标是每副本 8 个在途请求？*
-   Answer: 取在延迟拐点之前，不是显存极限。显存：30.3k KV tokens，共享的系统提示和工具 1.8k 只存一份，每次调用自己占约 1.6k，最多约 17 个（实测最高 18–19）。延迟：用 Little's law，每秒调用数 × 每次调用的时间，数字来自部署配置的五分钟真机回放：0.2 sessions/s 时 1.17 × 3.2 ≈ 4 个在途，达标率 99%；0.25 时 1.46 × 5.0 ≈ 7 个，77%。0.3 时队列一直在涨，没有稳态，不能用这个公式。所以 8 能防止崩溃，但已经低于 90% 的目标；要守住目标应该是 5–6。正在测 0.225 sessions/s，有了结果再改这个值。新副本要几分钟才能用，等到排队再扩就晚了。
+8. *(L3) 为什么扩容目标是每副本 6 个在途请求？*
+   Answer: 先估算范围。用 Little's law，每秒调用数 × 每次调用的时间，数字来自部署配置的五分钟真机回放：0.2 sessions/s 时 1.17 × 3.2 ≈ 4 个在途，达标率 99%；0.25 时 1.46 × 5.0 ≈ 7 个，77%。所以合理的值在 4 和 7 之间，而我原来设的是 8。然后仿真一个小时的涨落，连同新副本的启动时间：8 在突然的高峰里只有 89% 达标，6 在四种情形里都在 90% 以上，多用约 20% 的 GPU。显存不是限制：每次调用自己占约 1.6k tokens，32.4k 的 cache 放得下约 18 个。
+   英文说法: "I sized it from the latency objective, not from memory. Little's law gave me the range, and a simulated hour with replica start-up time showed that 8 misses the objective in a sudden peak while 6 holds it, for about 20% more GPU time."
 
 9. *(L3) How does your canary decide, and how often is it wrong?*
    Answer: "After every attempt it asks how likely that many failures would be if the new version were as good as the old one, using the old version's failure rate from the same period. Below 0.03% it stops. My first rule was a fixed margin of five points. I simulated equally good versions and it stopped 96% of them at a 3% failure rate, because checking after every request gives chance many tries. The binomial rule stops 4% of those and still catches a version with 10% failures after about 47 attempts."
@@ -439,7 +462,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 13. *(L3) A new version is fast but wrong, and it already has all the traffic. What do you do?*
    Answer: "Roll back first with `kubectl rollout undo`; loading the old model takes minutes, so I keep its replicas until the new version has run for a while. The signal would be the share of answers that fail the grounding check, which is a label on the agent-turn metric. Then I add the failing requests to the labelled set, because the upgrade gate missed them."
 14. *(L3) Loading a replica takes minutes. Isn't scaling on requests in flight too late?*
-   Answer: "For a sudden peak, yes. The target of 8 is below the knee on purpose, and refusing new turns covers the minutes until the replica is ready. Course registration is on a calendar, so a scheduled minimum would do more than a predictive model."
+   Answer: "For a sudden peak, yes. In simulation a sudden fourfold peak with three minutes of start-up leaves 74% of turns in time in the worst ten minutes, even at my target of 6. Refusing new turns covers those minutes. Course registration is on a calendar, so a scheduled minimum would do more than a predictive model."
 
 15. *(L3) How do you run two routers without a shared store?*
    Answer: "The client picks the router with rendezvous hashing on the conversation, so each router keeps a complete memory of its own conversations. I considered Redis, but that puts a network call and a new failure in front of every request to protect a memory that is cheap to lose. What did break was the overload limit: each router counts only its own requests, so two routers with a limit of ten allow twenty per replica. In simulation that took the share of good turns from 51 to 5 percent. Halving the setting by hand fixes it until one router dies, so now each router counts its live peers and divides the limit."
