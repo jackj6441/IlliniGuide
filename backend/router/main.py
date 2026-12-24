@@ -40,6 +40,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 from starlette.types import Receive, Scope, Send
 
+from app.observability.tracing import Span, configure_tracing, start as start_span, stop_tracing
 from router.canary import CANARY, STABLE, Canary
 from router.policy import Picker, Replica, prefix_hashes
 
@@ -257,6 +258,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        configure_tracing("vllm-router")
+
         async def lookup(name: str, canary: bool) -> list[str]:
             if name:
                 try:
@@ -287,13 +290,18 @@ def create_app(
         yield
         task.cancel()
         await http.aclose()
+        await stop_tracing()
 
     app = FastAPI(title="vLLM router", lifespan=lifespan)
     app.state.ready = False
 
-    def finish(replica: Replica, status: str, conversation: bytes, first_byte_s: float | None = None, waited_s: float | None = None) -> None:
+    def finish(replica: Replica, status: str, conversation: bytes, span: Span, first_byte_s: float | None = None, waited_s: float | None = None) -> None:
         """waited_s: how long the client waited before it left without a byte."""
         replica.ended(time.monotonic())
+        span.set(status=status, first_byte_s=first_byte_s)
+        if status != "cancelled" and not (status.isdigit() and int(status) < 400):
+            span.failed(status)
+        span.end()
         version = CANARY if replica.canary else STABLE
         if first_byte_s is not None:
             metrics.first_byte.labels(version).observe(first_byte_s)
@@ -331,7 +339,7 @@ def create_app(
         if request.headers.get("x-sheddable") == "1" and picker.full(max_inflight):
             metrics.shed.inc()
             return JSONResponse({"error": "the model servers are full; no new work now"}, 429, headers={"Retry-After": "5"})
-        headers = {k: v for k, v in request.headers.items() if k in ("content-type", "authorization", "x-request-id")}
+        headers = {k: v for k, v in request.headers.items() if k in ("content-type", "authorization", "x-request-id", "traceparent", "tracestate")}
         gone = asyncio.create_task(client_gone(request))
         try:
             return await route(raw, chain, headers, gone, conversation)
@@ -357,7 +365,12 @@ def create_app(
             sent += 1
             metrics.inflight.labels(replica.url).set(replica.inflight)
             log.info(json.dumps({"request_id": request_id, "replica": replica.url, "attempt": len(tried), "blocks": len(chain), "matched": matched}))
-            attempt = asyncio.create_task(start(replica, raw, headers))
+            # One span per attempt, so a retry shows up as two children of the turn.
+            span = start_span("route", headers)
+            span.set(replica=replica.url, attempt=len(tried), canary=replica.canary, inflight=replica.inflight, blocks=len(chain), matched=matched)
+            sent_headers = dict(headers)
+            span.inject(sent_headers)
+            attempt = asyncio.create_task(start(replica, raw, sent_headers))
 
             def give_up() -> bool:
                 if replica.healthy or not stalled(replica):
@@ -371,32 +384,32 @@ def create_app(
                     await asyncio.wait({attempt, gone}, timeout=STALL_CHECK_S, return_when=asyncio.FIRST_COMPLETED)
                 if not attempt.done() and not gone.done():  # stalled, and the client has no byte yet
                     attempt.cancel()
-                    finish(replica, "stalled", conversation)
+                    finish(replica, "stalled", conversation, span)
                     continue
                 if not attempt.done():  # nobody waits for the answer: free the GPU
                     attempt.cancel()
-                    finish(replica, "cancelled", conversation, waited_s=time.monotonic() - sent_at)
+                    finish(replica, "cancelled", conversation, span, waited_s=time.monotonic() - sent_at)
                     return Response(status_code=499)
                 upstream, first, rest = attempt.result()
                 replica.made_progress(time.monotonic())
             except httpx.HTTPError as exc:
-                finish(replica, "error", conversation)
+                finish(replica, "error", conversation, span)
                 request_failed(replica, exc)
                 if isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
                     sent -= 1
                 continue
             except BaseException:  # the server is shutting down
                 attempt.cancel()
-                finish(replica, "cancelled", conversation)
+                finish(replica, "cancelled", conversation, span)
                 raise
             if upstream.status_code in RETRY_STATUS:
                 await upstream.aclose()
-                finish(replica, str(upstream.status_code), conversation)
+                finish(replica, str(upstream.status_code), conversation, span)
                 request_failed(replica)
                 continue
             if upstream.status_code >= 500:
                 request_failed(replica)
-            done = partial(finish, conversation=conversation, first_byte_s=time.monotonic() - sent_at)
+            done = partial(finish, conversation=conversation, span=span, first_byte_s=time.monotonic() - sent_at)
             return RelayResponse(upstream, first, rest, replica, done, request_failed)
         metrics.rejected.inc()
         return JSONResponse({"error": "no replica can take the request"}, 503, headers={"Retry-After": "2"})

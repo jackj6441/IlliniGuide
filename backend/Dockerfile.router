@@ -3,8 +3,10 @@ FROM python:3.13-slim
 RUN groupadd --gid 1000 app && useradd --uid 1000 --gid app --no-create-home app
 WORKDIR /app
 COPY constraints.txt ./
-RUN pip install --no-cache-dir -c constraints.txt fastapi httpx prometheus-client "uvicorn[standard]"
+RUN pip install --no-cache-dir -c constraints.txt fastapi httpx prometheus-client opentelemetry-sdk opentelemetry-exporter-otlp-proto-http "uvicorn[standard]"
 COPY router/ ./router/
+COPY app/__init__.py ./app/
+COPY app/observability/__init__.py app/observability/tracing.py ./app/observability/
 COPY scripts/__init__.py scripts/vllm_sim.py scripts/vllm_bench.py ./scripts/
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 1000

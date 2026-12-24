@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any
 
+from app.observability.tracing import span as trace_span
 from app.schemas import DebugTrace
 
 
@@ -45,7 +46,9 @@ class ToolTraceCollector:
         started_at = perf_counter()
         span = ToolSpan()
         try:
-            yield span
+            with trace_span(tool_name) as traced:
+                yield span
+                traced.set(**{k: v for k, v in span._result_summary.items() if isinstance(v, int | float)})
         except Exception as exc:
             self._append_tool(
                 tool_name=tool_name,

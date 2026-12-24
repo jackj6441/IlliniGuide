@@ -19,6 +19,7 @@ from itertools import count
 from pathlib import Path
 from typing import Any
 
+from router.canary import Canary
 from router.policy import BLOCK_CHARS, POLICIES, Picker, Replica, prefix_hashes, prompt_text
 from scripts.agent_bench import ReplayConfig, session_plan, tagged
 from scripts.other_routers import OTHERS
@@ -36,17 +37,23 @@ def chars_per_token(trace: Trace) -> float:
     return sum(len(prompt_text(c["request"])) for c in calls) / sum(c["prompt_tokens"] for c in calls)
 
 
-def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None, max_inflight: int = 0) -> dict[str, float]:
+def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None, max_inflight: int = 0, routers: int = 1, sticky: bool = False) -> dict[str, float]:
     engines = [Engine(settings) for _ in range(replicas)]
     # The router guesses with blocks of characters; the engine has its own, finer
     # blocks of tokens. So the simulated router can be wrong, as the real one.
     ratio = chars_per_token(trace)
     engine_block = round(BLOCK_TOKENS * ratio)
-    targets = [Replica(str(n), int(settings.kv_tokens * ratio / BLOCK_CHARS)) for n in range(replicas)]
+    # Router pods share nothing: each remembers and counts only its own requests.
+    views = [[Replica(str(n), int(settings.kv_tokens * ratio / BLOCK_CHARS)) for n in range(replicas)] for _ in range(routers)]
     # "prefix:1.1" sets the load factor.
     policy, _, value = choice.partition(":")
     other = OTHERS.get(policy)
-    picker = Picker(targets, "prefix" if other else policy, **({"load_factor": float(value)} if value else {}))
+    pickers = [Picker(view, "prefix" if other else policy, **({"load_factor": float(value)} if value else {})) for view in views]
+    entry = random.Random(f"entry-{rate}-{repeat}")  # a Service picks a pod at random
+
+    def router_for(conversation: bytes) -> int:
+        return int.from_bytes(conversation) % routers if sticky else entry.randrange(routers)
+
     config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, 0, 15, "", "")
     arrivals, chosen, run = session_plan(len(trace), config, rate, repeat)
     turns: list[float] = []
@@ -65,11 +72,11 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             for place, call in enumerate(calls):
                 yield "sleep", call["before_s"]
                 body = call["request"] | {"messages": tagged(call["request"]["messages"], f"{run}-{number}")}
-                if not place and picker.full(max_inflight):
+                if not place and pickers[router_for(Canary.conversation(body))].full(max_inflight):
                     # The app answers with its rules engine at once.
                     shed += ramp <= began < duration - ramp
                     break
-                now = yield "call", (f"{run}-{number}", prefix_hashes(body), Sequence(prefix_hashes(body, engine_block), call["prompt_tokens"], call["completion_tokens"], grammar=needs_grammar(body)))
+                now = yield "call", (f"{run}-{number}", Canary.conversation(body), prefix_hashes(body), Sequence(prefix_hashes(body, engine_block), call["prompt_tokens"], call["completion_tokens"], grammar=needs_grammar(body)))
             else:
                 if ramp <= began < duration - ramp:
                     turns.append(now - began)
@@ -80,7 +87,7 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     heapq.heapify(events)
     busy = [False] * replicas
     expected = 0.0  # tokens the router believed to be cached
-    owners: list[dict[int, tuple[Any, Sequence]]] = [{} for _ in range(replicas)]
+    owners: list[dict[int, tuple[Any, Sequence, Replica]]] = [{} for _ in range(replicas)]
 
     def push(at: float, kind: str, what: Any) -> None:
         heapq.heappush(events, (at, next(order), kind, what))
@@ -95,24 +102,26 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             if action == "sleep":
                 push(now + value, "resume", what)
                 continue
-            name, chain, seq = value
+            name, conversation, chain, seq = value
+            pod = router_for(conversation)
+            targets, picker = views[pod], pickers[pod]
             chosen_target = targets[other(targets, engines, chain, name, next(asked))] if other else picker.pick(chain)
             assert chosen_target is not None
             target, n = chosen_target, targets.index(chosen_target)
             expected += target.matched(chain) * BLOCK_CHARS / ratio
             target.remember(chain)
             target.inflight += 1
-            owners[n][id(seq)] = (what, seq)
+            owners[n][id(seq)] = (what, seq, target)
             engines[n].add(seq)
             if not busy[n]:
                 busy[n] = True
                 push(now, "step", n)
             continue
         engine, took = engines[what], engines[what].step()
-        for key, (owner, seq) in list(owners[what].items()):
+        for key, (owner, seq, target) in list(owners[what].items()):
             if seq.generated >= seq.max_tokens:
                 del owners[what][key]
-                targets[what].inflight -= 1
+                target.inflight -= 1
                 push(now + took, "resume", owner)
         busy[what] = bool(engine.running or engine.waiting)
         if busy[what]:
@@ -146,13 +155,15 @@ def main() -> None:
     parser.add_argument("--prefill-tok-s", type=float, default=Settings.prefill_tok_s)
     parser.add_argument("--overtake", type=int, default=0, help="see Settings.overtake in vllm_sim")
     parser.add_argument("--max-inflight", type=int, default=0, help="refuse new turns when every replica has this many requests (0: never)")
+    parser.add_argument("--routers", type=int, default=1, help="router pods, each with its own memory")
+    parser.add_argument("--sticky", action="store_true", help="a conversation always enters at the same router pod")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     trace = load(args.trace)
     cases = [(n, float(r), p) for n in map(int, args.replicas.split(",")) for r in args.rate_per_replica.split(",") for p in args.policies.split(",")]
     settings = Settings(args.kv_tokens, args.step_ms, args.seq_ms, args.prefill_tok_s, args.overtake)
     rows = [f"SIMULATED engines, real routing code. Mean ± 95% interval over {args.repeats} arrival sequences of {args.duration:g} s "
-            f"(from repeat {args.first_repeat}); {settings}. The last two columns are differences from {BASELINE} "
+            f"(from repeat {args.first_repeat}), {args.routers} router pod(s){', sticky' * args.sticky}; {settings}. The last two columns are differences from {BASELINE} "
             "within the same arrivals.", "",
             "| replicas | sessions/s each | policy | turns | turn p50 s | turn p95 s | turns <= 15 s % | refused % | prefix hit % | hit % the router expected | busiest / mean load | p50 change s | SLO change, points |",
             "|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
@@ -163,7 +174,7 @@ def main() -> None:
 
     with ProcessPoolExecutor(args.workers) as pool:
         jobs = {
-            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings, args.ramp, args.max_inflight) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
+            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings, args.ramp, args.max_inflight, args.routers, args.sticky) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
             for case in cases
         }
         for (n, rate, policy), futures in jobs.items():

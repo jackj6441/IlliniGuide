@@ -24,7 +24,7 @@ RUN pip install --no-cache-dir --prefix=/install \
 COPY pyproject.toml constraints.txt ./
 RUN mkdir app && touch app/__init__.py \
  && PYTHONPATH=/install/lib/python3.13/site-packages \
-    pip install --no-cache-dir --prefix=/install -c constraints.txt ".[embeddings]" \
+    pip install --no-cache-dir --prefix=/install -c constraints.txt ".[embeddings,tracing]" \
  && rm -rf /install/lib/python3.13/site-packages/app \
            /install/lib/python3.13/site-packages/illiniguideserve_backend-*
 
