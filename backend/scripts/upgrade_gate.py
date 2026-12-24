@@ -48,9 +48,17 @@ def kv_tokens(facts: str) -> int:
     return min(int(n.replace(",", "")) for n in found)
 
 
-def check_kv(old: int, new: int, min_pct: float) -> Check:
+def compiled_at_start(facts: str) -> bool:
+    """vLLM 0.35.0 counts the memory torch.compile needed as if every request needed it."""
+    return "Compiling a graph" in facts
+
+
+def check_kv(old: int, new: int, min_pct: float, new_compiled: bool = False) -> Check:
     pct = 100 * new / old
-    return Check("KV cache", pct >= min_pct, f"{old:,} -> {new:,} tokens ({pct:.0f}%, at least {min_pct:g}% wanted)")
+    detail = f"{old:,} -> {new:,} tokens ({pct:.0f}%, at least {min_pct:g}% wanted)"
+    if pct < min_pct and new_compiled:
+        detail += "; the new server compiled during this start: start it again with a warm cache before you judge"
+    return Check("KV cache", pct >= min_pct, detail)
 
 
 def labelled_change(cases: list[Case], old: list[Answer], new: list[Answer]) -> tuple[int, int]:
@@ -129,8 +137,9 @@ def main() -> None:
         return [json.loads(line) for line in path.read_text().splitlines()]
 
     labelled = labelled_change(json.loads(args.cases.read_text()), read(args.old_labelled), read(args.new_labelled)) if args.cases else None
+    old_facts, new_facts = args.old_facts.read_text(), args.new_facts.read_text()
     checks = [
-        check_kv(kv_tokens(args.old_facts.read_text()), kv_tokens(args.new_facts.read_text()), args.min_kv),
+        check_kv(kv_tokens(old_facts), kv_tokens(new_facts), args.min_kv, compiled_at_start(new_facts)),
         *check_decisions(read(args.old_answers), read(args.new_answers), args.min_same_tool, labelled, args.max_net_loss),
     ]
     if args.cases:

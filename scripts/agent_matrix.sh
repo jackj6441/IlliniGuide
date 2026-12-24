@@ -58,7 +58,7 @@ for config in "$@"; do
     stop; continue
   fi
   { echo "model: $MODEL"; echo "vllm: $("$VENV/bin/python" -c "import importlib.metadata as m; print(m.version('vllm'))")"; echo "flags: $BASE_FLAGS $flags"
-    grep -oE "GPU KV cache size: [0-9,]+ tokens|Model loading took [^,]*|Maximum concurrency.*" "$dir/server.log" | sort -u; } > "$dir/server_facts.txt"
+    grep -oE "GPU KV cache size: [0-9,]+ tokens|Model loading took [^,]*|Maximum concurrency.*|Compiling a graph for compile range.*" "$dir/server.log" | sort -u; } > "$dir/server_facts.txt"
   # shellcheck disable=SC2086
   (cd "$REPO/backend" && "$BENCH_PYTHON" -m scripts.agent_bench replay "$TRACE" --base-url "http://localhost:$PORT" \
     --policy "$policy" --label "$label" --server-args "$BASE_FLAGS $flags" --output-dir "$dir" $REPLAY_ARGS) 2>&1 | tee "$dir/run.log"

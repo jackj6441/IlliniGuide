@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from scripts.upgrade_gate import check_decisions, check_kv, check_labelled_errors, check_speed, kv_tokens, labelled_change, main
+from scripts.upgrade_gate import check_decisions, check_kv, check_labelled_errors, check_speed, compiled_at_start, kv_tokens, labelled_change, main
 
 
 def call(tool: str) -> dict:
@@ -26,6 +26,13 @@ def test_kv_tokens_takes_the_smallest_replica() -> None:
 def test_less_kv_cache_fails() -> None:
     assert not check_kv(30304, 17408, 90).passed
     assert check_kv(30304, 28000, 90).passed
+
+
+def test_a_start_that_compiled_is_named_as_a_possible_reason() -> None:
+    cold = "Compiling a graph for compile range (1, 2048) takes 6.46 s\nGPU KV cache size: 19,456 tokens"
+    assert compiled_at_start(cold) and not compiled_at_start("GPU KV cache size: 25,600 tokens")
+    assert "warm cache" in check_kv(32368, 19456, 90, new_compiled=True).detail
+    assert "warm cache" not in check_kv(32368, 32368, 90, new_compiled=True).detail
 
 
 def test_changed_decisions_need_labels_and_must_not_be_worse() -> None:
