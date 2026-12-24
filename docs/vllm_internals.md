@@ -75,6 +75,15 @@ API 和引擎分属两个进程，分词和 JSON 处理不会挡住 GPU 循环�
 - 贪心解码时，理论上输出不变，因为每个 token 都由大模型验证。实际中批次形状不同，浮点误差可能翻转个别 token。
 - n-gram 不需要模型，直接从 prompt 里抄；EAGLE-3 用大模型的中间层特征训练一个小头，接受率更高，但要占显存，也就是占 KV。
 
+**投机遇到语法约束时，三个功能会互相踩。** 我在 agent 负载上开 `ngram_gpu`，3–13% 的 turn 失败，日志是 `Failed to advance FSM`。读代码后的解释：
+
+1. Async scheduling 排下一步时还不知道草稿，先放 `-1` 占位。
+2. 采样前，scheduler 用语法检查草稿，把不合法的改成 `-1`；`grammar_bitmask()` 从第一个 `-1` 往后不再加限制。
+3. 但 GPU 上的执行器用的是**自己保存的原始草稿**，没有收到第 2 步的修改。不合法的 token 落在没有限制的位置上，大模型觉得通顺就接受了。
+4. 结果返回后语法状态机拒绝它，请求失败。
+
+单个请求时流水线不重叠，所以冒烟测试看不出来。CPU 版 `ngram` 会关掉 async scheduling，草稿在排进去之前已经检查过，所以 0 错误。这是已知问题（[#49694](https://github.com/vllm-project/vllm/issues/49694)，我是测到之后才查到的），维护者说 0.34.0 已修复。
+
 测量见 [agent_serving.md](agent_serving.md) 和 [inference_optimization_report.md](inference_optimization_report.md) §7。
 
 ## 6. CUDA graph 和补齐
@@ -116,7 +125,9 @@ decode 的每一步形状几乎相同，所以 vLLM 启动时为一组 batch siz
    Answer: 重算可以分块并入正常批次，代码简单，而且 prefix cache 可能救回一部分；swap 要占 PCIe 带宽和主机内存。prompt 很长时结论可能反过来，这就是 KV offload 要解决的问题。
 5. *(L3) priority 调度能保证高优先级请求的延迟吗？*
    Answer: 不能。它决定进入顺序和抢占对象，但同一批里大家共享每一步的时间。瓶颈在 decode 时，它几乎没有作用；我在 agent 负载上测到的正是这样。
-6. *(L3) 如果让你改 scheduler，会先改什么？*
+6. *(L3) 投机解码、async scheduling 和 structured output 一起开会出什么问题？*
+   Answer: 三者需要对“现在草稿是什么”有同一个答案。0.19.1 的 `ngram_gpu` 里，scheduler 过滤后的草稿没有传给 GPU 端，掩码和实际验证的 token 对不上，不合法的 token 被接受，随后请求失败。我在自己的负载上复现了它，选了没有这个问题的 CPU 版 n-gram，延迟收益相同。教训：错误率要和延迟放在同一张表里，否则 `ngram_gpu` 看起来和 `ngram` 一样好。
+7. *(L3) 如果让你改 scheduler，会先改什么？*
    Answer: KV 不够时的队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。先用 `--scheduler-cls` 做实验，不改 vLLM。
 
 ### Student TODO
