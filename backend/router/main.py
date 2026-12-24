@@ -41,6 +41,7 @@ class Metrics:
         self.retries = Counter("router_retries_total", "Requests moved to another replica.", ("replica",), registry=self.registry)
         self.blocks = Counter("router_prompt_blocks_total", "Full prompt blocks routed.", registry=self.registry)
         self.matched = Counter("router_matched_blocks_total", "Blocks the chosen replica had probably cached.", registry=self.registry)
+        self.rejected = Counter("router_rejections_total", "Answered 503: every replica failed.", registry=self.registry)
         self.inflight = Gauge("router_inflight", "Requests in flight.", ("replica",), registry=self.registry)
         self.up = Gauge("router_replica_up", "1 when the replica takes traffic.", ("replica",), registry=self.registry)
 
@@ -114,6 +115,7 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         if healthy:
             replica.failures = 0
         metrics.up.labels(replica.url).set(healthy)
+        metrics.inflight.labels(replica.url).set(replica.inflight)  # exists before the first request
 
     def failed(replica: Replica, error: Exception | None = None) -> None:
         replica.failures += 1
@@ -226,6 +228,7 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
                 metrics.retries.labels(replica.url).inc()
                 continue
             return RelayResponse(upstream, first, rest, replica, finish, failed)
+        metrics.rejected.inc()
         return JSONResponse({"error": "no replica can take the request"}, 503, headers={"Retry-After": "2"})
 
     @app.get("/v1/models")

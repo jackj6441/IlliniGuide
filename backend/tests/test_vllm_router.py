@@ -59,7 +59,8 @@ def test_unhealthy_and_excluded_replicas_are_not_used() -> None:
     a, b = Replica("a", healthy=False), Replica("b")
     picker = Picker([a, b])
     assert picker.pick([]) is b
-    assert picker.pick([], exclude=[b]) is None
+    assert picker.pick([], exclude=[b]) is a  # better than refusing
+    assert picker.pick([], exclude=[a, b]) is None
 
 
 def test_memory_keeps_the_shared_beginning_longest() -> None:

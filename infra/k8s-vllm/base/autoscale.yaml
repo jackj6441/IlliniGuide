@@ -21,8 +21,10 @@ spec:
         # The full name: KEDA asks from its own namespace. With a short name the
         # query fails and the fallback looks like a deliberate 2 replicas.
         serverAddress: http://prometheus.vllm.svc:9090
-        # Requests in the engine, not GPU utilization: that one is near 100%
-        # with a single request. Waiting requests alone would react only when
-        # users already wait.
-        query: sum(vllm:num_requests_running) + sum(vllm:num_requests_waiting)
+        # Requests in flight, not GPU utilization: that one is near 100% with a
+        # single request. Counted by the router, not by the engines: when the
+        # engines hang, their metrics vanish, the sum falls to zero, and the
+        # autoscaler removes replicas in the middle of an outage.
+        query: sum(router_inflight)
+        ignoreNullValues: "false"  # no data is a failure (see fallback), not zero load
         threshold: "8"  # per replica

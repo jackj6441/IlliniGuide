@@ -32,7 +32,7 @@ echo "seconds,ready,desired,inflight" > "$OUT/timeline.csv"
 while :; do
   t=$((SECONDS - start))
   read -r ready desired <<< "$(k get deploy vllm -o jsonpath='{.status.readyReplicas} {.spec.replicas}')"
-  inflight=$(k get --raw "/api/v1/namespaces/vllm/services/prometheus:9090/proxy/api/v1/query?query=sum(vllm:num_requests_running)%2Bsum(vllm:num_requests_waiting)" \
+  inflight=$(k get --raw "/api/v1/namespaces/vllm/services/prometheus:9090/proxy/api/v1/query?query=sum(router_inflight)" \
     | python3 -c 'import json,sys; r=json.load(sys.stdin)["data"]["result"]; print(r[0]["value"][1] if r else "")')
   echo "$t,${ready:-0},${desired:-0},$inflight" | tee -a "$OUT/timeline.csv"
   if [ "$(k get scaledobject vllm -o jsonpath='{.status.conditions[?(@.type=="Fallback")].status}')" = True ]; then

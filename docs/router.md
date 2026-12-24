@@ -74,7 +74,8 @@ agent loop -> router :9000 -> vLLM replica 1..n
 
 | 选择 | 原因 |
 |---|---|
-| 按 running + waiting 扩容，不按 GPU 利用率 | 只有一个请求时 GPU 利用率也接近 100%；只看 waiting 则用户已经在等了才扩 |
+| 按在途请求数扩容，不按 GPU 利用率 | 只有一个请求时 GPU 利用率也接近 100%；只看 waiting 则用户已经在等了才扩 |
+| 在途数取自路由器，不取自引擎 | 第一次测试里引擎卡住，指标消失，求和变成 0，HPA 在故障中途从 4 缩到 1 |
 | headless Service + 路由器自己选 | 普通 Service 按连接随机分，无法利用 cache |
 | `maxSurge: 0` | GPU 节点通常没有空位放多余的副本 |
 | preStop sleep 60 s | DNS 结果最多缓存 30 s，这期间还会有新请求 |

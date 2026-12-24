@@ -91,8 +91,11 @@ class Picker:
         self.replicas = [known.get(url) or Replica(url, self.capacity_blocks, healthy=False) for url in urls]
 
     def pick(self, chain: Sequence[bytes], exclude: Sequence[Replica] = ()) -> Replica | None:
-        """The replica to use, or None when no healthy one is left."""
-        usable = [r for r in self.replicas if r.healthy and r not in exclude]
+        """The replica to use, or None when all were tried."""
+        left = [r for r in self.replicas if r not in exclude]
+        # When every check fails, the checks are more likely wrong than all
+        # replicas dead (an overloaded node, for example): try them anyway.
+        usable = [r for r in left if r.healthy] or left
         if not usable:
             return None
         self._turn += 1

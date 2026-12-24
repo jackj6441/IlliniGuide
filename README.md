@@ -1,24 +1,42 @@
 # IlliniGuide Serve
 
-IlliniGuide Serve is a self-hosted LLM/RAG serving platform for UIUC ECE/CS academic advising workloads.
+A self-hosted LLM serving stack for an agent workload, built around a real application: course advising for UIUC ECE/CS students. Code decides the facts, the language model explains them, and every serving change is measured before it is kept.
 
-It is an AI serving project, not a simple chatbot: structured tools decide the facts, retrieval supplies cited evidence, and the language model only explains them. When the model is unavailable, users still get a correct, cited answer that is labelled as such.
+**[Try the public site](https://rl6dz4kylnox52kgguxylalz6e0jwzrh.lambda-url.us-east-2.on.aws/)**. It runs on AWS Lambda *without* a language model and says so; the vLLM path runs on a university GPU and is not behind this link.
 
-**Try it:** https://rl6dz4kylnox52kgguxylalz6e0jwzrh.lambda-url.us-east-2.on.aws/
+```mermaid
+flowchart LR
+  U[Browser] --> G["FastAPI gateway<br/>admission control, SSE"]
+  G --> E["Rules engine<br/>plans, eligibility, filters"]
+  G --> A["Agent loop<br/>tool calls, grounding check"]
+  A --> T["Typed tools"] --> D[("PostgreSQL<br/>+ pgvector")]
+  E --> D
+  A --> R["Router<br/>prefix-aware"]
+  R --> V1["vLLM replica 1"]
+  R --> V2["vLLM replica n"]
+  K["KEDA + Prometheus"] -. scales .-> V2
+```
 
-The public site runs on AWS Lambda without a language model: answers are written directly from course data and say so. The self-hosted vLLM path runs on a university GPU and is not behind this link. The first visit after a quiet period takes about 4 seconds.
+## Results
 
-**Status:** v2 in progress ([docs/prd_v2.md](docs/prd_v2.md)). v1 evidence: [docs/launch_v1_report.md](docs/launch_v1_report.md).
+GPU numbers come from vLLM 0.19.1 on a 16 GB MIG slice (1/7) of an H200.
+
+| Question | Result | Where |
+|---|---|---|
+@@AGENT_ROW@@
+| Which routing policy for several replicas? | **Simulated engines**, 8 replicas: turns within 15 s go from 18% (round-robin) and 40% (least-loaded) to 69% (prefix-aware, bounded load) | [router.md](docs/router.md) |
+| What to do when the KV cache is full? | Qwen3-8B, 64 streams: calibrated FP8 KV cache removed 82 preemptions, +32% throughput, median time to first token 3.8 → 0.93 s | [inference report](docs/inference_optimization_report.md) |
+| Why did online FP8 produce garbage? | Traced to vLLM overwriting loaded biases (36 of 36 layers), proven with a one-condition patch. Already fixed upstream in 0.21.0 | [§3.2](docs/inference_optimization_report.md) |
+| Can a custom CUDA kernel help? | Fused SwiGLU + FP8 quantization as a vLLM plugin: 2.2–2.4× over the two kernels, but only 4% of prefill end to end | [fused_ops.md](docs/fused_ops.md) |
+| Does the LLM improve answers? | Blind scores on 63 unseen questions: 2.44 (rules) → 2.71 of 5 (rules + LLM, difference 0.04–0.53) | [llm_agent.md](docs/llm_agent.md) |
 
 ## Quick start
 
-Needs only Docker, no GPU. The course data is included.
+Needs only Docker, no GPU. The course data is included. Set `POSTGRES_PASSWORD` in the copied file.
 
 ```bash
 cp .env.production.example .env.production
 ```
-
-Set `POSTGRES_PASSWORD` in that file, then:
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build --wait frontend
@@ -26,30 +44,15 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kubernetes, see [docs/deployment.md](docs/deployment.md).
 
-## Project Documents
+## Documents
 
-- [PROJECT_SOP.md](PROJECT_SOP.md): full project SOP, roadmap, architecture, API design, data model, evaluation plan, and execution plan.
-- [AGENTS.md](AGENTS.md): collaboration rules for tutor-first implementation, testing, documentation, and interview readiness.
-- [docs/prd_v1_launch.md](docs/prd_v1_launch.md): v1 launch requirements and their status.
-- [docs/launch_v1_report.md](docs/launch_v1_report.md): v1 evidence, learning summary, and interview notes.
-- [docs/prd_v2.md](docs/prd_v2.md): v2 requirements, to-do list, user-testing findings and skill gaps.
-- [docs/deployment_aws.md](docs/deployment_aws.md): AWS Lambda deployment, cost protection, and incidents.
-- [docs/ai_infra_jd_research.md](docs/ai_infra_jd_research.md): skills asked for in 55 AI infrastructure job descriptions.
-- [docs/deployment.md](docs/deployment.md): Compose, Kubernetes, and operations guide.
-- [docs/architecture.md](docs/architecture.md): current architecture, implemented boundaries, and remaining gaps.
-- [docs/data_sources.md](docs/data_sources.md): current real-data sources and ingestion boundaries.
-- [docs/rag_design.md](docs/rag_design.md): section chunking, embeddings, pgvector retrieval, fallback behavior, and the remaining evaluation gap.
-- [docs/tool_calling_design.md](docs/tool_calling_design.md): current structured tool design and planned tool router.
-- [docs/llm_serving_design.md](docs/llm_serving_design.md): LLM client abstraction, self-hosted vLLM design, and serving tradeoffs.
-- [docs/llm_agent.md](docs/llm_agent.md): tool calling, grounding check, routing, and the blind A/B on unseen questions.
-- [docs/vllm_setup.md](docs/vllm_setup.md): step-by-step manual for launching vLLM on the ICRN H200 and wiring the backend to it.
-- [docs/postgres_icrn_setup.md](docs/postgres_icrn_setup.md): step-by-step manual for installing PostgreSQL + pgvector on ICRN via conda (no docker, no sudo), initializing tables, and ingesting real UIUC data.
-- [docs/inference_optimization_report.md](docs/inference_optimization_report.md): measured vLLM A/Bs on a 16 GB H200 MIG slice — FP8 weights/KV, AWQ, prefix caching, scheduler caps, speculative decoding, a quality gate that caught a broken FP8 path, and a roofline/capacity model checked against the measurements.
-- [docs/fused_ops.md](docs/fused_ops.md): a CUDA kernel and vLLM plugin that fuse SwiGLU with FP8 quantization, and why its first version was wrong.
-- [docs/interview_notes_vllm.md](docs/interview_notes_vllm.md): resume bullet, 60-second pitch, and three-level Q&A for the LLM serving portion. Numbers filled from `scripts/benchmark.py`.
-- [docs/demo_script.md](docs/demo_script.md): demo flow, with implementation status tracked honestly.
-- [docs/todo_roadmap.md](docs/todo_roadmap.md): evidence-gated roadmap for RAG evaluation, observability, reproducible benchmarking, Docker, and Kubernetes.
-- [docs/multi_agent_delivery_plan.md](docs/multi_agent_delivery_plan.md): dependency-aware multi-agent ownership and delivery sequence for that roadmap.
+| Topic | Documents |
+|---|---|
+| Serving | [router and Kubernetes](docs/router.md), [agent load study](docs/agent_serving.md), [inference report](docs/inference_optimization_report.md), [fused CUDA operator](docs/fused_ops.md), [serving design](docs/llm_serving_design.md) |
+| Application | [architecture](docs/architecture.md), [LLM agent](docs/llm_agent.md), [rules engine](docs/advisor_engine.md), [RAG](docs/rag_design.md), [tools](docs/tool_calling_design.md), [data sources](docs/data_sources.md) |
+| Operation | [Compose and Kubernetes](docs/deployment.md), [AWS](docs/deployment_aws.md), [vLLM on ICRN](docs/vllm_setup.md), [PostgreSQL on ICRN](docs/postgres_icrn_setup.md) |
+| Project | [v2 requirements](docs/prd_v2.md), [v1 evidence](docs/launch_v1_report.md), [roadmap](docs/todo_roadmap.md), [SOP](PROJECT_SOP.md), [agent rules](AGENTS.md) |
+| Interview preparation | [vLLM notes](docs/interview_notes_vllm.md), [job requirements](docs/ai_infra_jd_research.md), [demo script](docs/demo_script.md) |
 
 ## Technology Stack
 

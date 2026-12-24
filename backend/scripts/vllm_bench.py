@@ -54,6 +54,7 @@ import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from time import perf_counter
@@ -721,6 +722,8 @@ async def run_benchmark(
                 levels.append(summary)
                 raw.append((summary, records))
                 _print_level(summary)
+                for reason, times in Counter(r.error for r in records if r.error).most_common(5):
+                    print(f"[vllm_bench]   {times}x {reason}", file=sys.stderr)
 
     result = {
         "schema_version": SCHEMA_VERSION,
