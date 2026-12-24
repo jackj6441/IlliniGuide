@@ -57,8 +57,6 @@ def _course_ids(value: Any) -> Any:
 
 
 class SearchCourses(_Args):
-    # No example values for filters: a small model copies them. "e.g. 'signal
-    # processing'" for avoid showed up in 13 of 61 searches, 12 of them unasked.
     about: str = Field(default="", max_length=120, description="Topic or career, e.g. 'computer vision' or 'quant finance'. A course id finds the courses that need it. Leave empty to filter only.")
     subject: Literal["ECE", "CS", ""] = Field(default="", description="Only courses with this prefix.")
     min_level: int = Field(default=100, ge=100, le=500, description="400 means 400-level and above. For '400-level courses' set both levels to 400.")
@@ -66,9 +64,9 @@ class SearchCourses(_Args):
     min_gpa: float | None = Field(default=None, ge=0, le=4)
     max_gpa: float | None = Field(default=None, ge=0, le=4)
     credits: int | None = Field(default=None, ge=0, le=5)
-    can_take_now: bool = Field(default=False, description="Only when they ask what they can take now or next: courses whose prerequisites they already have.")
+    can_take_now: bool = Field(default=False, description="Only courses whose prerequisites the student already has.")
     no_math: bool = Field(default=False, description="Leave out math-heavy courses.")
-    avoid: str = Field(default="", max_length=80, description="Only when the student said there is a topic they don't want: that topic.")
+    avoid: str = Field(default="", max_length=80, description="Topic the student does NOT want, e.g. 'signal processing'.")
     no_projects: bool = Field(default=False, description="Leave out courses with projects or teamwork.")
     exclude: list[str] = Field(default_factory=list, max_length=30, description="Course ids to leave out.")
     sort: Literal["relevance", "gpa_high", "gpa_low", "enrollment"] = "relevance"
@@ -353,7 +351,7 @@ class Toolbox:
 
 
 _TOOLS: dict[str, tuple[type[_Args], str, Callable[[Toolbox, Any], str]]] = {
-    "search_courses": (SearchCourses, "Find courses by topic or career and by filters. Use it whenever the student wants suggestions or a list. Pass only the filters the student asked for and leave out the rest.", Toolbox.search_courses),
+    "search_courses": (SearchCourses, "Find courses by topic or career and by filters. Use it whenever the student wants suggestions or a list.", Toolbox.search_courses),
     "course_details": (CourseDetails, "Description, credit, prerequisites, whether this student can take it, grades and what it leads to, for up to 8 courses. Use it before comparing or judging courses.", Toolbox.course_details),
     "grades_by_term": (OneCourse, "Average GPA and student count of one course for every term since 2021.", Toolbox.grades_by_term),
     "path_to_course": (OneCourse, "The shortest semester order from what the student has completed to one target course.", Toolbox.path_to_course),
