@@ -146,7 +146,13 @@ async def send_call(
     client: httpx.AsyncClient, model: str, call: dict[str, Any], tag: str, priority: int | None
 ) -> CallRecord:
     request = call["request"]
-    payload = request | {
+    # Same work for every configuration: as many output tokens as recorded. A
+    # required tool call ends with its grammar, so it can only be capped.
+    tokens = call.get("completion_tokens")
+    length: dict[str, Any] = {"max_tokens": tokens} if tokens else {}
+    if tokens and request.get("tool_choice") != "required":
+        length |= {"min_tokens": tokens, "ignore_eos": True}
+    payload = request | length | {
         "model": model, "messages": tagged(request["messages"], tag), "temperature": 0.0,
         "stream": True, "stream_options": {"include_usage": True},
     }
@@ -160,6 +166,9 @@ async def send_call(
                 return result
             async for line in response.aiter_lines():
                 event = _parse_event(line) or {}
+                if event.get("error"):
+                    result.error = f"error event: {str(event['error'])[:200]}"
+                    return result
                 if usage := event.get("usage"):
                     result.prompt_tokens = usage.get("prompt_tokens")
                     result.completion_tokens = usage.get("completion_tokens")
@@ -170,6 +179,8 @@ async def send_call(
         result.error = f"{type(exc).__name__}: {exc}"
         return result
     result.seconds = perf_counter() - started
+    if result.completion_tokens is None:
+        result.error = "stream ended without usage"
     return result
 
 
@@ -193,24 +204,33 @@ class ReplayConfig:
 def combine(snapshots: list[ServerSnapshot]) -> ServerSnapshot:
     """One view of several servers: add counters and requests, keep the fullest KV cache."""
     total = ServerSnapshot(samples=min(s.samples for s in snapshots))
+    # A sum with one server missing would look like a real, smaller number.
+    everywhere = set.intersection(*(set(s.counters_delta) for s in snapshots))
+    total.counters_delta = {name: sum(s.counters_delta[name] for s in snapshots) for name in everywhere}
     for snapshot in snapshots:
-        for name, value in snapshot.counters_delta.items():
-            total.counters_delta[name] = total.counters_delta.get(name, 0.0) + value
         for name, value in snapshot.gauges_max.items():
             before = total.gauges_max.get(name, 0.0)
             total.gauges_max[name] = max(before, value) if name == "kv_cache_usage" else before + value
     return total
 
 
+def session_plan(sessions: int, config: ReplayConfig, rate: float, repeat: int) -> tuple[list[float], list[int], str]:
+    """Arrival times, which recorded session each one plays, and a prompt tag.
+
+    Depends on neither the policy nor the label: compared configurations get the
+    same arrivals and the same prompts. Give each one a fresh server, or the
+    second finds the first one's prompts in the prefix cache.
+    """
+    rng = random.Random(f"{config.seed}-{rate}-{repeat}")
+    arrivals = poisson_arrivals(rate, config.duration_s, rng)
+    order = [rng.sample(range(sessions), sessions) for _ in range(len(arrivals) // sessions + 1)]
+    return arrivals, [index for block in order for index in block][: len(arrivals)], f"{rng.randrange(2**32):08x}"
+
+
 async def replay_level(
     client: httpx.AsyncClient, watched: list[httpx.AsyncClient], model: str, trace: Trace, config: ReplayConfig, rate: float, repeat: int
 ) -> tuple[list[TurnRecord], ServerSnapshot]:
-    # The policy is not part of the seed: compared runs get the same arrivals.
-    rng = random.Random(f"{config.seed}-{rate}-{repeat}")
-    arrivals = poisson_arrivals(rate, config.duration_s, rng)
-    order = [rng.sample(range(len(trace)), len(trace)) for _ in range(len(arrivals) // len(trace) + 1)]
-    chosen = [index for block in order for index in block][: len(arrivals)]
-    run = f"{rng.randrange(2**32):08x}-{config.label}"
+    arrivals, chosen, run = session_plan(len(trace), config, rate, repeat)
     started = perf_counter()
     turns: list[TurnRecord] = []
 
@@ -253,6 +273,10 @@ def summarize(turns: list[TurnRecord], server: ServerSnapshot, config: ReplayCon
         return counters.get(part, 0.0) / counters[whole] if counters.get(whole) else None
 
     all_calls = sum(len(t.calls) for t in turns) or 1
+
+    def per_call(name: str) -> float | None:
+        return counters[name] / all_calls if name in counters else None
+
     return {
         "session_rate": rate, "repeat": repeat, "turns": len(measured), "errors": len(measured) - len(ok),
         "turn_s": {k: v / 1000 if v is not None and k != "count" else v for k, v in _dist_ms([t.seconds for t in ok]).items()}
@@ -273,7 +297,7 @@ def summarize(turns: list[TurnRecord], server: ServerSnapshot, config: ReplayCon
             "max_running": server.gauges_max.get("num_running"),
             "max_waiting": server.gauges_max.get("num_waiting"),
             # Mean seconds per call, over the whole level.
-            **{f"{phase}_s": counters.get(f"{phase}_seconds", 0.0) / all_calls for phase in ("queue", "prefill", "decode")},
+            **{f"{phase}_s": per_call(f"{phase}_seconds") for phase in ("queue", "prefill", "decode")},
             "counters": counters,
         },
     }
@@ -286,8 +310,9 @@ async def replay(trace: Trace, config: ReplayConfig, transport: httpx.AsyncBaseT
         model = await detect_model(client)
         watched = [httpx.AsyncClient(base_url=url) for url in config.metrics_urls] or [client]
         # Compile, and cache the system prompt and tools, before measuring.
-        for number in range(3):
-            await send_call(client, model, trace[0]["turns"][0][0], f"warmup-{config.label}-{number}", None)
+        for server in watched:
+            for number in range(3):
+                await send_call(server, model, trace[0]["turns"][0][0], f"warmup-{number}", None)
         for repeat in range(config.repeats):
             for rate in config.session_rates:
                 turns, server = await replay_level(client, watched, model, trace, config, rate, repeat)
@@ -318,6 +343,7 @@ def _line(level: dict[str, Any]) -> str:
 def table(result: dict[str, Any]) -> str:
     """Mean and 95% interval over repeats, one row per session rate."""
     columns = {
+        "errors": lambda lv: lv["errors"], "tokens/call": lambda lv: lv["mean_completion_tokens"],
         "turn p50 s": lambda lv: lv["turn_s"]["p50"], "turn p95 s": lambda lv: lv["turn_s"]["p95"],
         "SLO %": lambda lv: lv["slo_attainment"] and lv["slo_attainment"] * 100,
         "good turns/min": lambda lv: lv["goodput_turns_per_min"],

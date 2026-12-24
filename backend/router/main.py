@@ -24,6 +24,8 @@ from starlette.types import Receive, Scope, Send
 from router.policy import Picker, Replica, prefix_hashes
 
 HEALTH_INTERVAL_S = 2.0
+# One slow answer under load must not take a replica out and cost its cache memory.
+MAX_FAILURES = 3
 # The replica is alive but can't serve this request now; another one may.
 RETRY_STATUS = {502, 503, 504}
 
@@ -39,6 +41,12 @@ class Metrics:
         self.up = Gauge("router_replica_up", "1 when the replica takes traffic.", ("replica",), registry=self.registry)
 
 
+async def client_gone(request: Request) -> None:
+    """Returns when the client disconnects. Call it after reading the body."""
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
+
+
 class RelayResponse(StreamingResponse):
     """Pass the replica's bytes on, and release the replica in every case.
 
@@ -48,23 +56,25 @@ class RelayResponse(StreamingResponse):
     """
 
     def __init__(
-        self, upstream: httpx.Response, replica: Replica,
-        finish: Callable[[Replica, str], None], set_health: Callable[[Replica, bool], None],
+        self, upstream: httpx.Response, first: bytes, rest: AsyncIterator[bytes], replica: Replica,
+        finish: Callable[[Replica, str], None], failed: Callable[[Replica, Exception], None],
     ) -> None:
         super().__init__(
             self._chunks(), upstream.status_code, media_type=upstream.headers.get("content-type"),
             headers={"x-routed-to": replica.url},
         )
-        self._upstream, self._replica, self._finish, self._set_health = upstream, replica, finish, set_health
+        self._first, self._rest = first, rest
+        self._upstream, self._replica, self._finish, self._failed = upstream, replica, finish, failed
         self._status = "cancelled"
 
     async def _chunks(self) -> AsyncIterator[bytes]:
         try:
-            async for chunk in self._upstream.aiter_raw():
+            yield self._first
+            async for chunk in self._rest:
                 yield chunk
-        except httpx.HTTPError:
+        except httpx.HTTPError as exc:
             self._status = "broken_stream"
-            self._set_health(self._replica, False)
+            self._failed(self._replica, exc)
             raise
         self._status = str(self._upstream.status_code)
 
@@ -89,13 +99,39 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         if healthy and not replica.healthy:
             replica.forget()
         replica.healthy = healthy
+        if healthy:
+            replica.failures = 0
         metrics.up.labels(replica.url).set(healthy)
+
+    def failed(replica: Replica, error: Exception | None = None) -> None:
+        replica.failures += 1
+        # A refused connection is certain: nothing listens there.
+        if isinstance(error, httpx.ConnectError) or replica.failures >= MAX_FAILURES:
+            set_health(replica, False)
 
     async def check(replica: Replica) -> None:
         try:
-            set_health(replica, (await http.get(f"{replica.url}/health", timeout=2.0)).status_code == 200)
-        except httpx.HTTPError:
-            set_health(replica, False)
+            answer = await http.get(f"{replica.url}/health", timeout=2.0)
+        except httpx.HTTPError as exc:
+            failed(replica, exc)
+            return
+        if answer.status_code == 200:
+            set_health(replica, True)
+        else:
+            failed(replica)
+
+    async def start(replica: Replica, raw: bytes, headers: dict[str, str]) -> tuple[httpx.Response, bytes, AsyncIterator[bytes]]:
+        """Send, and wait for the first body bytes: vLLM sends the headers of a
+        stream before the prefill, so headers alone don't mean it will answer."""
+        upstream = await http.send(
+            http.build_request("POST", f"{replica.url}/v1/chat/completions", content=raw, headers=headers), stream=True
+        )
+        try:
+            chunks = upstream.aiter_raw()
+            return upstream, await anext(chunks, b""), chunks
+        except BaseException:
+            await upstream.aclose()
+            raise
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -125,6 +161,13 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         except (ValueError, AttributeError, TypeError):
             return JSONResponse({"error": "the body must be a chat completion request"}, 400)
         headers = {k: v for k, v in request.headers.items() if k in ("content-type", "authorization", "x-request-id")}
+        gone = asyncio.create_task(client_gone(request))
+        try:
+            return await route(raw, chain, headers, gone)
+        finally:
+            gone.cancel()
+
+    async def route(raw: bytes, chain: list[bytes], headers: dict[str, str], gone: asyncio.Task[None]) -> Response:
         tried: list[Replica] = []
         while (replica := picker.pick(chain, tried)) is not None:
             tried.append(replica)
@@ -133,17 +176,21 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
             replica.remember(chain)
             replica.inflight += 1
             metrics.inflight.labels(replica.url).set(replica.inflight)
+            attempt = asyncio.create_task(start(replica, raw, headers))
             try:
-                upstream = await http.send(
-                    http.build_request("POST", f"{replica.url}/v1/chat/completions", content=raw, headers=headers), stream=True
-                )
+                await asyncio.wait({attempt, gone}, return_when=asyncio.FIRST_COMPLETED)
+                if not attempt.done():  # nobody waits for the answer: free the GPU
+                    attempt.cancel()
+                    finish(replica, "cancelled")
+                    return Response(status_code=499)
+                upstream, first, rest = attempt.result()
             except httpx.HTTPError as exc:
                 finish(replica, "error")
-                if isinstance(exc, httpx.TransportError):
-                    set_health(replica, False)
+                failed(replica, exc)
                 metrics.retries.labels(replica.url).inc()
                 continue
-            except BaseException:  # the client left while we waited
+            except BaseException:  # the server is shutting down
+                attempt.cancel()
                 finish(replica, "cancelled")
                 raise
             if upstream.status_code in RETRY_STATUS:
@@ -151,7 +198,7 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
                 finish(replica, str(upstream.status_code))
                 metrics.retries.labels(replica.url).inc()
                 continue
-            return RelayResponse(upstream, replica, finish, set_health)
+            return RelayResponse(upstream, first, rest, replica, finish, failed)
         return JSONResponse({"error": "no replica can take the request"}, 503, headers={"Retry-After": "2"})
 
     @app.get("/v1/models")

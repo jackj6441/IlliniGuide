@@ -59,7 +59,7 @@ It is not merely a ChatGPT wrapper because the LLM does not own course facts or 
 
 ### 1.3 90-second interview answer
 
-> “I built IlliniGuide as an academic-advising workload, but the engineering focus is online LLM serving. The browser sends a chat request to FastAPI, where a rule-based router selects an intent and a dispatcher invokes explicit tools. Structured course and GPA facts come from PostgreSQL; free-form course questions use a handwritten RAG path with section-based chunks, 384-dimensional MiniLM embeddings, metadata filters, and a pgvector HNSW index. The resulting evidence is passed to an intent-specific prompt, and a unified LLM client calls a self-hosted vLLM OpenAI-compatible endpoint. The streaming path uses SSE so the client sees tokens before generation finishes. I also instrumented HTTP latency, per-tool latency, LLM latency, retrieval latency, and TTFT, and designed deterministic fallbacks for LLM failures. I then benchmarked the inference engine on its own: on a 16 GB H200 MIG slice, a quality gate caught vLLM's online FP8 producing garbage, so I quantized offline to block FP8, which gave 1.33× decode speed at batch 1 and 1.16× throughput at 64 concurrent streams with citations intact, and prefix caching for the shared system prompt gave 5.3× throughput under load. Every number has a saved artifact.”
+> “I built IlliniGuide as an academic-advising workload, but the engineering focus is online LLM serving. The browser sends a chat request to FastAPI, where a rule-based router selects an intent and a dispatcher invokes explicit tools. Structured course and GPA facts come from PostgreSQL; free-form course questions use a handwritten RAG path with section-based chunks, 384-dimensional MiniLM embeddings, metadata filters, and a pgvector HNSW index. The resulting evidence is passed to an intent-specific prompt, and a unified LLM client calls a self-hosted vLLM OpenAI-compatible endpoint. The streaming path uses SSE so the client sees tokens before generation finishes. I also instrumented HTTP latency, per-tool latency, LLM latency, retrieval latency, and TTFT, and designed deterministic fallbacks for LLM failures. I then benchmarked the inference engine on its own: on a 16 GB H200 MIG slice, a quality gate caught vLLM's online FP8 producing garbage, so I quantized offline to block FP8, which gave 1.33× decode speed at batch 1 and 1.16× throughput at 64 concurrent streams, and prefix caching for the shared system prompt gave 5.3× throughput under load. Every number has a saved artifact.”
 
 ### 1.4 Three-minute technical answer
 
@@ -586,8 +586,8 @@ Then apply headroom for burst variance, scheduling, failures, and an SLO-driven 
 Closed-loop streaming load directly against vLLM, ≈1.2k-token prompts with a shared system prefix, 256 output tokens, concurrency 1/4/16/64 (`backend/scripts/vllm_bench.py`). Headline results (full tables in `docs/inference_optimization_report.md`):
 
 - Qwen2.5-3B BF16: 72 → 1,914 output tok/s from 1 to 64 streams while TPOT only grows 13.7 → 31.2 ms — continuous batching amortizes weight reads.
-- Offline block FP8 W8A8: 1.33× at batch 1, 1.16× at 64; goodput 6.13 → 7.10 req/s at a TTFT ≤ 1 s / TPOT ≤ 50 ms SLO. Passed the quality gate (100% citations, 0.76 similarity to BF16).
-- vLLM's online FP8 (`--quantization fp8`) measured faster (1.46×) but produced garbage text (0.025 similarity, 0% citations) and was rejected; bisection put the fault in vLLM 0.19.1's online weight quantization, not the GEMM kernel or CUDA graphs.
+- Offline block FP8 W8A8: 1.33× at batch 1, 1.16× at 64; goodput 6.13 → 7.10 req/s at a TTFT ≤ 1 s / TPOT ≤ 50 ms SLO. Passed the quality gate (0.76 similarity to BF16; every answer names the right course, which only rules out garbage).
+- vLLM's online FP8 (`--quantization fp8`) measured faster (1.46×) but produced garbage text (0.025 similarity, 0% of answers name the course) and was rejected. Root cause, proven with a patch: vLLM 0.19.1 overwrites the loaded biases when it materializes the layer (fixed upstream in 0.21.0).
 - Prefix caching off vs on (2.6k-token shared prompt, 64 streams): 347 vs 1,825 tok/s, TPOT 167 vs 28 ms, goodput 0 vs 28.5 req/s.
 - A repeat of an FP8 64-stream level reproduced throughput within 0.5% (2,445 vs 2,432 tok/s; online-FP8 runs, valid as a timing repeat).
 
@@ -1110,7 +1110,7 @@ Public-only version:
 
 Inference-optimization version (all numbers measured, artifacts in repo):
 
-> Benchmarked and optimized vLLM serving on a 16 GB H200 MIG slice: built a load harness (TTFT/TPOT/goodput, KV-cache and preemption telemetry) and a quality gate that caught vLLM's online FP8 path emitting garbage; bisected it to the weight-quantization step and shipped an offline block-FP8 converter (1.33× decode speed, 1.16× 64-stream throughput, 100% citation fidelity). Prefix caching for the shared system prompt raised throughput 5.3×; a roofline model predicted decode latency within 17% across models.
+> Benchmarked and optimized vLLM serving on a 16 GB H200 MIG slice: built a load harness (TTFT/TPOT/goodput, KV-cache and preemption telemetry) and a quality gate that caught vLLM's online FP8 path emitting garbage; traced it to the loader overwriting layer biases and shipped an offline block-FP8 converter (1.33× decode speed, 1.16× 64-stream throughput). Prefix caching for the shared system prompt raised throughput 5.3×; a roofline model predicted decode latency within 17% across models.
 
 Do not add Qwen3-32B, “65–70% GPU utilization”, or any number without its model, hardware, and concurrency.
 

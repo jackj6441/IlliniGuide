@@ -225,6 +225,10 @@ async def run_one_request(
                 event = _parse_event(line)
                 if event is None:
                     continue
+                # vLLM reports a failure after the headers as an event, with status 200.
+                if event.get("error"):
+                    record.error = f"error event: {str(event['error'])[:200]}"
+                    return record
                 usage = event.get("usage")
                 if isinstance(usage, dict) and not event.get("choices"):
                     record.prompt_tokens = usage.get("prompt_tokens")
@@ -245,6 +249,9 @@ async def run_one_request(
     record.e2e_s = perf_counter() - started
     if record.ttft_s is None:
         record.error = "stream finished without any content token"
+        return record
+    if record.completion_tokens is None:
+        record.error = "stream ended without usage"
         return record
     record.ok = True
     return record
@@ -439,10 +446,17 @@ def summarize_level(
     slo_ttft_ms: float,
     slo_tpot_ms: float,
     server: ServerSnapshot | None = None,
+    finished: Sequence[RequestRecord] | None = None,
 ) -> dict[str, Any]:
+    """``finished``: requests that ended in the window, when that differs from
+    ``records``. In open loop, counting arrivals would report the offered load
+    as throughput even for an overloaded server."""
     ok = [r for r in records if r.ok]
     out_tokens = sum(r.completion_tokens or 0 for r in ok)
     in_tokens = sum(r.prompt_tokens or 0 for r in ok)
+    done = ok if finished is None else [r for r in finished if r.ok]
+    done_out = sum(r.completion_tokens or 0 for r in done)
+    done_in = sum(r.prompt_tokens or 0 for r in done)
     itls = [gap for r in ok for gap in r.itl_s]
     tpots = [t for r in ok if (t := r.tpot_s) is not None]
 
@@ -462,10 +476,10 @@ def summarize_level(
         "errors": len(records) - len(ok),
         "error_rate": (len(records) - len(ok)) / len(records) if records else None,
         "duration_s": duration_s,
-        "request_throughput_rps": len(ok) / duration_s if duration_s > 0 else None,
-        "output_throughput_tok_s": out_tokens / duration_s if duration_s > 0 else None,
+        "request_throughput_rps": len(done) / duration_s if duration_s > 0 else None,
+        "output_throughput_tok_s": done_out / duration_s if duration_s > 0 else None,
         "total_throughput_tok_s": (
-            (in_tokens + out_tokens) / duration_s if duration_s > 0 else None
+            (done_in + done_out) / duration_s if duration_s > 0 else None
         ),
         "mean_prompt_tokens": in_tokens / len(ok) if ok else None,
         "mean_completion_tokens": out_tokens / len(ok) if ok else None,
@@ -558,6 +572,9 @@ async def run_level(
     n = prompts_for_level(config, concurrency) if concurrency is not None else len(arrivals or [])
     if config.workload_file is not None:
         prompts = load_workload_file(config.workload_file, num_prompts=n, offset=rng.randrange(10_000)) if n else []
+        # The file is short, so levels reuse its prompts. The tag keeps the
+        # prefix cache from answering them; the system prompt stays shared.
+        prompts = [PromptSpec(p.system, f"[{level}-{i}]\n{p.user}") for i, p in enumerate(prompts)]
     else:
         prompts = build_workload(
             num_prompts=n,
@@ -586,6 +603,7 @@ async def run_level(
     server = await sampler.stop()
 
     records.sort(key=lambda r: r.index)
+    window = (config.ramp_s, config.duration_s - config.ramp_s)
     summary = summarize_level(
         [r for r in records if r.measured],
         concurrency=concurrency,
@@ -593,6 +611,9 @@ async def run_level(
         slo_ttft_ms=config.slo_ttft_ms,
         slo_tpot_ms=config.slo_tpot_ms,
         server=server,
+        finished=None if arrivals is None else [
+            r for r in records if r.e2e_s is not None and window[0] <= (r.arrived_s or 0.0) + r.e2e_s < window[1]
+        ],
     )
     return summary | {"request_rate": rate, "repeat": repeat, "sent": len(records)}, records
 

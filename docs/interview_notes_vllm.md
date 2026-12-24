@@ -8,7 +8,7 @@ The purpose of this document is to survive interview questioning on the LLM serv
 
 ## Resume bullet (draft)
 
-> Built a self-hosted LLM/RAG serving platform on a UIUC H200 running Qwen2.5-7B-Instruct behind vLLM's OpenAI-compatible endpoint. Designed a three-stage pipeline — rule-based tool router → error-isolated tool dispatcher → intent-specific LLM synthesizer — with graceful degradation to template answers when the LLM or database is unavailable. Under 10 concurrent users, reduced median client-perceived TTFT from **472 ms (blocking) to 55 ms (streaming) — 9× faster** with identical total generation time and throughput. Instrumented per-tool timing and status through a single trace collector that also feeds the streaming SSE debug payload.
+> Built a self-hosted LLM/RAG serving platform on a UIUC H200 running Qwen2.5-7B-Instruct behind vLLM's OpenAI-compatible endpoint. Designed a three-stage pipeline — rule-based tool router → error-isolated tool dispatcher → intent-specific LLM synthesizer — with graceful degradation to template answers when the LLM or database is unavailable. Under 10 concurrent users, the first token reached the client after **55 ms (streaming, median)** instead of 472 ms for the full blocking answer; total generation time is the same. Instrumented per-tool timing and status through a single trace collector that also feeds the streaming SSE debug payload.
 
 Measured on ICRN H200, 47 counted requests per run, `scripts/benchmark.py`. Full numbers in the tradeoffs section.
 
@@ -84,7 +84,7 @@ Measured on ICRN H200, 47 counted requests per run, `scripts/benchmark.py`. Full
 
 > It changes *client-perceived* TTFT, not *server-side* TTFT. Server-side TTFT — the time vLLM takes to complete prefill and emit the first token — is unchanged. What streaming changes is *when the client observes that token*. Without streaming, the browser waits for `total_latency` (prefill + n × decode). With streaming, it observes the first token at approximately `server_TTFT + one_network_hop`.
 >
-> In my measurements on ICRN H200 at concurrency 10: **median TTFT was 55 ms on the streaming endpoint versus 472 ms on the blocking endpoint — a 9× reduction in perceived first-token latency**. The single-user baseline dropped further to ~23 ms because prefix caching made the system-prompt prefill effectively free. Median total latency was essentially identical between the two endpoints (~475 ms) — the token count and throughput are unchanged, only when the client sees them differs.
+> In my measurements on ICRN H200 at concurrency 10: **median TTFT was 55 ms on the streaming endpoint versus 472 ms on the blocking endpoint ** (same total latency; only the wait for the first visible token changes). The single-user baseline dropped further to ~23 ms because prefix caching made the system-prompt prefill effectively free. Median total latency was essentially identical between the two endpoints (~475 ms) — the token count and throughput are unchanged, only when the client sees them differs.
 
 **Q10. How is the LLM call error-handled?**
 
@@ -189,7 +189,7 @@ Interpretation: on the blocking endpoint, TTFT and total latency are the same by
 
 ### Comparison — what the numbers actually say
 
-- **Streaming vs blocking, at steady state (p50):** TTFT drops from 472 ms to 55 ms — **9× faster perceived latency for the same total generation time**. This is the win.
+- **Streaming vs blocking, at steady state (p50):** TTFT drops from 472 ms to 55 ms for the same total generation time. That compares streaming with waiting for the whole answer, so it is a UX gain and not a faster engine.
 - **Streaming vs blocking, on p95:** streaming's p95 TTFT (4456 ms) is worse than blocking's p95 total (701 ms), but this is because the streaming benchmark captured a burst tail. It's not a design regression — see Q15.
 - **Total latency medians (~475 ms both endpoints):** throughput is unchanged by streaming, exactly as theory predicts.
 - **Cold-start note:** Run 2 was executed first, so the burst tail is a real cold-vLLM observation. Run 3 ran second on an already-warm engine, which is why its distribution is tighter.

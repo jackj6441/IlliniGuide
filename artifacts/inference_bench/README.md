@@ -9,6 +9,7 @@ Written up in `docs/inference_optimization_report.md`.
 | `<label>/table.md` | per-level table written by `vllm_bench.py` |
 | `<label>/server_facts.txt` | flags, versions and vLLM's own capacity lines (weights GiB, KV GiB, KV tokens) |
 | `quality/<candidate>.vs.<reference>.json` | quality-gate scores from `quality_probe.py compare` (50 greedy RAG answers) |
+| `fp8_online_root_cause/results.jsonl` | output of `backend/scripts/fp8_online_repro.py`: quantizer check per layer, then biases and text with and without the fix |
 | `diagnose/<label>.jsonl` | 4-answer checks from `scripts/quick_answer_check.sh` used to bisect the FP8 bug |
 
 **Rejected configurations.** `q3b-fp8w`, `q3b-fp8w-fp8kv`, `q3b-fp8w-maxseqs16`, `q3b-fp8w-maxseqs256` and `q7b-fp8w` used vLLM's online `--quantization fp8`. That path produced garbage text (see `quality/*fp8w*.json` and `diagnose/fp8-*.jsonl`). Their timings are real, but they are not deliverable configurations. The quality-gated FP8 runs are the `*fp8block*` ones.

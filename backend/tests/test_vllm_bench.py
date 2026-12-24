@@ -265,3 +265,10 @@ async def test_open_loop_measures_only_between_the_ramps(tmp_path) -> None:
 def test_parse_args_rejects_bad_open_loop(bad) -> None:
     with pytest.raises(SystemExit):
         parse_args(bad)
+
+
+def test_open_loop_throughput_counts_completions_not_arrivals() -> None:
+    late = [RequestRecord(i, ok=True, ttft_s=0.1, e2e_s=60.0, prompt_tokens=1, completion_tokens=10) for i in range(50)]
+    summary = summarize_level(late, concurrency=None, duration_s=10, slo_ttft_ms=1000, slo_tpot_ms=1e9, finished=late[:5])
+    assert summary["request_throughput_rps"] == 0.5 and summary["output_throughput_tok_s"] == 5
+    assert summary["successful"] == 50

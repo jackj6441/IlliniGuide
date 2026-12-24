@@ -43,6 +43,7 @@ class Replica:
     capacity_blocks: int = 4096
     inflight: int = 0
     healthy: bool = True
+    failures: int = 0  # in a row
     seen: OrderedDict[bytes, None] = field(default_factory=OrderedDict, repr=False)
 
     def matched(self, chain: Sequence[bytes]) -> int:

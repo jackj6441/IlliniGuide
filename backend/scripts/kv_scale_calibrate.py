@@ -2,8 +2,9 @@
 
 Without scales in the checkpoint, vLLM stores K and V in FP8 with scale 1.0
 (it logs "Using KV cache scaling factor 1.0"). E4M3 has 3 mantissa bits and a
-range of +-448, so with scale 1.0 a layer whose keys live in [-3, 3] uses only
-a sliver of the format's resolution. Calibration measures each layer's real
+range of +-448. The relative precision is the same for large and small values, so
+scale 1.0 mostly costs accuracy at the two ends: values near zero underflow and
+values above 448 are clipped. Calibration measures each layer's real
 absolute maximum on representative prompts and sets
 
     scale = headroom * amax / 448        (stored_fp8 = value / scale)

@@ -177,7 +177,76 @@ async def test_a_broken_stream_is_not_replayed_on_another_replica() -> None:
     replicas, client = setup(handler)
     with pytest.raises(httpx.HTTPError):
         await client.post("/v1/chat/completions", json=chat("hi"))
-    assert len(calls) == 1 and all(r.inflight == 0 for r in replicas) and sum(r.healthy for r in replicas) == 1
+    assert len(calls) == 1 and all(r.inflight == 0 for r in replicas)
+    # One broken stream is a warning; three failures in a row take a replica out.
+    assert sorted(r.failures for r in replicas) == [0, 1] and all(r.healthy for r in replicas)
+
+
+@pytest.mark.anyio
+async def test_a_replica_that_dies_after_the_headers_is_replaced() -> None:
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        if len(hosts) == 1:
+            return httpx.Response(200, stream=Stream([], httpx.ReadError("gone")))
+        return httpx.Response(200, stream=Stream([b"answer"]))
+
+    replicas, client = setup(handler)
+    answer = await client.post("/v1/chat/completions", json=chat("hi"))
+    assert answer.text == "answer" and len(set(hosts)) == 2 and all(r.inflight == 0 for r in replicas)
+
+
+@pytest.mark.anyio
+async def test_a_client_that_leaves_during_the_prefill_cancels_the_upstream_call() -> None:
+    started, leave, cancelled = asyncio.Event(), asyncio.Event(), []
+
+    async def handler(request):
+        started.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            cancelled.append(1)
+            raise
+
+    replicas = [Replica("http://a")]
+    app = create_app(Picker(replicas), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    messages = [{"type": "http.request", "body": json.dumps(chat("hi")).encode()}]
+
+    async def receive():
+        if messages:
+            return messages.pop()
+        await leave.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        pass
+
+    scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [], "query_string": b"", "asgi": {"version": "3.0"}}
+    task = asyncio.create_task(app(scope, receive, send))
+    await asyncio.wait_for(started.wait(), 5)
+    leave.set()
+    await asyncio.wait_for(task, 5)
+    await asyncio.sleep(0)
+    assert cancelled and replicas[0].inflight == 0
+
+
+@pytest.mark.anyio
+async def test_three_failed_health_checks_take_a_replica_out(monkeypatch) -> None:
+    monkeypatch.setattr("router.main.HEALTH_INTERVAL_S", 0.01)
+    checks = []
+
+    def handler(request):
+        checks.append(1)
+        return httpx.Response(500)
+
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    async with app.router.lifespan_context(app):
+        while replica.healthy:
+            assert len(checks) <= 3
+            await asyncio.sleep(0.001)
+    assert replica.failures >= 3
 
 
 @pytest.mark.anyio
@@ -221,7 +290,12 @@ async def test_a_client_that_leaves_before_the_first_byte_frees_the_slot() -> No
     app = create_app(Picker(replicas), httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=stream))))
     body = json.dumps(chat("hi")).encode()
 
+    sent = []
+
     async def receive():
+        if sent:
+            await asyncio.Event().wait()
+        sent.append(1)
         return {"type": "http.request", "body": body}
 
     async def send(message):

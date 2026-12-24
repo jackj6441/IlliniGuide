@@ -10,7 +10,7 @@
 # sessions, arrival times and pauses.
 set -uo pipefail
 
-TRACE=$1; OUT=$2; shift 2
+TRACE=$(realpath "$1"); mkdir -p "$2"; OUT=$(realpath "$2"); shift 2
 MODEL="${MODEL:-Qwen/Qwen3-14B-AWQ}"
 VENV="${VENV:-$HOME/IlliniGuide/backend/.venv}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,6 +38,7 @@ fi
 for config in "$@"; do
   IFS='|' read -r label policy flags <<< "$config"
   dir="$OUT/$label"; mkdir -p "$dir"
+  rm -f "$dir"/{summary.json,table.md,turns.jsonl.gz}  # a failed run must not leave old numbers
   echo "== $label: $flags"
   # shellcheck disable=SC2086
   setsid "$VENV/bin/vllm" serve "$MODEL" --port "$PORT" $BASE_FLAGS \
@@ -58,6 +59,7 @@ for config in "$@"; do
   # shellcheck disable=SC2086
   (cd "$REPO/backend" && "$VENV/bin/python" -m scripts.agent_bench replay "$TRACE" --base-url "http://localhost:$PORT" \
     --policy "$policy" --label "$label" --server-args "$BASE_FLAGS $flags" --output-dir "$dir" $REPLAY_ARGS) 2>&1 | tee "$dir/run.log"
+  [ -f "$dir/summary.json" ] || echo "$label: replay FAILED"
   stop
 done
 echo "matrix finished"

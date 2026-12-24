@@ -11,7 +11,7 @@
 #   server.log        full vLLM startup + serving log
 #   server_facts.txt  vLLM version, GPU, KV-cache capacity lines from the log
 #   summary.json      per-concurrency metrics (see vllm_bench.py)
-#   requests.jsonl    raw per-request records
+#   requests.jsonl.gz raw per-request records
 #   table.md          human-readable result table
 #
 # Benchmark knobs come from BENCH_ARGS, e.g.

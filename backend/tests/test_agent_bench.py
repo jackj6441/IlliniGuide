@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from scripts import agent_bench
-from scripts.agent_bench import ReplayConfig, combine, replay, table, tagged
+from scripts.agent_bench import ReplayConfig, combine, replay, session_plan, table, tagged
 from scripts.vllm_bench import ServerSnapshot
 
 CALL = {"before_s": 0.0, "request": {
@@ -80,13 +80,31 @@ async def test_turn_policy_gives_later_rounds_the_priority_of_their_turn() -> No
     assert all(isinstance(p, int) and p >= 0 for _, p in by_turn)
 
 
+def test_the_plan_depends_only_on_seed_rate_and_repeat() -> None:
+    base = session_plan(2, _config(), 60.0, 0)
+    assert base[0] and len(base[0]) == len(base[1])
+    assert session_plan(2, _config(policy="turn", label="other"), 60.0, 0) == base
+    assert session_plan(2, _config(), 60.0, 1) != base
+
+
 @pytest.mark.anyio
-async def test_arrivals_do_not_depend_on_the_policy() -> None:
-    runs = []
-    for policy in agent_bench.POLICIES:
-        _, raw = await replay(TRACE, _config(policy=policy), transport=_server([]))
-        runs.append(sum(1 for row in raw if row["turn"] == 0))
-    assert runs[0] == runs[1] > 0
+@pytest.mark.parametrize("choice, pinned", [("auto", True), ("required", False)])
+async def test_output_length_follows_the_recording(choice, pinned) -> None:
+    seen: list[dict] = []
+    call = {"before_s": 0.0, "completion_tokens": 7, "request": CALL["request"] | {"tool_choice": choice}}
+    await replay([{"id": "a", "turns": [[call]]}], _config(), transport=_server(seen))
+    # The grammar of a required tool call decides where it ends.
+    assert all(b["max_tokens"] == 7 and b.get("ignore_eos", False) is pinned and ("min_tokens" in b) is pinned for b in seen)
+
+
+@pytest.mark.anyio
+async def test_an_error_event_in_a_200_stream_is_an_error() -> None:
+    def handler(request):
+        return httpx.Response(200, text='data: {"error": {"message": "engine died"}}\n\n')
+
+    async with httpx.AsyncClient(base_url="http://x", transport=httpx.MockTransport(handler)) as client:
+        result = await agent_bench.send_call(client, "m", CALL, "t", None)
+    assert "engine died" in result.error
 
 
 @pytest.mark.anyio
@@ -105,3 +123,5 @@ def test_metrics_of_several_servers_are_combined() -> None:
     ])
     assert total.gauges_max == {"kv_cache_usage": 0.9, "num_running": 7}
     assert total.counters_delta == {"prefix_cache_hits": 17} and total.samples == 4
+    # A server whose metrics are missing makes the sum unknown, not smaller.
+    assert combine([ServerSnapshot({}, {"preemptions": 1}, 5), ServerSnapshot({}, {}, 5)]).counters_delta == {}
