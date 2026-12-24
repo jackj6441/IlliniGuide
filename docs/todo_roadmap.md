@@ -6,7 +6,6 @@
 
 | Work | Done when |
 |---|---|
-| Refusing new turns under overload, on the GPU with the app's 30 s timeout | The result is next to the simulation in [router.md](router.md), section 8 |
 | Tuned vLLM 0.35.0: default memory fraction, n-gram, 32 sequences | It is at least as fast as tuned 0.19.1, and the upgrade gate passes; then the deployment moves |
 | Scheduler plugin on the GPU | The result is next to the prediction in [scheduler_overtaking.md](scheduler_overtaking.md), whatever it is |
 | Router failure test with a cold cache, liveness probe on a real engine | Both are in [router.md](router.md) |
