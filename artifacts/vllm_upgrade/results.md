@@ -21,4 +21,14 @@ Qwen3-14B-AWQ, H200 MIG 1g.18gb, `--max-model-len 12288 --gpu-memory-utilization
 | 0.35.0, old constraint | 55/60 | 33/39 | 37/39 | 3,415 |
 | 0.35.0, strict parameters | 55/60 | 33/40 | 38/40 | 3,507 |
 
+Verdicts of `scripts.upgrade_gate` on these files (at least 90% of the KV cache, 95% same tools, at most 1 labelled question lost net):
+
+```text
+0.19.1 again                    exit 0  KV 100%  same tool 100.0%
+0.19.1 + n-gram                 exit 1  KV  87%  same tool 100.0%
+0.35.0, no labelled questions   exit 1  KV  57%  same tool 75.2%, changed and no labels to judge it
+0.35.0, labelled questions      exit 1  KV  57%  same tool 75.2%, 2 lost, 2 gained: changed, not worse
+0.35.0, default memory, labels  exit 1  KV  78%  same tool 75.2%, 2 lost, 2 gained: changed, not worse
+```
+
 Made with `scripts.agent_quality collect` and `compare --trace`, and `scripts.tool_call_eval score`.

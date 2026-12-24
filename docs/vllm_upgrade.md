@@ -103,6 +103,18 @@ cd backend && .venv/bin/python -m scripts.agent_quality compare old_1.jsonl new_
 cd backend && .venv/bin/python -m scripts.upgrade_gate --old-facts old/server_facts.txt --new-facts new/server_facts.txt --old-answers old_1.jsonl --new-answers new_1.jsonl --cases evaluation/tool_call_cases.v1.json --old-labelled old_cases.jsonl --new-labelled new_cases.jsonl
 ```
 
+用已有的数据跑这个 gate（参照都是 0.19.1 第一次运行）：
+
+| 候选 | KV | 行为 | 结论 |
+|---|---|---|---|
+| 0.19.1 再跑一次 | 100% | 工具 100% 相同 | 放行 |
+| 0.35.0，同样参数，没有标注题 | **57%** | **75% 相同，没有证据** | 不放行 |
+| 0.35.0，同样参数，有标注题 | **57%** | 变了但没有变差：丢 2 题，赢 2 题 | 只因为 KV 不放行 |
+| 0.35.0，默认显存比例，有标注题 | **78%** | 同上 | 只因为 KV 不放行 |
+| 0.19.1 + n-gram | **87%** | 工具 100% 相同 | 只因为 KV 不放行 |
+
+最后一行说明 gate 的边界：n-gram 是我**故意**用 KV 换 decode 速度，回放证明划算。KV 检查是提醒，不是判决；回放之后可以用 `--min-kv` 有意识地放宽。
+
 ## Interview Notes
 
 ### Resume bullet
