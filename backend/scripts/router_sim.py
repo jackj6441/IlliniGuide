@@ -116,16 +116,20 @@ def main() -> None:
     parser.add_argument("--first-seed", type=int, default=0, help="use other seeds for tuning than for the final comparison")
     parser.add_argument("--kv-tokens", type=int, default=Settings.kv_tokens)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--step-ms", type=float, default=Settings.step_ms)
+    parser.add_argument("--seq-ms", type=float, default=Settings.seq_ms)
+    parser.add_argument("--prefill-tok-s", type=float, default=Settings.prefill_tok_s)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     trace = json.loads(gzip.decompress(args.trace.read_bytes()))
     cases = [(n, float(r), p) for n in map(int, args.replicas.split(",")) for r in args.rate_per_replica.split(",") for p in args.policies.split(",")]
+    settings = Settings(args.kv_tokens, args.step_ms, args.seq_ms, args.prefill_tok_s)
     rows = ["SIMULATED engines, real routing code. Mean ± 95% interval.", "",
             "| replicas | sessions/s each | policy | turns | turn p50 s | turn p95 s | turns <= 15 s % | prefix hit % | busiest / mean load |",
             "|---:|---:|---|---:|---:|---:|---:|---:|---:|"]
     with ProcessPoolExecutor(args.workers) as pool:
         jobs = {
-            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, seed, Settings(kv_tokens=args.kv_tokens)) for seed in range(args.first_seed, args.first_seed + args.repeats)]
+            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, seed, settings) for seed in range(args.first_seed, args.first_seed + args.repeats)]
             for case in cases
         }
         for (n, rate, policy), futures in jobs.items():
