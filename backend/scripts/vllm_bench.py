@@ -22,7 +22,17 @@ Workload shape: every request = shared system prefix + unique user suffix,
 and ``ignore_eos`` forces exactly ``--output-tokens`` generated tokens so
 configurations are compared on identical prefill/decode work. The shared
 prefix mirrors IlliniGuide, where every request carries the same advising
-system prompt; ``--shared-prefix-words 0`` disables it.
+system prompt; ``--shared-prefix-words 0`` disables it. The prefix depends on
+``--seed`` only, so warmup really warms it and every load level reuses it.
+
+Two ways to load the server:
+
+- closed loop (``--concurrency``): a fixed number of requests in flight. Good
+  for peak throughput; it hides queueing, because a slow server gets less load.
+- open loop (``--request-rate``): Poisson arrivals that do not wait for the
+  server, like real users. Use it for latency tails and SLO limits. Requests
+  that arrive during the first and last ``--ramp`` seconds load the server but
+  are left out of the statistics, so the ramp-up does not decide the p99.
 
 Example (on the H200, vLLM on :8000)::
 
@@ -35,13 +45,16 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import gzip
 import json
+import math
 import random
 import re
 import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Sequence
@@ -49,7 +62,7 @@ from typing import Any, Sequence
 import httpx
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Words used to synthesize deterministic prompt text. Using real words (not
 # random characters) keeps tokens-per-word close to natural English (~1.3).
@@ -85,8 +98,12 @@ def build_workload(
     shared_prefix_words: int,
     input_words: int,
     seed: int,
+    prefix_seed: int = 0,
 ) -> list[PromptSpec]:
     """Return deterministic prompts: shared system prefix + unique user part.
+
+    ``prefix_seed`` alone decides the prefix: calls with different ``seed``
+    share it, which is what makes it a *shared* prefix across load levels.
 
     Each user part starts with a unique request tag so no two requests share
     anything beyond the system prefix (otherwise prefix caching would get
@@ -97,14 +114,34 @@ def build_workload(
     if input_words < 1 or shared_prefix_words < 0:
         raise ValueError("input_words must be >= 1 and shared_prefix_words >= 0")
 
+    prefix_rng = random.Random(f"prefix-{prefix_seed}")
+    shared = " ".join(prefix_rng.choice(_VOCAB) for _ in range(shared_prefix_words))
     rng = random.Random(seed)
-    shared = " ".join(rng.choice(_VOCAB) for _ in range(shared_prefix_words))
     system = _SYSTEM_HEADER + shared
     prompts = []
     for i in range(num_prompts):
         body = " ".join(rng.choice(_VOCAB) for _ in range(input_words))
         prompts.append(PromptSpec(system=system, user=f"[request {seed}-{i}] {body}"))
     return prompts
+
+
+def poisson_arrivals(rate: float, duration_s: float, rng: random.Random) -> list[float]:
+    """Arrival times in [0, duration): exponential gaps with mean 1/rate."""
+    if rate <= 0 or duration_s <= 0:
+        raise ValueError("rate and duration must be positive")
+    times, now = [], rng.expovariate(rate)
+    while now < duration_s:
+        times.append(now)
+        now += rng.expovariate(rate)
+    return times
+
+
+def output_lengths(n: int, mean: int, spread: float, rng: random.Random) -> list[int]:
+    """Output lengths, uniform in mean x (1 +/- spread); spread 0 keeps them equal."""
+    if not 0 <= spread < 1:
+        raise ValueError("spread must be in [0, 1)")
+    low, high = max(1, round(mean * (1 - spread))), max(1, round(mean * (1 + spread)))
+    return [rng.randint(low, high) for _ in range(n)]
 
 
 def load_workload_file(path: Path, *, num_prompts: int, offset: int) -> list[PromptSpec]:
@@ -134,6 +171,8 @@ class RequestRecord:
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     itl_s: list[float] = field(default_factory=list)
+    arrived_s: float | None = None  # open loop only: since the level started
+    measured: bool = True  # False for requests inside the ramp
 
     @property
     def tpot_s(self) -> float | None:
@@ -256,6 +295,13 @@ COUNTERS: dict[str, tuple[str, ...]] = {
     "preemptions": ("vllm:num_preemptions_total",),
     "prompt_tokens": ("vllm:prompt_tokens_total",),
     "generation_tokens": ("vllm:generation_tokens_total",),
+    # Histogram sums: seconds that requests spent in each phase on the server.
+    "queue_seconds": ("vllm:request_queue_time_seconds_sum",),
+    "prefill_seconds": ("vllm:request_prefill_time_seconds_sum",),
+    "decode_seconds": ("vllm:request_decode_time_seconds_sum",),
+    # KV blocks that came back from a connector, such as CPU offload.
+    "external_cache_queries": ("vllm:external_prefix_cache_queries_total",),
+    "external_cache_hits": ("vllm:external_prefix_cache_hits_total",),
     "spec_decode_drafts": ("vllm:spec_decode_num_draft_tokens_total",),
     "spec_decode_accepted": ("vllm:spec_decode_num_accepted_tokens_total",),
 }
@@ -388,7 +434,7 @@ def _dist_ms(values: Sequence[float]) -> dict[str, float | None]:
 def summarize_level(
     records: Sequence[RequestRecord],
     *,
-    concurrency: int,
+    concurrency: int | None,
     duration_s: float,
     slo_ttft_ms: float,
     slo_tpot_ms: float,
@@ -479,6 +525,11 @@ class BenchConfig:
     server_args: str
     output_dir: Path | None
     workload_file: Path | None = None
+    request_rates: list[float] = field(default_factory=list)
+    duration_s: float = 60.0
+    ramp_s: float = 10.0
+    output_spread: float = 0.0
+    repeats: int = 1
 
 
 def prompts_for_level(config: BenchConfig, concurrency: int) -> int:
@@ -491,66 +542,104 @@ async def run_level(
     client: httpx.AsyncClient,
     config: BenchConfig,
     model: str,
-    concurrency: int,
+    concurrency: int | None = None,
+    *,
+    rate: float | None = None,
+    repeat: int = 0,
 ) -> tuple[dict[str, Any], list[RequestRecord]]:
-    n = prompts_for_level(config, concurrency)
-    # Different seed per level so the unique suffixes never repeat across
-    # levels (the shared prefix is identical because it is generated first).
+    """One load level: ``concurrency`` in flight, or Poisson arrivals at ``rate``."""
+    if (concurrency is None) == (rate is None):
+        raise ValueError("give exactly one of concurrency and rate")
+    # Unique suffixes must not repeat across levels or repeats, or the prefix
+    # cache would answer them. The shared prefix has its own seed.
+    level = f"{config.seed}-{concurrency or f'r{rate}'}-{repeat}"
+    rng = random.Random(level)
+    arrivals = poisson_arrivals(rate, config.duration_s, rng) if rate is not None else None
+    n = prompts_for_level(config, concurrency) if concurrency is not None else len(arrivals or [])
     if config.workload_file is not None:
-        prompts = load_workload_file(
-            config.workload_file, num_prompts=n, offset=concurrency * 7
-        )
+        prompts = load_workload_file(config.workload_file, num_prompts=n, offset=rng.randrange(10_000)) if n else []
     else:
         prompts = build_workload(
             num_prompts=n,
             shared_prefix_words=config.shared_prefix_words,
             input_words=config.input_words,
-            seed=config.seed * 1000 + concurrency,
-        )
+            seed=rng.randrange(2**31),
+            prefix_seed=config.seed,
+        ) if n else []
+    lengths = output_lengths(n, config.output_tokens, config.output_spread, rng)
 
-    async def one(i: int, prompt: PromptSpec) -> RequestRecord:
+    async def one(i: int) -> RequestRecord:
         return await run_one_request(
-            client,
-            index=i,
-            model=model,
-            prompt=prompt,
-            output_tokens=config.output_tokens,
-            temperature=config.temperature,
-            ignore_eos=config.ignore_eos,
+            client, index=i, model=model, prompt=prompts[i], output_tokens=lengths[i],
+            temperature=config.temperature, ignore_eos=config.ignore_eos,
         )
-
-    # Closed-loop load: exactly `concurrency` requests in flight; a worker
-    # picks the next prompt as soon as its previous request finishes.
-    queue: asyncio.Queue[tuple[int, PromptSpec]] = asyncio.Queue()
-    for item in enumerate(prompts):
-        queue.put_nowait(item)
-    records: list[RequestRecord] = []
-
-    async def worker() -> None:
-        while True:
-            try:
-                i, prompt = queue.get_nowait()
-            except asyncio.QueueEmpty:
-                return
-            records.append(await one(i, prompt))
 
     sampler = MetricsSampler(client, config.metrics_interval_s)
     await sampler.start()
     started = perf_counter()
-    await asyncio.gather(*(worker() for _ in range(concurrency)))
-    duration = perf_counter() - started
+    if arrivals is None:
+        records = await _closed_loop(one, n, concurrency or 1)
+        duration = perf_counter() - started
+    else:
+        records = await _open_loop(one, arrivals, config.duration_s, config.ramp_s)
+        duration = config.duration_s - 2 * config.ramp_s
     server = await sampler.stop()
 
     records.sort(key=lambda r: r.index)
     summary = summarize_level(
-        records,
+        [r for r in records if r.measured],
         concurrency=concurrency,
         duration_s=duration,
         slo_ttft_ms=config.slo_ttft_ms,
         slo_tpot_ms=config.slo_tpot_ms,
         server=server,
     )
-    return summary, records
+    return summary | {"request_rate": rate, "repeat": repeat, "sent": len(records)}, records
+
+
+async def _closed_loop(
+    one: Callable[[int], Awaitable[RequestRecord]], n: int, concurrency: int
+) -> list[RequestRecord]:
+    """Exactly ``concurrency`` in flight; a worker takes the next when one ends."""
+    waiting = iter(range(n))
+    records: list[RequestRecord] = []
+
+    async def worker() -> None:
+        for i in waiting:
+            records.append(await one(i))
+
+    await asyncio.gather(*(worker() for _ in range(concurrency)))
+    return records
+
+
+async def _open_loop(
+    one: Callable[[int], Awaitable[RequestRecord]], arrivals: list[float], duration_s: float, ramp_s: float
+) -> list[RequestRecord]:
+    """Send each request at its arrival time, however slow the server is."""
+    started = perf_counter()
+
+    async def send(i: int, at: float) -> RequestRecord:
+        await asyncio.sleep(max(0.0, at - (perf_counter() - started)))
+        record = await one(i)
+        record.arrived_s = at
+        record.measured = ramp_s <= at < duration_s - ramp_s
+        return record
+
+    return list(await asyncio.gather(*(send(i, at) for i, at in enumerate(arrivals))))
+
+
+# Two-sided 95% Student t quantiles for 1..9 degrees of freedom.
+_T95 = (12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26)
+
+
+def mean_and_ci(values: Sequence[float]) -> tuple[float, float | None]:
+    """Mean and the half width of its 95% t interval (None for one value)."""
+    mean = sum(values) / len(values)
+    if len(values) < 2:
+        return mean, None
+    sd = math.sqrt(sum((v - mean) ** 2 for v in values) / (len(values) - 1))
+    t = _T95[min(len(values) - 1, len(_T95)) - 1]
+    return mean, t * sd / math.sqrt(len(values))
 
 
 async def detect_model(client: httpx.AsyncClient) -> str:
@@ -567,8 +656,9 @@ async def run_benchmark(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, Any]:
     limits = httpx.Limits(
-        max_connections=max(config.concurrency_levels) + 8,
-        max_keepalive_connections=max(config.concurrency_levels) + 8,
+        # Open loop has no upper bound on requests in flight.
+        max_connections=None if config.request_rates else max(config.concurrency_levels) + 8,
+        max_keepalive_connections=max([64, *config.concurrency_levels]) + 8,
     )
     async with httpx.AsyncClient(
         base_url=config.base_url,
@@ -585,6 +675,7 @@ async def run_benchmark(
                 shared_prefix_words=config.shared_prefix_words,
                 input_words=config.input_words,
                 seed=config.seed * 1000 + 999,
+                prefix_seed=config.seed,
             )
             await asyncio.gather(
                 *(
@@ -598,12 +689,17 @@ async def run_benchmark(
             )
 
         levels = []
-        raw: dict[int, list[RequestRecord]] = {}
-        for concurrency in config.concurrency_levels:
-            summary, records = await run_level(client, config, model, concurrency)
-            levels.append(summary)
-            raw[concurrency] = records
-            _print_level(summary)
+        raw: list[tuple[dict[str, Any], list[RequestRecord]]] = []
+        # Repeats outside, levels inside: slow drift of the machine then hits
+        # every level equally instead of the last one.
+        for repeat in range(config.repeats):
+            loads = [{"concurrency": c} for c in config.concurrency_levels]
+            loads += [{"rate": r} for r in config.request_rates]
+            for load in loads:
+                summary, records = await run_level(client, config, model, repeat=repeat, **load)
+                levels.append(summary)
+                raw.append((summary, records))
+                _print_level(summary)
 
     result = {
         "schema_version": SCHEMA_VERSION,
@@ -624,23 +720,25 @@ async def run_benchmark(
 def write_artifacts(
     output_dir: Path,
     result: dict[str, Any],
-    raw: dict[int, list[RequestRecord]],
+    raw: list[tuple[dict[str, Any], list[RequestRecord]]],
 ) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
-    with (output_dir / "requests.jsonl").open("w") as fh:
-        for concurrency, records in raw.items():
+    # Small enough to commit, so a reader can recompute any percentile.
+    with gzip.open(output_dir / "requests.jsonl.gz", "wt") as fh:
+        for level, records in raw:
             for r in records:
-                row = asdict(r)
-                row["concurrency"] = concurrency
-                row["tpot_s"] = r.tpot_s
+                row = {k: round(v, 5) if isinstance(v, float) else v for k, v in asdict(r).items() if k != "itl_s"}
+                row |= {k: level[k] for k in ("concurrency", "request_rate", "repeat")}
+                row["tpot_s"] = None if r.tpot_s is None else round(r.tpot_s, 6)
+                row["max_itl_s"] = round(max(r.itl_s), 5) if r.itl_s else None
                 fh.write(json.dumps(row) + "\n")
     (output_dir / "table.md").write_text(render_table(result) + "\n")
 
 
 def render_table(result: dict[str, Any]) -> str:
     header = (
-        "| conc | ok/err | req/s | out tok/s | TTFT p50/p99 ms | TPOT p50/p99 ms "
+        "| load | ok/err | req/s | out tok/s | TTFT p50/p99 ms | TPOT p50/p99 ms "
         "| E2E p50/p99 ms | goodput req/s | max KV % | max wait | prefix hit |\n"
         "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
     )
@@ -650,7 +748,7 @@ def render_table(result: dict[str, Any]) -> str:
         rows.append(
             "| {c} | {ok}/{err} | {rps} | {otps} | {t50}/{t99} | {p50}/{p99} "
             "| {e50}/{e99} | {gp} | {kv} | {wait} | {hit} |".format(
-                c=lv["concurrency"],
+                c=load_name(lv),
                 ok=lv["successful"],
                 err=lv["errors"],
                 rps=_fmt(lv["request_throughput_rps"], 2),
@@ -667,7 +765,37 @@ def render_table(result: dict[str, Any]) -> str:
                 hit=_fmt(_pct(server.get("prefix_cache_hit_rate")), 1),
             )
         )
+    if len({lv.get("repeat", 0) for lv in result["levels"]}) > 1:
+        rows += ["", *_repeat_table(result["levels"])]
     return "\n".join(rows)
+
+
+def load_name(level: dict[str, Any]) -> str:
+    rate = level.get("request_rate")
+    return f"{rate:g}/s" if rate is not None else str(level["concurrency"])
+
+
+def _repeat_table(levels: Sequence[dict[str, Any]]) -> list[str]:
+    """Mean and 95% interval over the repeats of each load."""
+    columns: dict[str, Callable[[dict[str, Any]], float | None]] = {
+        "out tok/s": lambda lv: lv["output_throughput_tok_s"],
+        "TTFT p50 ms": lambda lv: lv["ttft_ms"]["p50"],
+        "TTFT p99 ms": lambda lv: lv["ttft_ms"]["p99"],
+        "TPOT p50 ms": lambda lv: lv["tpot_ms"]["p50"],
+        "goodput req/s": lambda lv: lv["goodput_rps"],
+        "SLO %": lambda lv: _pct(lv["slo_attainment"]),
+    }
+    rows = [f"| load | repeats | {' | '.join(columns)} |", "|---:" * (len(columns) + 2) + "|"]
+    for name in dict.fromkeys(load_name(lv) for lv in levels):
+        same = [lv for lv in levels if load_name(lv) == name]
+        cells = []
+        for read in columns.values():
+            values = [v for lv in same if (v := read(lv)) is not None]
+            mean, ci = mean_and_ci(values) if values else (None, None)
+            digits = 2 if mean is not None and mean < 20 else 0
+            cells.append(_fmt(mean, digits) + ("" if ci is None else f" ± {ci:.{digits}f}"))
+        rows.append(f"| {name} | {len(same)} | {' | '.join(cells)} |")
+    return rows
 
 
 def _pct(value: float | None) -> float | None:
@@ -680,7 +808,7 @@ def _fmt(value: float | None, digits: int) -> str:
 
 def _print_level(summary: dict[str, Any]) -> None:
     print(
-        f"[vllm_bench] c={summary['concurrency']:>3} "
+        f"[vllm_bench] load={load_name(summary):>5} "
         f"ok={summary['successful']} err={summary['errors']} "
         f"out_tok/s={_fmt(summary['output_throughput_tok_s'], 0)} "
         f"ttft_p50={_fmt(summary['ttft_ms']['p50'], 0)}ms "
@@ -706,6 +834,15 @@ def parse_args(argv: Sequence[str] | None = None) -> BenchConfig:
     p.add_argument("--model", default=None, help="Defaults to the first /v1/models id.")
     p.add_argument("--concurrency", default="1,8,32",
                    help="Comma-separated closed-loop concurrency levels.")
+    p.add_argument("--request-rate", default="",
+                   help="Comma-separated open-loop rates in requests/s (Poisson arrivals); "
+                        "runs instead of --concurrency.")
+    p.add_argument("--duration", type=float, default=60.0, help="Seconds of arrivals per rate.")
+    p.add_argument("--ramp", type=float, default=10.0,
+                   help="Seconds at each end of a rate level that load the server but are not measured.")
+    p.add_argument("--output-spread", type=float, default=0.0,
+                   help="Vary output length uniformly by this fraction, e.g. 0.75.")
+    p.add_argument("--repeats", type=int, default=1, help="Repeat every level with new prompts and arrivals.")
     p.add_argument("--num-prompts", type=int, default=None,
                    help="Fixed request count per level (overrides the scaling rule).")
     p.add_argument("--prompts-per-concurrency", type=int, default=4)
@@ -731,12 +868,17 @@ def parse_args(argv: Sequence[str] | None = None) -> BenchConfig:
                         "replaces the synthetic workload. Usually paired with --no-ignore-eos.")
     a = p.parse_args(argv)
     levels = [int(x) for x in a.concurrency.split(",") if x.strip()]
+    rates = [float(x) for x in a.request_rate.split(",") if x.strip()]
     if not levels or min(levels) < 1:
         p.error("--concurrency needs positive integers")
+    if rates and (min(rates) <= 0 or a.duration <= 2 * a.ramp):
+        p.error("--request-rate needs positive rates and --duration longer than two ramps")
+    if a.repeats < 1 or not 0 <= a.output_spread < 1:
+        p.error("--repeats must be >= 1 and --output-spread in [0, 1)")
     return BenchConfig(
         base_url=a.base_url.rstrip("/"),
         model=a.model,
-        concurrency_levels=levels,
+        concurrency_levels=[] if rates else levels,
         num_prompts=a.num_prompts,
         prompts_per_concurrency=a.prompts_per_concurrency,
         min_prompts=a.min_prompts,
@@ -755,6 +897,11 @@ def parse_args(argv: Sequence[str] | None = None) -> BenchConfig:
         server_args=a.server_args,
         output_dir=a.output_dir,
         workload_file=a.workload_file,
+        request_rates=rates,
+        duration_s=a.duration,
+        ramp_s=a.ramp,
+        output_spread=a.output_spread,
+        repeats=a.repeats,
     )
 
 

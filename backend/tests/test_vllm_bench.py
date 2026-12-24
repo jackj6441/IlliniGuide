@@ -1,4 +1,6 @@
+import gzip
 import json
+import random
 
 import httpx
 import pytest
@@ -8,9 +10,12 @@ from scripts.vllm_bench import (
     RequestRecord,
     ServerSnapshot,
     build_workload,
+    mean_and_ci,
+    output_lengths,
     parse_args,
     parse_prometheus,
     percentile,
+    poisson_arrivals,
     render_table,
     summarize_level,
 )
@@ -162,7 +167,9 @@ async def test_run_benchmark_end_to_end_against_fake_server(tmp_path) -> None:
     assert level["server"]["max_kv_cache_usage"] == pytest.approx(0.25)
     assert level["server"]["counters_delta"]["generation_tokens"] == 16 * 8
     assert (tmp_path / "summary.json").exists()
-    assert len((tmp_path / "requests.jsonl").read_text().splitlines()) == 4 + 16
+    with gzip.open(tmp_path / "requests.jsonl.gz", "rt") as fh:
+        rows = [json.loads(line) for line in fh]
+    assert len(rows) == 4 + 16 and {row["concurrency"] for row in rows} == {1, 4}
     assert "fake-model" in (tmp_path / "table.md").read_text()
 
 
@@ -197,3 +204,64 @@ def test_load_workload_file_rejects_empty(tmp_path) -> None:
     f.write_text("\n")
     with pytest.raises(ValueError):
         vllm_bench.load_workload_file(f, num_prompts=1, offset=0)
+
+
+def test_every_load_level_shares_one_prefix() -> None:
+    # Regression: the prefix was drawn from the per-level seed, so warmup
+    # warmed a different prefix than the one that was measured.
+    def system(seed: int, prefix_seed: int = 0) -> str:
+        return build_workload(num_prompts=1, shared_prefix_words=50, input_words=5, seed=seed, prefix_seed=prefix_seed)[0].system
+
+    assert len({system(seed) for seed in range(5)}) == 1
+    assert system(0, prefix_seed=1) != system(0, prefix_seed=2)
+
+
+def test_poisson_arrivals_have_the_asked_rate() -> None:
+    times = poisson_arrivals(5.0, 1000.0, random.Random(1))
+
+    assert times == sorted(times) and 0 < times[0] and times[-1] < 1000
+    assert len(times) == pytest.approx(5000, rel=0.05)
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    mean = sum(gaps) / len(gaps)
+    # Exponential gaps: standard deviation equals the mean. Even spacing gives 0.
+    assert (sum((g - mean) ** 2 for g in gaps) / len(gaps)) ** 0.5 == pytest.approx(mean, rel=0.1)
+    with pytest.raises(ValueError):
+        poisson_arrivals(0, 10, random.Random(1))
+
+
+def test_output_lengths_keep_the_mean() -> None:
+    rng = random.Random(1)
+    assert output_lengths(3, 256, 0, rng) == [256] * 3
+    varied = output_lengths(2000, 200, 0.5, rng)
+    assert 100 <= min(varied) < 110 and 290 < max(varied) <= 300
+    assert sum(varied) / len(varied) == pytest.approx(200, rel=0.03)
+
+
+def test_mean_and_ci_matches_the_t_interval() -> None:
+    assert mean_and_ci([3.0]) == (3.0, None)
+    mean, half = mean_and_ci([1.0, 2.0, 3.0])
+    assert mean == 2.0 and half == pytest.approx(4.30 / 3**0.5)
+
+
+@pytest.mark.anyio
+async def test_open_loop_measures_only_between_the_ramps(tmp_path) -> None:
+    transport, _ = _fake_vllm(output_tokens=8)
+    config = parse_args([
+        "--request-rate", "100", "--duration", "0.6", "--ramp", "0.2", "--repeats", "2",
+        "--output-tokens", "8", "--input-words", "5", "--warmup", "1", "--output-dir", str(tmp_path),
+    ])
+
+    result = await vllm_bench.run_benchmark(config, transport=transport)
+
+    assert [(lv["request_rate"], lv["repeat"]) for lv in result["levels"]] == [(100, 0), (100, 1)]
+    assert all(0 < lv["requests"] < lv["sent"] for lv in result["levels"])
+    with gzip.open(tmp_path / "requests.jsonl.gz", "rt") as fh:
+        rows = [json.loads(line) for line in fh]
+    assert all(row["measured"] == (0.2 <= row["arrived_s"] < 0.4) for row in rows)
+    assert "| 100/s | 2 |" in (tmp_path / "table.md").read_text()
+
+
+@pytest.mark.parametrize("bad", [["--request-rate", "1", "--duration", "10", "--ramp", "5"], ["--request-rate", "-1"], ["--repeats", "0"]])
+def test_parse_args_rejects_bad_open_loop(bad) -> None:
+    with pytest.raises(SystemExit):
+        parse_args(bad)
