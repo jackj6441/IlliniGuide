@@ -145,6 +145,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | `maxSurge: 0` | GPU 节点通常没有空位放多余的副本 |
 | preStop sleep 60 s，加 `--shutdown-timeout 80` | DNS 结果最多缓存 30 s，这期间还会有新请求；没有第二个参数，vLLM 收到 SIGTERM 会立刻中止所有请求 |
 | readinessProbe 用 `/ready`，不用 `/health` | 所有检查都失败时路由器仍在尝试；如果这时 Pod 变成 unready，请求就到不了它（监控用的 Service 设了 `publishNotReadyAddresses`，不受影响） |
+| vLLM 的 livenessProbe 用脚本 [liveness.py](../infra/k8s-vllm/base/liveness.py)，不用 `/health` | 引擎进程卡死时 `/health` 仍是 200，路由器只能摘除它，没有人重启它。脚本看 token 计数器；60 秒不动就真的要 1 个 token，答不出才算失败。空闲的引擎答得出，繁忙的引擎计数器在动，所以都不会误杀 |
 | 路由器的 livenessProbe 用 HTTP `/live`，不用 TCP | event loop 卡住时，内核仍会接受 TCP 连接 |
 | 扩容查询加上被拒绝的请求 | 所有副本快速失败时在途数是 0，看起来像没有负载 |
 | KEDA fallback 用 `currentReplicasIfHigher` | 默认行为是把副本数**设为** 2：指标丢失时，4 个忙碌的副本会被缩掉一半 |
