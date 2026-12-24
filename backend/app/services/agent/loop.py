@@ -82,6 +82,7 @@ async def run_agent(
     """The checked answer, or None when the caller should use its own."""
     rewrites = 1
     calls, outcome, started, before = 0, "error", perf_counter(), len(collector.tool_calls())
+    box.said = "\n".join([*history, question])
     messages = _opening(box, question, history, answers, draft)
     evidence = [m["content"] for m in messages[1:]]
     # Left to itself a small model answers from the first text it sees, so the

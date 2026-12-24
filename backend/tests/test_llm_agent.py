@@ -398,3 +398,15 @@ def test_a_closed_page_is_not_counted_as_an_error(box):
     before = count("cancelled"), count("error")
     asyncio.run(go())
     assert (count("cancelled"), count("error")) == (before[0] + 1, before[1])
+
+
+@pytest.mark.parametrize("said, hidden", [
+    ("which courses are about signals?", False),
+    ("I want signal courses, but no signal processing", True),
+    ("不想学信号", True),
+])
+def test_avoid_needs_a_student_who_turned_something_down(catalog, said, hidden):
+    box = Toolbox(catalog, [], said=said)
+    text = box.call("search_courses", {"about": "ECE 310", "avoid": "signal"})
+    plain = Toolbox(catalog, []).call("search_courses", {"about": "ECE 310"})
+    assert (text != plain) is hidden

@@ -32,6 +32,20 @@ _NO_TOPIC = re.compile(r"\b(?:computer science|electrical engineering|computer e
 _FILLER = frozenset("a an and are about any class classes course courses for good in learn of on or some the to with".split())
 
 
+# Words a student uses to turn something down. The model fills in "avoid" even
+# when nobody asked, whatever the schema says, and that hides courses silently.
+_TURNS_DOWN = re.compile(
+    r"\b(?:no|not|non|never|none|nothing|without|avoid\w*|skip\w*|hat(?:e|es|ed|ing)|dislik\w*|except|besides|less|"
+    r"instead|rather|tired|sick|bored?|boring|over|done with|stay away|other than|anything but|can'?t stand|"
+    r"\w+n['\u2019]t|dont|doesnt|didnt|cant|wont|isnt|wanna avoid)\b|[不别没无]|讨厌|避开|除了|以外|之外|受够",
+    re.I,
+)
+
+
+def turned_something_down(said: str) -> bool:
+    return bool(_TURNS_DOWN.search(said))
+
+
 # Which filter to drop first when a search finds nothing.
 _LOOSER: tuple[tuple[str, dict[str, Any]], ...] = (
     ("can_take_now", {"can_take_now": False}),
@@ -114,6 +128,8 @@ class Toolbox:
 
     catalog: Catalog
     done: list[str]
+    # What the student wrote in this conversation, in their own words.
+    said: str | None = None
     # Everything a tool showed. The answer may only use facts from here.
     shown: dict[str, CourseFacts] = field(default_factory=dict)
 
@@ -135,6 +151,8 @@ class Toolbox:
     # --- tools -------------------------------------------------------------
 
     def search_courses(self, args: SearchCourses) -> str:
+        if args.avoid and self.said is not None and not turned_something_down(self.said):
+            args = args.model_copy(update={"avoid": ""})
         found = self._matches(args)
         lines = []
         if not found:

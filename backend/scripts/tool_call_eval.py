@@ -20,6 +20,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from app.services.agent.toolbox import turned_something_down
+
 Case = dict[str, Any]
 _LIMITS = {"min_level": 100, "max_level": 500, "min_gpa": 0, "max_gpa": 4}
 
@@ -81,7 +83,7 @@ def wrong_filters(expected: dict[str, Any], used: dict[str, Any]) -> list[str]:
     return wrong
 
 
-def score(cases: list[Case], answers: list[dict[str, Any]]) -> dict[str, Any]:
+def score(cases: list[Case], answers: list[dict[str, Any]], guard: bool = True) -> dict[str, Any]:
     if len(cases) != len(answers):
         raise ValueError("one answer per case is needed")
     right_tool = searches = clean = invented = empty_avoid = kept = named_avoid = 0
@@ -94,6 +96,9 @@ def score(cases: list[Case], answers: list[dict[str, Any]]) -> dict[str, Any]:
         if search is None or "search_courses" not in case["tools"]:
             continue
         searches += 1
+        # The toolbox ignores "avoid" when the student turned nothing down.
+        if guard and not turned_something_down("\n".join([*case["history"], case["question"]])):
+            search = search | {"avoid": ""}
         wrong = wrong_filters(case["args"], search)
         clean += not wrong
         for name in wrong:
@@ -140,9 +145,11 @@ def main() -> None:
         print(f"{len(trace)} requests -> {args.out}")
         return
     for path in args.answers:
-        result = score(cases, [json.loads(line) for line in path.read_text().splitlines()])
-        details = result.pop("details")
-        print(path.stem, json.dumps(result))
+        answers = [json.loads(line) for line in path.read_text().splitlines()]
+        for guard in (False, True):
+            result = score(cases, answers, guard)
+            details = result.pop("details")
+            print(path.stem, "after the toolbox check:" if guard else "as the model wrote it:", json.dumps(result))
         if args.details:
             for row in details:
                 print("  ", json.dumps(row, ensure_ascii=False))
