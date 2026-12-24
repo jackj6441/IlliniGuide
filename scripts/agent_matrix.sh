@@ -5,6 +5,7 @@
 #
 # CONFIG is label|policy|vllm flags, for example
 #   'fcfs|none|' 'turn|turn|--scheduling-policy priority'
+# QUALITY=1 also saves the answers for scripts.agent_quality.
 # REPLAY_ARGS sets the load (default below). Each configuration gets a fresh
 # server, so no KV cache survives from the previous one. All get the same
 # sessions, arrival times and pauses.
@@ -62,6 +63,11 @@ for config in "$@"; do
   (cd "$REPO/backend" && "$BENCH_PYTHON" -m scripts.agent_bench replay "$TRACE" --base-url "http://localhost:$PORT" \
     --policy "$policy" --label "$label" --server-args "$BASE_FLAGS $flags" --output-dir "$dir" $REPLAY_ARGS) 2>&1 | tee "$dir/run.log"
   [ -f "$dir/summary.json" ] || echo "$label: replay FAILED"
+  if [ "${QUALITY:-0}" = 1 ]; then  # after the replay, so it cannot warm the cache for it
+    for run in 1 2; do
+      (cd "$REPO/backend" && "$BENCH_PYTHON" -m scripts.agent_quality collect "$TRACE" "$dir/answers_$run.jsonl" --base-url "http://localhost:$PORT")
+    done
+  fi
   stop
 done
 echo "matrix finished"
