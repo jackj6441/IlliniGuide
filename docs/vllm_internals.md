@@ -128,7 +128,7 @@ decode 的每一步形状几乎相同，所以 vLLM 启动时为一组 batch siz
 6. *(L3) 投机解码、async scheduling 和 structured output 一起开会出什么问题？*
    Answer: 三者需要对“现在草稿是什么”有同一个答案。0.19.1 的 `ngram_gpu` 里，scheduler 过滤后的草稿没有传给 GPU 端，掩码和实际验证的 token 对不上，不合法的 token 被接受，随后请求失败。我在自己的负载上复现了它，选了没有这个问题的 CPU 版 n-gram，延迟收益相同。教训：错误率要和延迟放在同一张表里，否则 `ngram_gpu` 看起来和 `ngram` 一样好。
 7. *(L3) 如果让你改 scheduler，会先改什么？*
-   Answer: KV 不够时的队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。先用 `--scheduler-cls` 做实验，不改 vLLM。
+   Answer: KV 不够时的队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。我用 `--scheduler-cls` 做了这个实验，见 [scheduler_overtaking.md](scheduler_overtaking.md)：模拟预测它不会有帮助。
 
 8. *(L3) n-gram 投机没有草稿模型，为什么 KV cache 还是变小了？*
    Answer: KV 的大小 = 显存预算 − 权重 − 预跑时的峰值。预跑会用 `max_num_seqs` 个请求走一遍采样器，每个请求一行词表大小的 logits（Qwen3 是 151,936 列）；开投机后还要用更多行再跑一遍 rejection sampler（`_dummy_sampler_run`）。在我的卡上少了 0.58 GiB，也就是 3.8k tokens。默认 `max_num_seqs` 是 256，而这块卡同时最多跑约 20 个请求，所以可以把它调小，换回 KV。
