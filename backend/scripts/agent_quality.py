@@ -57,7 +57,9 @@ async def collect(
                 try:
                     response = await client.post("/v1/chat/completions", json=payload)
                     response.raise_for_status()
-                    return parse_answer(response.json()["choices"][0]["message"])
+                    body = response.json()
+                    tokens = (body.get("usage") or {}).get("completion_tokens")
+                    return parse_answer(body["choices"][0]["message"]) | {"tokens": tokens}
                 except (httpx.HTTPError, KeyError, ValueError) as exc:
                     return {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
