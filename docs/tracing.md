@@ -1,6 +1,6 @@
 # 追踪：一次 agent turn 的时间花在哪
 
-Status: **Implemented**（应用、路由器、测试）。真 vLLM 上的一条完整 trace **待填**，正在 GPU 队列里。集群里没有部署 collector（**Planned**）。
+Status: **Implemented**（应用、路由器、测试）。真 vLLM 0.19.1 上跑过 5 个 turn（第 4 节）。集群里没有部署 collector（**Planned**）。
 
 ## English summary
 
@@ -53,6 +53,32 @@ agent_turn                    应用：一次提问（outcome、llm_calls、requ
 ```bash
 cd backend && VLLM_URL=http://localhost:8000 MODEL_NAME=Qwen/Qwen3-14B-AWQ PY=.venv/bin/python scripts/trace_turns.sh /tmp/traces
 ```
+
+**真 vLLM 上的例子**（H200 16 GB 切片，刚启动的引擎，第一个问题）：
+
+```text
+gateway: agent_turn                   6.81 s |########################################| outcome=accepted llm_calls=2
+  gateway: advisor                    0.00 s |#                                       |
+  gateway: llm_chat                   4.94 s |#############################           | prompt_tokens=2331 completion_tokens=33
+    vllm-router: route                4.90 s |#############################           | replica=http://localhost:8000 attempt=1 matched=0 blocks=16 status=200
+      vllm: llm_request               4.90 s |#############################           | prompt_tokens=2331 completion_tokens=33
+        queue                         0.48 s |###                                     |
+        prefill                       2.89 s |   #################                    |
+        decode                        1.14 s |                    #######             |
+  gateway: course_details             0.00 s |                             #          |
+  gateway: llm_chat                   1.78 s |                             ########## | prompt_tokens=2775 completion_tokens=64
+    vllm-router: route                1.78 s |                             ########## | replica=http://localhost:8000 attempt=1 matched=16 blocks=19 status=200
+      vllm: llm_request               1.77 s |                             ########## | prompt_tokens=2775 completion_tokens=64
+        queue                         0.00 s |                             #          |
+        prefill                       0.17 s |                             #          |
+        decode                        1.60 s |                              ######### |
+```
+
+- 6.8 秒里，第一次调用占 4.9 秒，其中 prefill 2.9 秒。长度相近的 prompt 在后面的 turn 里只要 0.2 秒左右。这个引擎刚启动，prefix cache 是空的，也可能有第一次执行的预热开销，这条 trace 分不开两者。
+- 路由器的 `matched=0` 和它对得上；第二次调用 `matched=16`，prefill 0.17 秒。
+- 路由器自己只多花约 0.04 秒，工具不到 0.01 秒。引擎热起来以后，大部分时间是 decode（最后一个 turn 7.8 秒里有 5.8 秒），所以下一步该优化的是 decode，不是路由器。
+
+另外 4 个同时到达的 turn：[traces_real_vllm.txt](../artifacts/agent_serving/traces_real_vllm.txt)。
 
 引擎启动时要加：`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf` 和 `--otlp-traces-endpoint http://localhost:4318/v1/traces`。
 
