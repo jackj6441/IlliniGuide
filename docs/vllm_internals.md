@@ -38,6 +38,7 @@ API 和引擎分属两个进程，分词和 JSON 处理不会挡住 GPU 循环�
 3. KV 块不够就**抢占**：FCFS 从 `running` 的末尾取，也就是最晚进来的；priority 策略取 `(priority, arrival_time)` 最大的。
 4. **这一步没有发生抢占，才排 waiting。** 否则刚让出来的块又会被新请求占走。
 5. 队首请求拿不到块就 `break`，后面的不会插队（head-of-line blocking）。例外：在等 grammar 编译、远端 KV 或 LoRA 名额的请求会被移到 `skipped_waiting`，后面的可以先走。
+6. FCFS 策略**总是先看 `skipped_waiting`，再看 `waiting`**，而需要语法约束的请求一开始就进前者。所以“先来先服务”只在同一个队列里成立：排队时，新来的 `tool_choice: required` 请求会排到更早的普通请求前面。
 
 **面试说法**："The scheduler has no prefill or decode phase. Each request has a number of computed tokens and a target, and every step spends a token budget to close the gap, running requests first."
 
@@ -128,7 +129,7 @@ decode 的每一步形状几乎相同，所以 vLLM 启动时为一组 batch siz
 6. *(L3) 投机解码、async scheduling 和 structured output 一起开会出什么问题？*
    Answer: 三者需要对“现在草稿是什么”有同一个答案。0.19.1 的 `ngram_gpu` 里，scheduler 过滤后的草稿没有传给 GPU 端，掩码和实际验证的 token 对不上，不合法的 token 被接受，随后请求失败。我在自己的负载上复现了它，选了没有这个问题的 CPU 版 n-gram，延迟收益相同。教训：错误率要和延迟放在同一张表里，否则 `ngram_gpu` 看起来和 `ngram` 一样好。
 7. *(L3) 如果让你改 scheduler，会先改什么？*
-   Answer: KV 不够时的队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。我用 `--scheduler-cls` 做了这个实验，见 [scheduler_overtaking.md](scheduler_overtaking.md)：模拟预测它不会有帮助。
+   Answer: KV 不够时的队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。我用 `--scheduler-cls` 做了这个实验，见 [scheduler_overtaking.md](scheduler_overtaking.md)：模拟预测它几乎没有帮助。做这个实验时还发现另一个顺序问题：需要语法的请求总是先走，对 agent 来说就是新 turn 插到做了一半的 turn 前面。
 
 8. *(L3) n-gram 投机没有草稿模型，为什么 KV cache 还是变小了？*
    Answer: KV 的大小 = 显存预算 − 权重 − 预跑时的峰值。预跑会用 `max_num_seqs` 个请求走一遍采样器，每个请求一行词表大小的 logits（Qwen3 是 151,936 列）；开投机后还要用更多行再跑一遍 rejection sampler（`_dummy_sampler_run`）。在我的卡上少了 0.58 GiB，也就是 3.8k tokens。默认 `max_num_seqs` 是 256，而这块卡同时最多跑约 20 个请求，所以可以把它调小，换回 KV。
