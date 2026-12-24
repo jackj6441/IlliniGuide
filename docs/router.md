@@ -48,7 +48,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - **客户端离开就取消上游请求**，包括还在 prefill 的时候，否则 GPU 在为没人看的答案工作。
 - **有活却不出字节的副本要摘除**，即使 `/health` 是 200（见 Q7）。如果只剩它一个，仍然每次试一下：它可能已经恢复，直接回 503 帮不了任何人。
 - **一次慢响应不摘除副本**，连续 3 次失败才摘；连接被拒绝是确定的，立刻摘。请求失败和健康检查失败**分开计数**：否则每 2 秒一次成功的 `/health` 会把请求失败清零，坏副本永远留在里面。因请求失败被摘的副本冷却 10 秒。恢复后清空对它的记忆，因为重启后 cache 是空的。
-- **路由器只有一个 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，匹配会变差。它重启后从流量里重新学。
+- **路由器只有一个 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，收益几乎消失（见第 4 节）。它重启后从流量里重新学；这几秒里应用用规则引擎回答。
 - **为什么不用现成的**（vLLM production-stack、llm-d、NVIDIA Dynamo）：生产里应该用。这里自己写是为了能解释每一步，也没有新的依赖。选副本的效果和它们最好的策略一样，见第 4 节。
 
 ## 3. 仿真可信吗
@@ -116,6 +116,25 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | 0.3 | 20% | **84%** | **+64 ± 6 点** |
 
 decode 变快后，0.2/s 已经很轻松，路由帮不上多少。真正的收益是**同样的卡能多接约一半的会话**：least-loaded 在 0.3/s 已经崩溃，prefix 没有。
+
+### 路由器自己要高可用怎么办
+
+一个 Pod 是单点。仿真 8 个 vLLM 副本，≤15 s：
+
+| 路由器 Pod | 请求怎么选 Pod | 0.2/s，默认 | 0.3/s，近似 n-gram |
+|---:|---|---:|---:|
+| 1 | – | 82% | 84% |
+| 2 | 随机（普通 Service） | 66% | 23% |
+| 3 | 随机 | 58% | 13% |
+| 2 | **按对话固定** | 81% | 82% |
+| 3 | 按对话固定 | 81% | 83% |
+
+- 直接把 `replicas` 改成 2 比不加还差：每个 Pod 只记得一半的请求，后续调用有一半机会找错副本。
+- 我先试了不共享状态的办法：记忆分不出高下时，按对话的 hash 选副本，让两个 Pod 得出同样的答案。只补回一小部分（66% → 70%），所以没有保留。
+- 按对话固定入口就够了：每个 Pod 只看到一半的负载，但各自分得均匀，加起来也均匀。
+- Status: **Planned**。现在仍是一个 Pod；要做的是让应用或入口代理按对话选路由器，坏了再换下一个。两个 Pod 时 `ROUTER_MAX_INFLIGHT` 也要减半，因为每个只数自己的请求。
+
+重现：在第 9 节的命令后面加 `--routers 2`，再加 `--sticky`。
 
 ### 和现成路由器的策略比
 
@@ -345,7 +364,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 4. *(L3) 负载过高时前缀路由为什么可能有害？*
    Answer: 省下的 prefill 是有限的，排队时间没有上限。仿真里倾斜 16% 就足以让最忙的副本先排队，p50 反而比 least-loaded 慢 16 秒。
 5. *(L3) 路由器挂了怎么办？*
-   Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，并按 session hash 把流量固定到其中一个。
+   Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，并按对话 hash 把流量固定到其中一个；随便分的话，仿真里达标率从 82% 掉到 66%，比一个还差（第 4 节）。
 
 6. *(L3) 仿真只用一个副本拟合，凭什么相信多副本的结论？*
    Answer: 单副本：参数固定后，对 9 次五分钟回放的预测，p50 误差最大 14%，p95 最大 37%（过载时偏悲观），命中率对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
@@ -359,6 +378,15 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 
 10. *(L3) Under overload, why not just let requests queue?*
    Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. In simulation at one and a half times capacity that takes turns within 15 seconds from 15 to 56 percent. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
+
+11. *(L3) You balance by the number of requests. What if one replica holds three huge prompts?*
+   Answer: "Then the count is wrong, and I would see it as queueing on one replica while others are idle. For this traffic it is good enough: prompts are 3.1k tokens at the median and 4.5k at the 95th percentile, and every request shares the first 1.8k. For mixed traffic I would weigh a request by the tokens that are not cached plus the expected output, which is what llm-d's token-load scorer does."
+12. *(L3) At a 5% share a canary needs 47 attempts to catch 10% failures. What with little traffic?*
+   Answer: "That is about 940 requests in total. With a few hundred requests a day I would raise the share, or not rely on live traffic at all: replay recorded calls against the new version first, which is what the upgrade gate does. The canary is for what a replay can't show, such as real load."
+13. *(L3) A new version is fast but wrong, and it already has all the traffic. What do you do?*
+   Answer: "Roll back first with `kubectl rollout undo`; loading the old model takes minutes, so I keep its replicas until the new version has run for a while. The signal would be the share of answers that fail the grounding check, which is a label on the agent-turn metric. Then I add the failing requests to the labelled set, because the upgrade gate missed them."
+14. *(L3) Loading a replica takes minutes. Isn't scaling on requests in flight too late?*
+   Answer: "For a sudden peak, yes. The target of 8 is below the knee on purpose, and refusing new turns covers the minutes until the replica is ready. Course registration is on a calendar, so a scheduled minimum would do more than a predictive model."
 
 ### Failure modes
 

@@ -55,3 +55,11 @@ def test_the_rules_of_other_routers() -> None:
     assert OTHERS["llmd"](replicas, engines, [b"1", b"2"], "s", 0) == 1  # 3 against 2 + 2
     assert len({OTHERS["stack_session"](replicas, engines, [], str(n), n) for n in range(20)}) == 2
     assert simulate(_trace(), "llmd", 2, 0.4, 120, 1, Settings())["turns"] > 0
+
+
+def test_two_routers_need_a_sticky_entry() -> None:
+    def hit(**more) -> float:
+        return simulate(_trace(), "prefix", 4, 1.2, 200, 1, Settings(), **more)["hit"]
+
+    assert hit(routers=2, sticky=True) > hit(routers=2) + 3
+    assert abs(hit(routers=2, sticky=True) - hit()) < 5
