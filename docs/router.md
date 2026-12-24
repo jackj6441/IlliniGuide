@@ -6,7 +6,7 @@ Status: Implemented（路由器、测试、kind 部署）；多副本的效果�
 
 A small router in front of several vLLM replicas. It hashes each prompt in 512-character blocks, remembers which blocks it sent where, and prefers the replica with the longest match unless that replica is above 1.05 times its fair share.
 
-- **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 3 points). The step-time model is fitted to one GPU replay; two other replays are predicted within 7%.
+- **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 3 points). The step-time model is fitted to one GPU replay. Nine later 5-minute replays were predicted with a median error of at most 14%; under overload p95 is overestimated by about 26%.
 - **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
@@ -62,6 +62,16 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | 2 | 0.3 | 11.5 / 21.5 s / 70% | 10.8 / 22.9 s / 63% |
 
 没有参与拟合的回放上，p50 和 p95 的误差都在 7% 以内，达标率最多差 7 个百分点。这两次没有用来拟合参数，但我在修正模拟器时看过它们，所以不是严格的盲测。
+
+**后来补了一次盲测。** 参数不动，在 9 次 5 分钟的 GPU 回放完成之前（前 4 次刚跑完，还没有用来改任何东西）写下预测，3 次重复的平均误差：
+
+| sessions/s | p50 | p95 | ≤15 s |
+|---:|---:|---:|---:|
+| 0.2 | −3% | +1% | +2 点 |
+| 0.25 | +3% | +5% | −1 点 |
+| 0.3（过载） | +11% | +26% | −2 点 |
+
+单次最大误差：p50 14%，p95 37%（过载时）。所以没过载时仿真可信；过载时它偏悲观，p95 只能看策略之间的差，不能当绝对值。逐次对比：[steady_validation.md](../artifacts/router/steady_validation.md)。
 
 **第一版差得多（最多 45%）。** 外部视角的审查要求我拿命中率对比，才发现原因：我假设 4 个字符是一个 token，而这份 trace 是 3.6 个，所以每个 prompt 尾部有一截永远不会命中，prefill 被高估。同一次审查还指出，模拟器会在发生抢占的同一步接纳新请求，而 vLLM 不会。第三次审查又发现，vLLM 有**两个**等待队列，需要语法约束的请求（`tool_choice: required`，也就是每个 turn 的首次调用）总是先被看到，而模拟器只有一个；补上后上表几乎不变，因为只有排队时才有区别。现在引擎按 32 token 一块缓存，路由器仍按 512 字符一块猜，两者的误差也在仿真里。
 
