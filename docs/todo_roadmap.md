@@ -6,7 +6,7 @@
 
 | Work | Done when |
 |---|---|
-| Steady-state replays (5 minutes instead of 2) of the serving configurations | The headline numbers hold, or the documents are changed |
+| Refusing new turns under overload, on the GPU with the app's 30 s timeout | The result is next to the simulation in [router.md](router.md), section 8 |
 | Tuned vLLM 0.35.0: default memory fraction, n-gram, 32 sequences | It is at least as fast as tuned 0.19.1, and the upgrade gate passes; then the deployment moves |
 | Scheduler plugin on the GPU | The result is next to the prediction in [scheduler_overtaking.md](scheduler_overtaking.md), whatever it is |
 | Router failure test with a cold cache, liveness probe on a real engine | Both are in [router.md](router.md) |
@@ -15,6 +15,8 @@
 
 | Work | Why |
 |---|---|
+| A limit per user in the router | One noisy client can take all the places that refusing leaves |
+| Tracing from the app through the router into vLLM | Today the request id joins the logs, by hand |
 | Highest load at which each configuration still meets the 15 s objective | The [cost estimate](agent_serving.md) has it for one configuration only |
 | Student or advisor ratings of answers | All quality scores so far come from LLM judges |
 

@@ -8,6 +8,8 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 
 - **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 3 points). The step-time model is fitted to one GPU replay. Nine later 5-minute replays were predicted with a median error of at most 14%; under overload p95 is overestimated by about 26%.
 - **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
+- **With n-gram speculation on** (approximated by shorter steps), the gain at that load shrinks to +7 points, but at 0.3 sessions/s per replica it is 20% against 84%: the same replicas carry about half as many sessions again.
+- **Against existing routers** (their rules re-implemented in the same simulation): equal to production-stack's `loadaware`, slightly ahead of llm-d's default weights. Use one of those in production; this one exists to be understood.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
 - **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. With simulated engines a version that fails 30% of its requests was stopped after 13 s and a hung one after 22 s; an equally good one was kept. It cannot see answers that are fast and wrong.
@@ -47,7 +49,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - **有活却不出字节的副本要摘除**，即使 `/health` 是 200（见 Q7）。如果只剩它一个，仍然每次试一下：它可能已经恢复，直接回 503 帮不了任何人。
 - **一次慢响应不摘除副本**，连续 3 次失败才摘；连接被拒绝是确定的，立刻摘。请求失败和健康检查失败**分开计数**：否则每 2 秒一次成功的 `/health` 会把请求失败清零，坏副本永远留在里面。因请求失败被摘的副本冷却 10 秒。恢复后清空对它的记忆，因为重启后 cache 是空的。
 - **路由器只有一个 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，匹配会变差。它重启后从流量里重新学。
-- **为什么不用现成的**（vLLM production-stack、llm-d、NVIDIA Dynamo）：生产里应该用。这里自己写是为了能解释每一步，也没有新的依赖。
+- **为什么不用现成的**（vLLM production-stack、llm-d、NVIDIA Dynamo）：生产里应该用。这里自己写是为了能解释每一步，也没有新的依赖。选副本的效果和它们最好的策略一样，见第 4 节。
 
 ## 3. 仿真可信吗
 
@@ -103,6 +105,37 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - **上限必须紧。** 另一组到达序列上比较过 1.05、1.25 和 2：8 副本过载时，1.25 让最忙的副本多 16% 负载，p50 比 least-loaded **慢** 16 秒；设为 2 则请求挤在一半的副本上，完全不可用。
 
 完整表格和调参记录：[simulated_policies.md](../artifacts/router/simulated_policies.md)。
+
+### 开了 n-gram 以后，路由还值得吗
+
+上表的引擎是默认配置，但部署开了 n-gram，两个收益不能直接相加。把仿真的每步时间从 30 ms 改成 18 ms（近似 n-gram：单副本 p50 7.2 s，真机 6.7 s），8 副本，≤15 s：
+
+| 每副本新会话/秒 | least-loaded | prefix | 差 |
+|---:|---:|---:|---:|
+| 0.2 | 91% | 97% | +7 ± 2 点 |
+| 0.3 | 20% | **84%** | **+64 ± 6 点** |
+
+decode 变快后，0.2/s 已经很轻松，路由帮不上多少。真正的收益是**同样的卡能多接约一半的会话**：least-loaded 在 0.3/s 已经崩溃，prefix 没有。
+
+### 和现成路由器的策略比
+
+规则照着源码重写（[other_routers.py](../backend/scripts/other_routers.py)），放进同一个仿真，8 副本，≤15 s：
+
+| 策略 | 0.2/s，默认 | 0.2/s，近似 n-gram | 0.3/s，近似 n-gram |
+|---|---:|---:|---:|
+| least-loaded | 62% | 91% | 20% |
+| 按会话固定（production-stack `session`） | 70% | 93% | 47% |
+| llm-d v1.1.0 默认：2×队列 + 2×空闲 KV + 3×前缀 | 77% | 96% | 81% |
+| production-stack 0.1.14 `loadaware`：匹配比例 − 相对负载 | 82% | 97% | 84% |
+| **本项目：最长匹配，负载不超过平均的 1.05 倍** | 82% | 97% | 84% |
+| production-stack `prefixaware`，默认参数 | 0% | 0% | 0% |
+
+- **我的策略不比它们好，和最好的一样。** 三种规则都在做同一件事：用 cache，但不让负载倾斜。所以生产里应该用现成的，它们还有我没有的功能（KV 事件、LoRA、流控）。
+- llm-d 的默认权重在这里稍弱，是因为队列为空时它只看 KV 使用率，最忙的副本多 13–23% 负载。它的权重可以调，我没有调。
+- **`prefixaware` 用默认参数会垮**：它选最长匹配，不看负载。所有请求共享系统提示，所以第一个副本永远匹配得最长，8 个副本只用了 1 个。它有 `--prefix-min-match-length` 来避免这个问题，默认是 0。
+- 局限：只比选副本的规则；队列和 KV 直接从引擎读，没有真实指标的延迟，这对 llm-d 有利。
+
+完整表格：[other_routers_simulated.md](../artifacts/router/other_routers_simulated.md)。
 
 ## 5. 真机：同一块 GPU 上的两个副本
 
