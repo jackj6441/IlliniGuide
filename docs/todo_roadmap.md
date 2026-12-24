@@ -15,7 +15,7 @@
 
 | Work | Why |
 |---|---|
-| Cost per 1,000 turns for each configuration | Speed alone does not decide what to deploy |
+| Highest load at which each configuration still meets the 15 s objective | The [cost estimate](agent_serving.md) has it for one configuration only |
 | Student or advisor ratings of answers | All quality scores so far come from LLM judges |
 
 ## Not possible with the hardware at hand

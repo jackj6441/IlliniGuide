@@ -8,6 +8,7 @@ An agent turn is a chain of LLM calls that resend the same growing conversation.
 
 - **Decode is the bottleneck:** 0.33 s prefill and 4.12 s decode per call, with about 75% of prompt tokens cached.
 - **N-gram speculation wins:** in five-minute replays at 0.2 sessions/s the median turn falls from 9.9 to 6.7 s (−3.2 ± 0.7 s) and turns within 15 s rise from 85% to 99% (+14 ± 11 points). At 0.3 sessions/s the slice is overloaded with or without it (7% and 16% within 15 s).
+- **Cost:** about $0.39 per 1,000 turns at full load, if a whole H200 rents for $5 an hour and the slice counts as a seventh. Throughput is measured, the price is an assumption, and idle hours multiply it.
 - **EAGLE-3** decodes faster, but its draft model halves the KV cache, so requests queue at the higher load.
 - **No detectable effect** (3 repeats): KV offloading, priority for earlier turns, async scheduling.
 - **`ngram_gpu`** is as fast but fails 7% of turns: a known vLLM bug with grammar-constrained tool calls.
@@ -137,6 +138,24 @@ vllm serve Qwen/Qwen3-14B-AWQ --speculative-config '{"method":"ngram","num_specu
 
 这和本项目更早的结论不同：在 Qwen2.5-3B 上，并发 4 以上时 n-gram 反而慢 6–14%（[inference report](inference_optimization_report.md) §7）。模型、prompt 和输出都不一样，所以不能把一次测量推广到所有负载。规则是用自己的 trace 测。
 
+**每 1,000 个 turn 要多少钱**
+
+Status: Partial（吞吐是实测；租价是假设；没有真实账单）。
+
+只有达标的吞吐才算数：目标是 90% 的 turn 在 15 秒内。
+
+| 配置，新会话/秒 | ≤15 s | 达标吗 | 完成的 turn / 小时 | 每 1,000 turn |
+|---|---:|---|---:|---:|
+| 默认，0.2 | 85% | 否（点估计） | 1,800 | 不算：要更低的负载才达标，所以更贵 |
+| **n-gram，0.2** | 99% | 是 | 1,830 | **约 $0.39** |
+| n-gram，0.25 | 71% | 否 | 2,820 | 不算 |
+
+算法：`每小时租价 ÷ 每小时完成的 turn × 1,000`。假设整张 H200 每小时 $5，slice 按 1/7 算，即 $0.71。2026 年秋的公开报价大约在 $3.85 到 $10.85 之间（[比价页](https://www.thundercompute.com/blog/nvidia-h200-pricing)，没有逐家核对），换算后是 $0.30 到 $0.85。
+
+- **这是满载时的下限。** 一小时只来 180 个 turn 时，单价是 10 倍。选课咨询的流量集中在几周里，所以闲时缩容比再快 10% 更省钱。
+- **和托管 API 比**：每个 turn 平均 6,665 个输入 token、211 个输出 token。API 价格是每百万输入 $a、输出 $b 时，1,000 个 turn 要 `6.7a + 0.21b` 美元。b = 4a 时，a 高于约 $0.05，自托管在满载下才便宜。所以这个项目自托管的理由不是省钱，而是能控制版本、约束和数据，以及学习。
+- slice 通常不能单独租，整卡上的吞吐也不是 slice 的 7 倍，要重测。
+
 ## 6. 不能从这里得出的结论
 
 - 一个模型、一块 1/7 的 GPU、一组录下的课程咨询对话。换成长输出的负载，或者 KV 更大的卡，排序可能不同。
@@ -176,7 +195,7 @@ cd backend && .venv/bin/python -m scripts.agent_compare ../out/fcfs ../out/noasy
 1. *(L1) TTFT、TPOT 和 turn 延迟有什么区别？*
    Answer: TTFT 是第一个 token 的等待时间，TPOT 是之后每个 token 的时间，两者描述一次调用。Turn 延迟是学生从提问到看到答案，包含多次调用和工具时间，是用户真正感受到的。
 2. *(L2) 你的负载真的是开环吗？到稳态了吗？*
-   Answer: 会话到达是开环：真实用户不会因为服务器慢就少来。会话内部是闭环，因为人要先看到答案。所以慢的配置会让后面的问题来得更晚，两次回放测到的 turn 不完全相同；我用 `agent_compare --same-turns` 只比较两边都有的 turn。稳态是审查时发现的问题：一个会话约 50 秒，而最早的回放只预热 20 秒，延迟偏乐观（0.3/s 的 p50 是 13.7 s，去掉前 50 秒后是 15.7 s）。n-gram 的收益没有消失，从 −3.9 变成 −4.6 s（[same_turns.md](../artifacts/agent_serving/same_turns.md)；§4 的 −3.8 包含只有一边有的 turn，所以差 0.1）。
+   Answer: 会话到达是开环：真实用户不会因为服务器慢就少来。会话内部是闭环，因为人要先看到答案。所以慢的配置会让后面的问题来得更晚，两次回放测到的 turn 不完全相同；我用 `agent_compare --same-turns` 只比较两边都有的 turn。稳态是审查时发现的问题：一个会话约 50 秒，而最早的回放只预热 20 秒，延迟偏乐观（0.3/s 的 p50 是 13.7 s，去掉前 50 秒后是 15.7 s）。n-gram 的收益没有消失，从 −3.9 变成 −4.6 s（[same_turns.md](../artifacts/agent_serving/same_turns.md)；§4 的 −3.8 包含只有一边有的 turn，所以差 0.1）。后来又跑了五分钟的回放：0.2/s 的结论更稳（−3.2 ± 0.7 s），而 0.3/s 其实是长期过载，两分钟看不出来（§5）。
 3. *(L2) 只有 3 次重复，怎么敢下结论？*
    Answer: 每个配置收到完全相同的到达和停顿，逐次相减去掉了最大的噪声来源。区间按 3 对数据的 t 分布算，所以很宽；只对不含 0 的下结论。也有代价：比较了 6 个配置、多个指标，偶尔会有假阳性，所以我只看事先选定的主指标 turn p50，而且要求两个负载方向一致。
 4. *(L3) 投机解码在大 batch 时不是会变慢吗？*
