@@ -1,5 +1,11 @@
 import json
+import re
 from pathlib import Path
+
+from prometheus_client import generate_latest
+
+from app.observability.metrics import REGISTRY
+from router.main import Metrics
 
 
 REPO_ROOT = Path(__file__).parents[2]
@@ -26,3 +32,28 @@ def test_grafana_dashboard_contains_application_and_vllm_panels() -> None:
     assert "Streaming TTFT p95" in titles
     assert "vLLM waiting requests" in titles
     assert "vLLM KV-cache usage" in titles
+
+
+# Names in vLLM 0.19.1 (vllm/v1/metrics/loggers.py).
+VLLM_METRICS = {
+    "vllm:num_requests_waiting", "vllm:num_requests_running", "vllm:kv_cache_usage_perc", "vllm:num_preemptions_total",
+    "vllm:prefix_cache_hits_total", "vllm:prefix_cache_queries_total",
+    *(f"vllm:request_{part}_time_seconds_{kind}" for part in ("queue", "prefill", "decode") for kind in ("sum", "count")),
+}
+OLD_VLLM_METRICS = {"vllm:gpu_cache_usage_perc"}  # kept in an `or` for older servers
+
+
+def test_every_metric_on_the_dashboard_exists() -> None:
+    dashboard = json.loads((REPO_ROOT / "infra/grafana/dashboards/illiniguideserve.json").read_text())
+    used = {name for panel in dashboard["panels"] for target in panel["targets"]
+            for name in re.findall(r"\b(?:vllm:|router_|illiniguideserve_)\w+", target["expr"])}
+    ours = (generate_latest(REGISTRY) + generate_latest(Metrics().registry)).decode()
+    # Labelled metrics have no samples yet, but always a TYPE line.
+    names = {base + suffix for base in re.findall(r"^# TYPE (\w+)", ours, re.M) for suffix in ("", "_bucket", "_sum", "_count")}
+    assert used - names - VLLM_METRICS - OLD_VLLM_METRICS == set()
+
+
+def test_ratios_from_vllm_are_shown_as_percent_of_one() -> None:
+    dashboard = json.loads((REPO_ROOT / "infra/grafana/dashboards/illiniguideserve.json").read_text())
+    kv = next(p for p in dashboard["panels"] if p["title"] == "vLLM KV-cache usage")
+    assert kv["fieldConfig"]["defaults"]["unit"] == "percentunit"
