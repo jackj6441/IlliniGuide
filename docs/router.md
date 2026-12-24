@@ -147,27 +147,38 @@ agent loop -> router :9000 -> vLLM replica 1..n
 |---|---|
 | 应用选，不加一层代理 | 对话在 JSON body 里，普通代理看不到；多一层代理又多一个会坏的东西 |
 | rendezvous hash，不用 `hash % n` | 少一个 Pod 时，只有它的对话要搬家，其他对话不动 |
-| 连不上就避开 10 秒，重试走另一个 Pod | readiness 探针失败前，DNS 还会列出已经死掉的 Pod |
+| **连不上**就避开 10 秒，重试走另一个 Pod，流式也一样 | readiness 探针失败前，DNS 还会列出已经死掉的 Pod |
+| 连上以后才断开，先在**原来的** Pod 重试 | 引擎中途崩溃或 keep-alive 正好到期，看起来也是断开，路由器却是好的。真死了，这次重试会连不上，再换 |
 | 收到 429 或 5xx **不换** Pod | 那是引擎的问题，换路由器没用，还会丢掉它的记忆 |
 | DNS 查不到就用原来的地址 | 选不了 Pod 只是慢一点，不应该让请求失败 |
 
-验证：本机起两个真实的路由器进程和两个模拟引擎，40 个 turn 进行到一半时 `kill -9` 一个路由器，全部 360 次调用都成功，断掉的由应用重试（[router_entry_drill.py](../backend/scripts/router_entry_drill.py)）。
+验证：本机起两个真实的路由器进程和两个模拟引擎，40 个 turn 进行到一半时 `kill -9` 一个路由器，全部 360 次非流式调用都成功（[router_entry_drill.py](../backend/scripts/router_entry_drill.py)）。
 
-限制：只有本项目的应用会这样选，其他客户端走普通 Service 仍是随机。金丝雀的失败统计也是每个 Pod 各算各的，发现坏版本需要的总请求数约为两倍。
+限制：
 
-开两个 Pod 要改三处：`replicas: 2`、`ROUTER_MAX_INFLIGHT: "5"`（原因见第 8 节），以及应用的 `VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000`。
+- 演练没有覆盖整台机器失联。那时已经发出的请求要等 30 秒超时，不会重试，熔断器也会记一次失败；新连接 5 秒连不上才会换 Pod。
+- 流已经输出一部分才断，不会重试：应用保留已显示的部分，并说明回答不完整。
+- 固定的单位其实是一个 turn：应用从第二个 turn 起，第一个问题的写法不同，所以一段对话在第一、二个 turn 之间可能换一次 Pod。仿真用同样的 key，数字里已包含这一点。
+- 只有本项目的应用会这样选，其他客户端走普通 Service 仍是随机。
+- 金丝雀的失败统计也是每个 Pod 各算各的，发现坏版本需要的总请求数约为两倍。
 
-**挂掉一个会怎样**（仿真，部署的引擎，每副本 0.2/s，共 8 副本）：
+开两个 Pod 要改两处：`replicas: 2`，以及应用的 `VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000`。
 
-| 路由器 Pod | 正在转发、会断掉的请求 | 之后一分钟的达标率变化 |
-|---:|---:|---:|
-| 1（立刻重启，记忆为空） | 31 | −0.3 ± 0.6 点 |
-| 2，按对话固定 | 17 | +0.5 ± 0.6 点 |
-| 3，按对话固定 | 11 | +0.3 ± 0.5 点 |
+**挂掉一个会怎样**（仿真，部署的引擎，共 8 副本，总上限 10；被拒绝的 turn 算不达标）：
 
-丢掉记忆几乎没有代价：引擎里的 cache 还在，路由器从新请求里很快重新学会。**代价是正在转发的请求**，以及单个 Pod 重启的那几秒里没有 LLM（没有仿真）。所以加第二个 Pod 是为了少断一半的请求，不是为了保住命中率；也不值得为此把记忆放进 Redis。每副本 0.26/s 时结论一样：[router_loss_simulated.md](../artifacts/router/router_loss_simulated.md)。
+| 每副本负载 | 路由器 Pod | 正在转发、会断掉的请求 | 之后一分钟的达标率变化 | 这一分钟里被拒绝 |
+|---:|---:|---:|---:|---:|
+| 0.2/s | 1（立刻重启，记忆为空） | 31 | −0.3 ± 0.6 点 | 0% → 0% |
+| 0.2/s | 2 | 17 | −0.2 ± 1.1 点 | 0% → 0.5% |
+| 0.2/s | 3 | 11 | +0.3 ± 0.5 点 | 0% → 0% |
+| 0.26/s | 1（立刻重启，记忆为空） | 61 | −0.4 ± 0.7 点 | 0.6% → 0.5% |
+| 0.26/s | 2 | 31 | **−2.8 ± 1.7 点** | 1.1% → 5.7% |
+| 0.26/s | 3 | 19 | −1.0 ± 1.6 点 | 0.3% → 2.2% |
 
-两个 Pod 时 `ROUTER_MAX_INFLIGHT` 也要减半，因为每个只数自己的请求。
+- 丢掉记忆几乎没有代价：引擎里的 cache 还在，路由器从新请求里很快重新学会，所以不值得为此把记忆放进 Redis。**主要代价是正在转发的请求。**
+- 接近满载时，两个 Pod 挂一个还会多拒绝一些新 turn：剩下的那个要约 10 秒（仿真的假设）才知道同伴没了，这之前只按一半的上限接活。
+- 单个 Pod 的那两行偏乐观：真实的重启需要几秒，那段时间完全没有 LLM，这里没有仿真。
+- 第一版的表没有开过载上限，结论写成“没有影响”。评审指出推荐配置是开着上限的，重跑后才看到这个代价。完整表格：[router_loss_simulated.md](../artifacts/router/router_loss_simulated.md)。
 
 重现：在第 9 节的命令后面加 `--routers 2`，再加 `--sticky`。
 
@@ -354,7 +365,7 @@ Status: 路由器和应用 Implemented（有测试）；效果只有**仿真**�
 
 单副本不限时，不同到达序列之间差别很大（0.2 和 0.3 两行的区间都是 ±41 点），看方向，不要引用准确的差。完整表格：[shedding_simulated.md](../artifacts/router/shedding_simulated.md)。
 
-**两个路由器 Pod 时上限要减半。** 每个 Pod 只数自己转发的请求，各自限 10，每个副本实际最多 20 个，保护就失效了：4 副本、0.45/s 时达标率从 51% 掉到 5%；各自限 5 又回到 51%。
+**多个路由器 Pod 要分摊上限。** 每个 Pod 只数自己转发的请求，各自限 10，每个副本实际最多 20 个，保护就失效了：4 副本、0.45/s 时达标率从 51% 掉到 5%，各自限 5 又回到 51%。我先写成“手动减半”，但那样挂掉一个 Pod 后，剩下的仍只肯接一半。现在路由器每次健康检查时从 DNS 数一次就绪的同伴（`ROUTER_PEERS`），上限除以这个数；同伴消失后，它那份自动归还。
 
 - 上限在另外 4 组到达上选的：6、8、10、12、14 里，10 在过载时接近最好，正常负载时只多拒绝几个百分点。
 - **不限的那一列偏悲观**：仿真的客户端会一直等，而真实应用等 30 秒就走，等于一种又晚又浪费的“拒绝”。真机回放会用 30 秒超时比较。
@@ -406,7 +417,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 4. *(L3) 负载过高时前缀路由为什么可能有害？*
    Answer: 省下的 prefill 是有限的，排队时间没有上限。仿真里倾斜 16% 就足以让最忙的副本先排队，p50 反而比 least-loaded 慢 16 秒。
 5. *(L3) 路由器挂了怎么办？*
-   Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，由应用按对话 hash 固定选其中一个，连不上时重试另一个；随便分的话，仿真里达标率从 82% 掉到 66%，比一个还差（第 4 节）。丢掉的记忆不是问题，断掉的流才是：仿真里一个 Pod 挂掉会断 31 个请求，两个时是 17 个，之后一分钟的达标率没有变化。
+   Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，由应用按对话 hash 固定选其中一个，连不上时重试另一个；随便分的话，仿真里达标率从 82% 掉到 66%，比一个还差（第 4 节）。丢掉的记忆不是问题，断掉的流才是：仿真里一个 Pod 挂掉会断 31 个请求，两个时是 17 个，0.2/s 时之后一分钟的达标率没有变化，接近满载时低约 3 点。
 
 6. *(L3) 仿真只用一个副本拟合，凭什么相信多副本的结论？*
    Answer: 单副本：参数固定后，对 9 次五分钟回放的预测，p50 误差最大 14%，p95 最大 37%（过载时偏悲观），命中率对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
@@ -431,7 +442,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: "For a sudden peak, yes. The target of 8 is below the knee on purpose, and refusing new turns covers the minutes until the replica is ready. Course registration is on a calendar, so a scheduled minimum would do more than a predictive model."
 
 15. *(L3) How do you run two routers without a shared store?*
-   Answer: "The client picks the router with rendezvous hashing on the conversation, so each router keeps a complete memory of its own conversations. I considered Redis, but that puts a network call and a new failure in front of every request to protect a memory that is cheap to lose. What did break was the overload limit: each router counts only its own requests, so two routers with a limit of ten allow twenty per replica. In simulation that took the share of good turns from 51 to 5 percent, and halving the limit fixed it."
+   Answer: "The client picks the router with rendezvous hashing on the conversation, so each router keeps a complete memory of its own conversations. I considered Redis, but that puts a network call and a new failure in front of every request to protect a memory that is cheap to lose. What did break was the overload limit: each router counts only its own requests, so two routers with a limit of ten allow twenty per replica. In simulation that took the share of good turns from 51 to 5 percent. Halving the setting by hand fixes it until one router dies, so now each router counts its live peers and divides the limit."
 
 ### Failure modes
 

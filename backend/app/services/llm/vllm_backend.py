@@ -66,7 +66,11 @@ _RETRIABLE_HTTPX_ERRORS: tuple[type[Exception], ...] = (
     httpx.ConnectError,
     httpx.ConnectTimeout,
     httpx.RemoteProtocolError,
+    httpx.ReadError,
+    httpx.WriteError,
 )
+# Nothing was sent, so nothing can have been answered.
+_NOT_CONNECTED: tuple[type[Exception], ...] = (httpx.ConnectError, httpx.ConnectTimeout)
 
 
 class VLLMBackendError(Exception):
@@ -195,10 +199,16 @@ class VLLMRemoteClient:
 
         thinking = ThinkingFilter()
         with self._guard():
-            async for delta in self._stream_deltas(payload, on_usage):
-                visible = thinking.feed(delta)
-                if visible:
-                    yield visible
+            for left in range(self.max_retries if self.entry else 0, -1, -1):
+                try:
+                    async for delta in self._stream_deltas(payload, on_usage):
+                        visible = thinking.feed(delta)
+                        if visible:
+                            yield visible
+                    break
+                except _NOT_CONNECTED:  # so before the first delta: try another router pod
+                    if not left:
+                        raise
         rest = thinking.finish()
         if rest:
             yield rest
@@ -313,11 +323,11 @@ class VLLMRemoteClient:
     @asynccontextmanager
     async def _entered(self, payload: dict[str, Any]) -> AsyncIterator[str]:
         """The URL to call. A pod that can't be reached is left out for a while,
-        so the retry in ``_post_with_retry`` meets another one."""
+        so the next attempt meets another one."""
         pod = await self.entry.pick(conversation_key(payload["messages"])) if self.entry else None
         try:
             yield (pod or "") + CHAT_COMPLETIONS_PATH
-        except _RETRIABLE_HTTPX_ERRORS:
+        except _NOT_CONNECTED:
             if self.entry and pod:
                 self.entry.failed(pod)
             raise

@@ -11,8 +11,8 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-# The addresses of the ready router pods, for a client that chooses one itself
-# (VLLM_ROUTER_PODS in the app). Only useful with more than one pod.
+# The addresses of the ready router pods, for the routers to count
+# each other and for a client that chooses one itself (VLLM_ROUTER_PODS in the app).
 metadata: { name: vllm-router-pods }
 spec:
   clusterIP: None
@@ -32,8 +32,7 @@ metadata: { name: vllm-router }
 spec:
   # One pod, on purpose: the memory of who holds which prefix lives in it. Two
   # routers behind the normal Service see half the traffic each and match less.
-  # To run two, let the app choose the pod (VLLM_ROUTER_PODS=vllm-router-pods:9000)
-  # and halve ROUTER_MAX_INFLIGHT: every pod counts only its own requests.
+  # To run two, let the app choose the pod: VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000.
   # A replacement starts with an empty memory and relearns it from traffic.
   replicas: 1
   selector:
@@ -60,6 +59,8 @@ spec:
             # Refuse new agent turns above this. Higher than the 8 per replica of
             # autoscale.yaml: first add a replica, refuse only until it is ready.
             - { name: ROUTER_MAX_INFLIGHT, value: "10" }
+            # Shared among the ready router pods, because each counts only its own.
+            - { name: ROUTER_PEERS, value: "vllm-router-pods:9000" }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

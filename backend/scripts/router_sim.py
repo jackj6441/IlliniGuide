@@ -29,6 +29,7 @@ from scripts.vllm_bench import mean_and_ci, percentile
 from scripts.vllm_sim import BLOCK_TOKENS, Engine, Sequence, Settings, needs_grammar
 
 THINK_S = 10.0
+PEER_GONE_S = 10.0  # until the probe fails and DNS drops a dead router pod
 BASELINE = "least_loaded"  # what a normal load balancer can do
 Trace = list[dict[str, Any]]
 
@@ -57,6 +58,10 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     lost_at = duration / 2 if lose_router else math.inf
     broken = 0
 
+    def limit(now: float) -> int:  # shared by the router pods, as ROUTER_PEERS does
+        alive = routers - (routers > 1 and now >= lost_at + PEER_GONE_S)
+        return math.ceil(max_inflight / alive)
+
     def router_for(conversation: bytes, now: float) -> int:
         pod = int.from_bytes(conversation) % routers if sticky else entry.randrange(routers)
         if now < lost_at or pod or routers == 1:
@@ -67,13 +72,13 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     arrivals, chosen, run = session_plan(len(trace), config, rate, repeat)
     turns: list[float] = []
     after: list[float] = []  # turns that begin in the minute after the loss
-    shed = 0
+    shed = shed_after = 0
     ramp = duration / 6 if ramp is None else ramp
 
     def session(number: int) -> Generator[tuple[str, Any], float, None]:
         """Yields ("sleep", seconds) and ("call", sequence); gets the time back."""
         pauses = random.Random(f"{config.seed}-{rate}-{repeat}-{number}")  # as in agent_bench
-        nonlocal shed
+        nonlocal shed, shed_after
         now = arrivals[number]
         for calls in trace[chosen[number]]["turns"]:
             began = now
@@ -82,9 +87,10 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             for place, call in enumerate(calls):
                 yield "sleep", call["before_s"]
                 body = call["request"] | {"messages": tagged(call["request"]["messages"], f"{run}-{number}")}
-                if not place and pickers[router_for(Canary.conversation(body), now)].full(max_inflight):
+                if not place and pickers[router_for(Canary.conversation(body), now)].full(limit(now)):
                     # The app answers with its rules engine at once.
                     shed += ramp <= began < duration - ramp
+                    shed_after += duration / 2 <= began < duration / 2 + 60
                     break
                 now = yield "call", (f"{run}-{number}", Canary.conversation(body), prefix_hashes(body), Sequence(prefix_hashes(body, engine_block), call["prompt_tokens"], call["completion_tokens"], grammar=needs_grammar(body)))
             else:
@@ -149,7 +155,8 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
         "p50": percentile(turns, 50) or 0.0, "p95": percentile(turns, 95) or 0.0,
         # Of all turns: one that is refused gets no answer from the model.
         "slo": 100 * sum(t <= 15 for t in turns) / max(1, len(turns) + shed),
-        "broken": max(0, broken), "after": 100 * sum(t <= 15 for t in after) / max(1, len(after)),
+        "broken": max(0, broken), "after": 100 * sum(t <= 15 for t in after) / max(1, len(after) + shed_after),
+        "shed_after": 100 * shed_after / max(1, len(after) + shed_after),
         "hit": 100 * hits / max(1, sum(e.counters["prefix_cache_queries"] for e in engines)),
         "expected": 100 * expected / max(1, sum(e.counters["prefix_cache_queries"] for e in engines)),
         "busiest": max(e.counters["generation_tokens"] for e in engines) * replicas / max(1, sum(e.counters["generation_tokens"] for e in engines)),

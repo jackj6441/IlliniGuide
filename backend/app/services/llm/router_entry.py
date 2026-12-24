@@ -1,7 +1,7 @@
 """Which router pod a conversation enters at, when there are several.
 
-Router pods don't share their memory of who holds which prefix, so all calls of a
-conversation must meet the same one. The proxy in front can't arrange that: the
+Router pods don't share their memory of who holds which prefix, so all calls of an
+agent turn must meet the same one. The proxy in front can't arrange that: the
 conversation is inside the JSON body. This client knows it, so it chooses itself,
 among the addresses behind a headless Kubernetes Service.
 """
@@ -42,20 +42,29 @@ class RouterEntry:
     pods: list[str] = field(default_factory=list)
     _looked_at: float = float("-inf")
     _avoid: dict[str, float] = field(default_factory=dict)
+    _looking: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     async def pick(self, key: bytes) -> str | None:
         """None: no pod is known, use the normal address."""
+        # One call looks; the others use the known pods, or wait if there are none yet.
+        if self._due() and not (self.pods and self._looking.locked()):
+            async with self._looking:
+                if self._due():
+                    try:
+                        self.pods = await asyncio.wait_for(self.find(self.name), LOOKUP_S) or self.pods
+                    except (OSError, TimeoutError):  # keep the pods that worked
+                        pass
+                    self._looked_at = self.clock()
         now = self.clock()
-        if now - self._looked_at >= REFRESH_S:
-            self._looked_at = now  # first, so that concurrent calls don't all look
-            try:
-                self.pods = await asyncio.wait_for(self.find(self.name), LOOKUP_S) or self.pods
-            except (OSError, TimeoutError):  # keep the pods that worked
-                pass
         self._avoid = {pod: until for pod, until in self._avoid.items() if until > now}
         pods = [pod for pod in self.pods if pod not in self._avoid] or self.pods
         # Rendezvous hashing: when a pod leaves, only its own conversations move.
         return max(pods, key=lambda pod: hashlib.blake2b(pod.encode() + b"\0" + key).digest(), default=None)
 
+    def _due(self) -> bool:
+        return self.clock() - self._looked_at >= REFRESH_S
+
     def failed(self, pod: str) -> None:
+        """Nothing listens there. Not for a connection that broke later: that also
+        happens when an engine behind a healthy router dies."""
         self._avoid[pod] = self.clock() + AVOID_S

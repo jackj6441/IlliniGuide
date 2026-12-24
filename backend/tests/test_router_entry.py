@@ -94,6 +94,52 @@ async def test_a_lookup_that_hangs_does_not_block_the_call(monkeypatch):
     assert await RouterEntry("routers:9000", hang).pick(b"key") is None
 
 
+@pytest.mark.anyio
+async def test_calls_that_arrive_before_the_first_lookup_ends_share_it():
+    dns = Dns(*PODS)
+
+    async def slow(name: str) -> list[str]:
+        await asyncio.sleep(0.01)
+        return await dns.find(name)
+
+    entry = RouterEntry("routers:9000", slow)
+    assert len(set(await asyncio.gather(*(entry.pick(b"key") for _ in range(20)))) - {None}) == 1
+    assert None not in await asyncio.gather(*(entry.pick(key) for key in KEYS[:20])) and dns.calls == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("error", [httpx.RemoteProtocolError, httpx.ReadError])
+async def test_a_connection_that_breaks_is_retried_at_the_same_pod(error):
+    asked = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if len(asked) == 1:
+            raise error("closed", request=request)
+        return httpx.Response(200, json=OK)
+
+    assert (await client(handler, Dns(*PODS).entry()).chat([{"role": "user", "content": "hello"}], [])).content == "fine"
+    assert len(asked) == 2 and asked[0] == asked[1]
+
+
+@pytest.mark.anyio
+async def test_streams_to_a_dead_pod_move_on_and_do_not_open_the_breaker():
+    dead = httpx.URL(await Dns(*PODS).entry().pick(conversation_key([{"role": "user", "content": "hello"}]))).host
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == dead:
+            raise httpx.ConnectTimeout("no answer", request=request)
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"fine"}}]}\n\ndata: [DONE]\n\n')
+
+    llm = client(handler, Dns(*PODS).entry())
+
+    async def stream() -> str:
+        return "".join([part async for part in llm.stream_generate([LLMMessage("user", "hello")])])
+
+    assert await asyncio.gather(*(stream() for _ in range(5))) == ["fine"] * 5
+    assert llm.breaker.allow()
+
+
 def client(handler, entry: RouterEntry) -> VLLMRemoteClient:
     return VLLMRemoteClient("http://service.test", "m", transport=httpx.MockTransport(handler), initial_backoff_seconds=0, entry=entry)
 

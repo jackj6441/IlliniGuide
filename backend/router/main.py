@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import socket
@@ -154,6 +155,9 @@ def create_app(
     canary = canary or Canary(float(os.getenv("ROUTER_CANARY_SHARE", "0")))
     picker = picker or picker_from_env()
     max_inflight = int(os.getenv("ROUTER_MAX_INFLIGHT", "0"))
+    # Router pods count only their own requests, so they share the limit. By the pods
+    # that are there now: when one dies, the others take over its part.
+    peers_target, peers = os.getenv("ROUTER_PEERS", ""), 1
     metrics = Metrics()
     metrics.canary.set(canary.share > 0)
     http = client or httpx.AsyncClient(
@@ -279,8 +283,17 @@ def create_app(
                 if not replica.inflight:
                     drop(metrics.inflight, replica)
 
+        async def count_peers() -> None:
+            nonlocal peers
+            try:
+                peers = len(await asyncio.wait_for(discover(peers_target), DISCOVER_S)) or peers
+            except (OSError, TimeoutError):
+                pass
+
         async def watch() -> None:
             while True:
+                if peers_target:
+                    await count_peers()
                 if target or canary_target:
                     await refresh()
                 await asyncio.gather(*(check(r) for r in picker.replicas))
@@ -336,7 +349,7 @@ def create_app(
             conversation = canary.conversation(body)
         except (ValueError, AttributeError, TypeError):
             return JSONResponse({"error": "the body must be a chat completion request"}, 400)
-        if request.headers.get("x-sheddable") == "1" and picker.full(max_inflight):
+        if request.headers.get("x-sheddable") == "1" and picker.full(math.ceil(max_inflight / peers)):
             metrics.shed.inc()
             return JSONResponse({"error": "the model servers are full; no new work now"}, 429, headers={"Retry-After": "5"})
         headers = {k: v for k, v in request.headers.items() if k in ("content-type", "authorization", "x-request-id", "traceparent", "tracestate")}
