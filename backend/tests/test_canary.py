@@ -59,6 +59,14 @@ def test_a_much_slower_first_byte_stops_it() -> None:
     assert not any(same.record(CANARY, True, 1.8) for _ in range(WINDOW))
 
 
+def test_a_few_milliseconds_are_not_slow() -> None:
+    canary = Canary(0.5)
+    for _ in range(WINDOW):
+        canary.record(STABLE, True, 0.004)
+        assert not canary.record(CANARY, True, 0.010)
+        assert not canary.record_left(CANARY, 0.1)
+
+
 def test_an_equal_version_is_rarely_stopped_by_chance() -> None:
     """500 canary attempts of a version as good as the old one, 3% failures, agent-like spread of times."""
     rng, stopped = random.Random(1), 0

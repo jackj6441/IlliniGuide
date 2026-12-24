@@ -36,6 +36,7 @@ MAX_CHANCE = 0.0003
 MIN_FAILURE_RATE = 0.01  # assumed for the old version when it shows fewer
 MIN_TIMES = 20
 MAX_SLOWDOWN = 2.0  # of the median time to the first byte
+MIN_EXTRA_S = 0.2  # and at least this much: 10 ms instead of 4 ms stopped a good version in kind
 
 
 # worked, seconds to the first byte, conversation, number (over both versions)
@@ -44,6 +45,10 @@ Attempt = tuple[bool, float | None, bytes, int]
 
 def _results() -> dict[str, deque[Attempt]]:
     return {STABLE: deque(maxlen=MAX_OLD), CANARY: deque(maxlen=WINDOW)}
+
+
+def _much_slower(new_s: float, old_s: float) -> bool:
+    return new_s > MAX_SLOWDOWN * old_s and new_s - old_s > MIN_EXTRA_S
 
 
 def chance(failed: int, attempts: int, rate: float) -> float:
@@ -109,7 +114,7 @@ class Canary:
         """The client gave up before the first byte. That proves slowness only when it
         waited much longer than normal: people also close pages."""
         times = self._times(STABLE)
-        if len(times) < MIN_TIMES or waited_s <= MAX_SLOWDOWN * median(times):
+        if len(times) < MIN_TIMES or not _much_slower(waited_s, median(times)):
             return ""
         return self.record(group, True, waited_s, conversation)  # it would have taken at least this long
 
@@ -123,6 +128,6 @@ class Canary:
         if failed >= MIN_FAILURES and chance(failed, len(new), max(old_rate, MIN_FAILURE_RATE)) < MAX_CHANCE:
             return f"{failed} of the last {len(new)} attempts failed, {100 * old_rate:.0f}% on the old version"
         new_times, old_times = self._times(CANARY), self._times(STABLE)
-        if min(len(new_times), len(old_times)) >= MIN_TIMES and median(new_times) > MAX_SLOWDOWN * median(old_times):
+        if min(len(new_times), len(old_times)) >= MIN_TIMES and _much_slower(median(new_times), median(old_times)):
             return f"median first byte after {median(new_times):.2f} s, {median(old_times):.2f} s on the old version"
         return ""

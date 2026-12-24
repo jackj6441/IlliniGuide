@@ -12,7 +12,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Against existing routers** (their rules re-implemented in the same simulation): equal to production-stack's `loadaware`, slightly ahead of llm-d's default weights. Use one of those in production; this one exists to be understood.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
-- **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
+- **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. A review showed that my first windows did not cover the same minutes: after a load peak they stopped up to 100% of equally good versions, now 0% (300 simulated rollouts per case). With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
 - **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. On one real replica at 0.3 sessions/s, more than it can hold, turns answered by the model within 15 s rose from 25% to 72% (simulated beforehand: 26 to 75%); with several replicas this is only simulated.
 - **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way.
 - **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
@@ -291,7 +291,9 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 | 决定 | 原因 |
 |---|---|
 | 按第一条用户消息的 hash 分流，不按请求随机分 | 一个 agent turn 的几次调用要去同一个版本，否则 prefix cache 用不上，两次调用的行为也可能不一致 |
-| 和**同一时间的旧版本**比，不和固定门槛比 | 负载高或客户端发错请求时两边都会变差，不该怪新版本 |
+| 和**同一时间的旧版本**比，不和固定门槛比 | 负载高或客户端发错请求时两边都会变差，不该怪新版本。“同一时间”第一版做错了，见下 |
+| 流里面的错误事件也算失败 | vLLM 在流开始之后出错时，状态码早已是 200，只能在流里发 `data: {"error": ...}`。`ngram_gpu` 的 7% 失败就是这一种，第一版的 canary 完全看不见 |
+| “没有被停”不等于“通过” | 新版本起不来时，流量全部退回旧版本，看起来一切正常。`router_canary_passed` 要 300 次尝试之后才变 1；`router_canary_missed_total` 和告警 `CanaryNotServing` 说明它根本没被测到 |
 | 新版本出错，重试去旧版本；旧版本出错，**不**去新版本 | 新版本不能因为旧版本有麻烦就拿到超过 5% 的流量 |
 | 4xx 也算失败 | 升级时常见的错误是新版本不认识某个旧参数。客户端自己的错误两边都有；同一个对话反复发同一个坏请求只算一次失败（评审发现：同一客户端重试 3–5 次就能误停一个好版本，因为它每次都被分到新版本） |
 | 客户端等不及走了，也算“慢” | 新版本慢到超过客户端的 30 秒超时，就没有任何请求“完成”，第一版对此一无所知。只有等待超过旧版本中位数 2 倍才算，因为人也会随手关掉网页 |
@@ -302,22 +304,37 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 | 旧版本失败率 | 新版本失败率 | 新版本慢几倍 | 500 次内被停 | 中位数：第几次 |
 |---:|---:|---:|---:|---:|
 | 1% | 1% | 1 | 0% | – |
-| 3% | 3% | 1 | 4% | 316 |
-| 1% | 5% | 1 | 92% | 143 |
+| 3% | 3% | 1 | 2% | 325 |
+| 1% | 5% | 1 | 91% | 146 |
 | 1% | 10% | 1 | 100% | 47 |
+| 3% | 10% | 1 | 100% | 96 |
 | 1% | 30% | 1 | 100% | 10 |
 | 1% | 1% | 2 | 100% | 21 |
+
+**第二个错误：两个窗口长度不同。** 新版本看最近 100 次，旧版本看最近 500 次。流量占 5% 时，新版本的 100 次相当于旧版本的 1,900 次，所以负载高峰过去后，旧版本已经忘了高峰，新版本还记得，于是一样好的版本被停掉。评审读代码时发现了它；我原来的误报率表只测了平稳的流量，所以没看见。现在旧版本保留从“新版本最早一次还算数的尝试”开始的全部记录。
+
+开头有一段高峰（两个版本都慢 4 倍、失败多 10 个百分点），之后恢复正常，两个版本**一样好**，300 次发布：
+
+| 高峰的长度（请求数） | 误停：原来的窗口 | 误停：同一段时间 |
+|---:|---:|---:|
+| 500 | 44% | 0% |
+| 1,000 | 100% | 0% |
+| 1,500 | 100% | 0% |
+| 4,000 | 100% | 0% |
+
+真的有 10% 失败的版本，在 1,500 个请求的高峰之后仍然 100% 被停。
 
 端到端演练（真实路由器和 HTTP，**模拟引擎**，10% 流量，每秒 5 个请求）：
 
 | 新版本 | 结论 | 客户端看到的失败 |
 |---|---|---:|
 | 和旧版本一样 | 保留 | 0 / 275 |
-| 30% 的请求返回 500 | 5 秒后停止（上一次是 13 秒） | 3 / 291 |
-| 慢 3 倍 | 47 秒后停止 | 0 / 279 |
-| 慢到客户端 30 秒后放弃 | **88 秒后才停止** | 24 / 277 |
-| 卡死，`/health` 仍是 200 | 23 秒后停止 | 0 / 287 |
-| 一样好，但一个客户端把坏请求重试了 116 次 | 保留 | 0 / 275 |
+| 30% 的请求返回 500 | 5 秒后停止（另一次是 13 秒） | 3 / 291 |
+| 30% 的流以错误事件结束，状态码 200 | 25 秒后停止（另一次是 3 秒） | 3 / 285 |
+| 慢 3 倍 | 48 秒后停止 | 0 / 276 |
+| 慢到客户端 30 秒后放弃 | **89 秒后才停止** | 24 / 276 |
+| 卡死，`/health` 仍是 200 | 22 秒后停止 | 0 / 285 |
+| 一样好，但一个客户端把坏请求重试了 116 次 | 保留 | 0 / 276 |
 
 “慢到放弃”是最难的一种：它还在出 token，所以不算卡死；要等客户端放弃，才知道它慢。这段时间里分给它的请求全部失败，这就是 canary 只给小比例流量的原因。
 
@@ -464,7 +481,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    英文说法: "I sized it from the latency objective, not from memory. Little's law gave me the range, and a simulated hour with replica start-up time showed that 8 misses the objective in a sudden peak while 6 holds it, for about 20% more GPU time."
 
 9. *(L3) How does your canary decide, and how often is it wrong?*
-   Answer: "After every attempt it asks how likely that many failures would be if the new version were as good as the old one, using the old version's failure rate from the same period. Below 0.03% it stops. My first rule was a fixed margin of five points. I simulated equally good versions and it stopped 96% of them at a 3% failure rate, because checking after every request gives chance many tries. The binomial rule stops 4% of those and still catches a version with 10% failures after about 47 attempts."
+   Answer: "After every attempt it asks how likely that many failures would be if the new version were as good as the old one, using the old version's failure rate from the same period. Below 0.03% it stops. My first rule was a fixed margin of five points. I simulated equally good versions and it stopped 96% of them at a 3% failure rate, because checking after every request gives chance many tries. The binomial rule stops 2% of those and still catches a version with 10% failures after about 47 attempts when the old one fails 1%, or 96 when it fails 3%. A review then found a second mistake: the two windows covered different time spans, so after a load peak the new version still remembered it and the old one didn't. Every equally good version was stopped. My false-positive table had only tested steady traffic."
 
 10. *(L3) Under overload, why not just let requests queue?*
    Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. On one GPU at 0.3 sessions per second, that raised the turns answered by the model within 15 seconds from 25 to 72 percent; 21 percent were refused. With four replicas I only simulated it. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."

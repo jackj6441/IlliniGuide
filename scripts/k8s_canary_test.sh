@@ -22,8 +22,14 @@ k wait --for=jsonpath='{.status.readyReplicas}'=2 deploy/vllm --timeout=180s > /
 
 rollout() {  # name, seconds of load, then the settings of the new version
   local name=$1 seconds=$2; shift 2
+  # The pod of the last scenario must be gone, and forgotten by DNS, which caches
+  # its address for 30 s: otherwise this scenario tests the old pod.
+  k scale deploy/vllm-canary --replicas=0 > /dev/null
+  k delete pod -l app=vllm-canary --grace-period=0 --force > /dev/null 2>&1 || true
+  sleep 35
   k set env deploy/vllm-canary SIM_STARTUP_S=2 SIM_FAIL_RATE=0 SIM_STREAM_ERROR_RATE=0 SIM_CRASH_S=0 "$@" > /dev/null
-  if [ "$name" = never_ready ]; then sleep 20; else k rollout status deploy/vllm-canary --timeout=120s > /dev/null; fi
+  k scale deploy/vllm-canary --replicas=1 > /dev/null
+  [ "$name" = never_ready ] || k rollout status deploy/vllm-canary --timeout=120s > /dev/null
   # The router remembers a rollback until it restarts.
   k rollout restart deploy/vllm-router > /dev/null
   k rollout status deploy/vllm-router --timeout=180s > /dev/null
@@ -43,7 +49,7 @@ rollout() {  # name, seconds of load, then the settings of the new version
   k logs "$pod" > "$OUT/$name.load.log"
   proxy vllm-router:9000 metrics | grep -E "^router_(canary|requests|retries)" > "$OUT/$name.metrics.txt"
   proxy prometheus:9090 api/v1/alerts > "$OUT/$name.alerts.json"
-  k logs deploy/vllm-router | grep '"canary"' > "$OUT/$name.reason.txt" || true
+  k logs -l app=vllm-router --tail=-1 --since="${seconds}s" | grep '"canary"' > "$OUT/$name.reason.txt" || true
   echo "$name: $(grep -hoE 'ok=[0-9]+ err=[0-9]+' "$OUT/$name.load.log" | tail -1) $(cat "$OUT/$name.reason.txt")"
 }
 
