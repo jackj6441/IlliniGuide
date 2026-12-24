@@ -9,6 +9,7 @@ An agent turn is a chain of LLM calls that resend the same growing conversation.
 - **Decode is the bottleneck:** 0.33 s prefill and 4.12 s decode per call, with about 75% of prompt tokens cached.
 - **N-gram speculation wins:** in five-minute replays at 0.2 sessions/s the median turn falls from 9.9 to 6.7 s (−3.2 ± 0.7 s) and turns within 15 s rise from 85% to 99% (+14 ± 11 points). At 0.3 sessions/s the slice is overloaded with or without it (7% and 16% within 15 s).
 - **Cost:** about $0.39 per 1,000 turns at full load, if a whole H200 rents for $5 an hour and the slice counts as a seventh. Throughput is measured, the price is an assumption, and idle hours multiply it.
+- **One flag, 22% more KV cache:** vLLM reserves memory for `--max-num-seqs` sampled requests at startup, 256 by default. With 32 the cache grew from 26.5k to 32.4k tokens; turns within 15 s rose by 9 ± 4 points at 0.25 sessions/s and did not change at 0.2.
 - **EAGLE-3** decodes faster, but its draft model halves the KV cache, so requests queue at the higher load.
 - **No detectable effect** (3 repeats): KV offloading, priority for earlier turns, async scheduling.
 - **`ngram_gpu`** is as fast but fails 7% of turns: a known vLLM bug with grammar-constrained tool calls.
@@ -119,12 +120,21 @@ compare 每个配置用同一组到达时间和停顿，逐次相减，再求 95
 
 - 能承受的负载下，结论不变，而且更稳：中位数少三分之一，几乎所有 turn 达标。
 - 0.3/s 对这块卡是**长期过载**：到达比完成快，队伍一直变长。n-gram 把崩溃推后，但没有解决它。我原来写的 “0.3/s 达标率 56% → 76%” 是真实测量，但只是过载的前两分钟，所以不再引用。
+
+**再加 `--max-num-seqs 32`：KV cache 多 22%，不花钱。** vLLM 启动时用 `max_num_seqs` 个假请求跑一遍采样器来估算显存峰值，默认 256 个，每个请求一行 15 万词的 logits；开投机还要多跑一遍。可是这块卡同时跑不到 25 个请求。读到这段源码后我预测降到 32 能把那部分还给 KV：实测 26,512 → 32,368 tokens。
+
+| 新会话/秒 | n-gram → 再加 `--max-num-seqs 32`，≤15 s（只比两边都有的 turn） | 排队 / 调用 |
+|---:|---:|---:|
+| 0.2 | 99% → 99%（KV 没满，所以没差别） | 0 → 0 s |
+| 0.25 | 66% → 75%（**+9 ± 4 点**） | 0.45 → 0.03 s |
+| 0.3 | 10% → 22%（**+12 ± 5 点**） | 5.3 → 1.5 s |
+
 - 教训：先确认队伍已经稳定，再报告一个负载的延迟。看同一次回放里前半段和后半段是否一样。
 
-单卡、这种负载：**开 CPU 版 n-gram 投机，其他保持默认。**
+单卡、这种负载：**开 CPU 版 n-gram 投机，加 `--max-num-seqs 32`，其他保持默认。**
 
 ```bash
-vllm serve Qwen/Qwen3-14B-AWQ --speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}'
+vllm serve Qwen/Qwen3-14B-AWQ --max-num-seqs 32 --speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}'
 ```
 
 **两项复核**（0.3/s，3 次重复）：

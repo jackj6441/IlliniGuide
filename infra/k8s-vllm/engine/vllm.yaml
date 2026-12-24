@@ -43,6 +43,9 @@ spec:
                  # Drafts copied from the prompt: median agent turn 9.9 -> 6.7 s
                  # (docs/agent_serving.md). Not ngram_gpu: it breaks tool calls.
                  --speculative-config, '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}',
+                 # vLLM reserves sampler memory for this many requests, 256 by default.
+                 # 32 gives 22% more KV cache; no more than 25 ever run at once here.
+                 --max-num-seqs, "32",
                  # Request ids and sampling settings, no prompts (those need DEBUG).
                  --enable-log-requests,
                  # Without it SIGTERM aborts running requests at once.
