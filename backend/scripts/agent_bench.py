@@ -291,6 +291,7 @@ def summarize(turns: list[TurnRecord], server: ServerSnapshot, config: ReplayCon
         "mean_completion_tokens": sum(c.completion_tokens or 0 for c in calls) / len(calls) if calls else None,
         "server": {
             "prefix_hit": share("prefix_cache_hits", "prefix_cache_queries"),
+            "cached": share("prompt_tokens_cached", "prompt_tokens"),
             "external_hit": share("external_cache_hits", "external_cache_queries"),
             "preemptions": counters.get("preemptions"),
             "spec_acceptance": share("spec_decode_accepted", "spec_decode_drafts"),
@@ -336,7 +337,7 @@ def _line(level: dict[str, Any]) -> str:
         f"rate={level['session_rate']:g} turns={level['turns']} err={level['errors']} turn p50={show(turn['p50'])}s "
         f"p95={show(turn['p95'])}s p99={show(turn['p99'])}s slo={show((level['slo_attainment'] or 0) * 100, 0)}% "
         f"per call queue={show(server['queue_s'], 2)} prefill={show(server['prefill_s'], 2)} decode={show(server['decode_s'], 2)}s "
-        f"hit={show((server['prefix_hit'] or 0) * 100, 0)}% ext={show((server['external_hit'] or 0) * 100, 0)}% "
+        f"cached={show((server['cached'] or 0) * 100, 0)}% hit={show((server['prefix_hit'] or 0) * 100, 0)}% ext={show((server['external_hit'] or 0) * 100, 0)}% "
         f"preempt={show(server['preemptions'], 0)} running={show(server['max_running'], 0)} waiting={show(server['max_waiting'], 0)}"
     )
 

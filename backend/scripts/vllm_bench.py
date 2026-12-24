@@ -302,6 +302,9 @@ COUNTERS: dict[str, tuple[str, ...]] = {
     ),
     "preemptions": ("vllm:num_preemptions_total",),
     "prompt_tokens": ("vllm:prompt_tokens_total",),
+    # Once per request. The prefix_cache_* pair counts a waiting request again
+    # at every scheduling attempt, so it is biased as soon as there is a queue.
+    "prompt_tokens_cached": ("vllm:prompt_tokens_cached_total",),
     "generation_tokens": ("vllm:generation_tokens_total",),
     # Histogram sums: seconds that requests spent in each phase on the server.
     "queue_seconds": ("vllm:request_queue_time_seconds_sum",),

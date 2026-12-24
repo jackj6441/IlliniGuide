@@ -40,7 +40,7 @@ class Settings:
     kv_tokens: int = 30_304
     # Fitted to one replay of Qwen3-14B-AWQ on a 16 GB H200 slice; docs/router.md
     # compares it with replays that were not used for the fit.
-    step_ms: float = 28.0
+    step_ms: float = 30.0
     seq_ms: float = 0.6  # extra per running sequence
     prefill_tok_s: float = 2600.0
 

@@ -49,8 +49,8 @@ def compare(results: Sequence[dict[str, Any]]) -> str:
             raise ValueError(f"{result['label']} used another model or trace than {base['label']}")
     rows = []
     for rate in base["config"]["session_rates"]:
-        rows += [f"**{rate:g} sessions/s**", "", f"| config | turns | errors | {' | '.join(COLUMNS)} | acceptance % | external hit % | KV tokens used max % |",
-                 "|---|---:|---:|" + "---:|" * (len(COLUMNS) + 3)]
+        rows += [f"**{rate:g} sessions/s**", "", f"| config | turns | errors | {' | '.join(COLUMNS)} | prompt cached % | acceptance % | external hit % | KV tokens used max % |",
+                 "|---|---:|---:|" + "---:|" * (len(COLUMNS) + 4)]
         same = [[lv for lv in result["levels"] if lv["session_rate"] == rate] for result in results]
         for result, levels in zip(results, same, strict=True):
             cells = []
@@ -63,8 +63,8 @@ def compare(results: Sequence[dict[str, Any]]) -> str:
                     note = f"{mean:+.{digits}f}" + ("" if ci is None else f" ± {ci:.{digits}f}")
                     text += f" (**{note}**)" if ci is not None and abs(mean) > ci else f" ({note})"
                 cells.append(text)
-            for name in ("spec_acceptance", "external_hit", "max_kv"):
-                values = [v for lv in levels if (v := lv["server"][name]) is not None]
+            for name in ("cached", "spec_acceptance", "external_hit", "max_kv"):
+                values = [v for lv in levels if (v := lv["server"].get(name)) is not None]
                 cells.append(f"{100 * sum(values) / len(values):.0f}" if values else "–")
             rows.append(f"| {result['label']} | {sum(lv['turns'] for lv in levels)} | {sum(lv['errors'] for lv in levels)} | {' | '.join(cells)} |")
         rows.append("")
