@@ -65,7 +65,7 @@ spec:
             timeoutSeconds: 5  # a busy engine answers late, and is not down
             failureThreshold: 3
           # Not /health: it stays 200 when the engine process hangs. Restarts such
-          # an engine about 2 minutes after its last token.
+          # an engine 2 to 3 minutes after its last token (158 s in a kind test).
           livenessProbe:
             exec: { command: [python3, /probe/liveness.py] }
             periodSeconds: 20

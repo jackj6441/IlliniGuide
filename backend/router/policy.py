@@ -50,6 +50,7 @@ class Replica:
     failures: int = 0  # health checks, in a row
     request_failures: int = 0  # in a row
     out_until: float = 0.0  # stalled or failing: no traffic before this time
+    must_answer: bool = False  # stalled: /health is not enough to come back
     tokens: float | None = None  # the engine's own token counters, when last read
     _silent: float = 0.0  # seconds with work but no output, before _since
     _since: float = 0.0

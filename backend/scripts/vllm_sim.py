@@ -241,14 +241,15 @@ def needs_grammar(body: dict[str, Any]) -> bool:
 
 
 def create_app() -> FastAPI:
-    engine, work = Engine(Settings.from_env()), asyncio.Event()
+    engine, work, hung = Engine(Settings.from_env()), asyncio.Event(), asyncio.Event()
     ready_at = monotonic() + float(os.getenv("SIM_STARTUP_S", "0"))
 
     async def run() -> None:
-        while True:
+        while not hung.is_set():
             if not engine.running and not engine.waiting:
                 work.clear()
                 await work.wait()
+                continue
             # The tokens of a step appear when it ends; sending them at its
             # start shifts every time by one step, the same for all policies.
             await asyncio.sleep(engine.step())
@@ -264,6 +265,13 @@ def create_app() -> FastAPI:
     @app.get("/health")
     async def health() -> Response:
         return Response(status_code=200 if monotonic() >= ready_at else 503)
+
+    @app.post("/sim/hang")
+    async def hang() -> Response:
+        """The engine stops for good, and /health does not notice: as in vLLM when
+        the engine process hangs and the API server process lives on."""
+        hung.set()
+        return Response()
 
     @app.get("/v1/models")
     async def models() -> dict[str, Any]:
