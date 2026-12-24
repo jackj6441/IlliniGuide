@@ -33,10 +33,9 @@ Trace = list[dict[str, Any]]
 def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, seed: int, settings: Settings) -> dict[str, float]:
     engines = [Engine(settings) for _ in range(replicas)]
     targets = [Replica(str(n), settings.kv_tokens // BLOCK_TOKENS) for n in range(replicas)]
-    # "prefix:1.1" sets the load factor, "cost:4" the blocks per request.
+    # "prefix:1.1" sets the load factor.
     policy, _, value = choice.partition(":")
-    options = {{"prefix": "load_factor", "cost": "blocks_per_request"}[policy]: float(value)} if value else {}
-    picker = Picker(targets, policy, **options)
+    picker = Picker(targets, policy, **({"load_factor": float(value)} if value else {}))
     config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, seed, 15, "", "")
     arrivals, chosen, run = session_plan(len(trace), config, rate, seed)
     turns: list[float] = []

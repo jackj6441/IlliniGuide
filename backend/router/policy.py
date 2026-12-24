@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 BLOCK_CHARS = 512
-POLICIES = ("round_robin", "least_loaded", "prefix", "cost")
+POLICIES = ("round_robin", "least_loaded", "prefix")
 
 
 def prefix_hashes(body: dict[str, Any]) -> list[bytes]:
@@ -72,10 +72,9 @@ class Picker:
     replicas: list[Replica]
     policy: str = "prefix"
     # A replica may hold this times its fair share of the requests in flight.
-    load_factor: float = 1.25
-    # "cost" policy: this many blocks to compute weigh as much as one request
-    # already in flight.
-    blocks_per_request: float = 8.0
+    # Tight on purpose: in simulation 1.25 loaded the busiest of 8 replicas 17%
+    # above the mean, and under overload that cost more than the hits saved.
+    load_factor: float = 1.05
     capacity_blocks: int = 4096  # of replicas found later
     _turn: int = 0
 
@@ -104,10 +103,6 @@ class Picker:
             return usable[0]
         if self.policy == "least_loaded":
             return min(usable, key=lambda r: r.inflight)
-        if self.policy == "cost":
-            # A hit is worth a limited detour. Under overload the queue
-            # dominates, and this turns into least_loaded.
-            return min(usable, key=lambda r: r.inflight + (len(chain) - r.matched(chain)) / self.blocks_per_request)
         # Affinity alone sends every popular prompt to one replica. The bound
         # makes it spill over ("consistent hashing with bounded loads").
         limit = math.ceil(self.load_factor * (sum(r.inflight for r in usable) + 1) / len(usable))

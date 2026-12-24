@@ -254,5 +254,5 @@ def picker_from_env() -> Picker:
         raise RuntimeError("set ROUTER_REPLICAS or ROUTER_DISCOVER")
     capacity = int(os.getenv("ROUTER_CAPACITY_BLOCKS", "4096"))
     return Picker(
-        [Replica(url, capacity) for url in urls], os.getenv("ROUTER_POLICY", "prefix"), float(os.getenv("ROUTER_LOAD_FACTOR", "1.25")), capacity
+        [Replica(url, capacity) for url in urls], os.getenv("ROUTER_POLICY", "prefix"), float(os.getenv("ROUTER_LOAD_FACTOR", "1.05")), capacity
     )

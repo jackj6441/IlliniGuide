@@ -48,17 +48,6 @@ def test_a_popular_prefix_spills_over_when_its_replica_is_busy() -> None:
     assert picker.pick(chain) is b
 
 
-def test_cost_policy_makes_a_limited_detour_for_a_hit() -> None:
-    a, b = Replica("a"), Replica("b")
-    chain = [bytes([n]) for n in range(16)]
-    a.remember(chain)
-    picker = Picker([a, b], "cost", blocks_per_request=4)  # the hit is worth 16 / 4 = 4 requests
-    a.inflight = 3
-    assert picker.pick(chain) is a
-    a.inflight = 5
-    assert picker.pick(chain) is b
-
-
 def test_round_robin_and_least_loaded() -> None:
     a, b = Replica("a"), Replica("b", inflight=3)
     turns = [Picker([a, b], "round_robin")]
