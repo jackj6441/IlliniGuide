@@ -1,0 +1,63 @@
+# For Prometheus: the router's own address, ready or not, because the autoscaler
+# needs the metric most when something is wrong.
+apiVersion: v1
+kind: Service
+metadata: { name: vllm-router-metrics }
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: { app: vllm-router }
+  ports: [{ name: http, port: 9000 }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: vllm-router }
+spec:
+  selector: { app: vllm-router }
+  ports: [{ name: http, port: 9000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: vllm-router }
+spec:
+  # One pod, on purpose: the memory of who holds which prefix lives in it. Two
+  # routers would work but see half the traffic each, so they match less.
+  # A replacement starts with an empty memory and relearns it from traffic.
+  replicas: 1
+  selector:
+    matchLabels: { app: vllm-router }
+  strategy:
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels: { app: vllm-router }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: router
+          image: illiniguide-router
+          ports: [{ name: http, containerPort: 9000 }]
+          env:
+            - { name: ROUTER_DISCOVER, value: "vllm:8000" }
+            - { name: ROUTER_POLICY, value: prefix }
+            # KV tokens of one replica / 128. This is for a 16 GB GPU slice; read
+            # "GPU KV cache size" in the vLLM log and change it for yours.
+            - { name: ROUTER_CAPACITY_BLOCKS, value: "186" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 100m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          readinessProbe:
+            # 503 until the first replica was up, then 200: see router/main.py.
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: { path: /live, port: http }  # a blocked event loop still accepts connections
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec: { command: [sleep, "5"] }

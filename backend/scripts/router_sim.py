@@ -1,0 +1,168 @@
+"""Compare routing policies on SIMULATED replicas, in virtual time.
+
+    python -m scripts.router_sim trace.json.gz --replicas 2,4,8
+
+Uses the router's real policy code and a recorded agent trace; only the engines
+are simulated (scripts/vllm_sim.py). Every policy gets the same sessions. It
+answers "which policy, and does that change with the number of replicas?", not
+"how fast is the GPU?".
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import heapq
+import json
+import random
+from collections.abc import Generator
+from concurrent.futures import ProcessPoolExecutor
+from itertools import count
+from pathlib import Path
+from typing import Any
+
+from router.policy import BLOCK_CHARS, POLICIES, Picker, Replica, prefix_hashes, prompt_text
+from scripts.agent_bench import ReplayConfig, session_plan, tagged
+from scripts.vllm_bench import mean_and_ci, percentile
+from scripts.vllm_sim import BLOCK_TOKENS, Engine, Sequence, Settings
+
+THINK_S = 10.0
+BASELINE = "least_loaded"  # what a normal load balancer can do
+Trace = list[dict[str, Any]]
+
+
+def chars_per_token(trace: Trace) -> float:
+    calls = [call for session in trace for turn in session["turns"] for call in turn]
+    return sum(len(prompt_text(c["request"])) for c in calls) / sum(c["prompt_tokens"] for c in calls)
+
+
+def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings) -> dict[str, float]:
+    engines = [Engine(settings) for _ in range(replicas)]
+    # The router guesses with blocks of characters; the engine has its own, finer
+    # blocks of tokens. So the simulated router can be wrong, as the real one.
+    ratio = chars_per_token(trace)
+    engine_block = round(BLOCK_TOKENS * ratio)
+    targets = [Replica(str(n), int(settings.kv_tokens * ratio / BLOCK_CHARS)) for n in range(replicas)]
+    # "prefix:1.1" sets the load factor.
+    policy, _, value = choice.partition(":")
+    picker = Picker(targets, policy, **({"load_factor": float(value)} if value else {}))
+    config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, 0, 15, "", "")
+    arrivals, chosen, run = session_plan(len(trace), config, rate, repeat)
+    turns: list[float] = []
+    ramp = duration / 6
+
+    def session(number: int) -> Generator[tuple[str, Any], float, None]:
+        """Yields ("sleep", seconds) and ("call", sequence); gets the time back."""
+        pauses = random.Random(f"{config.seed}-{rate}-{repeat}-{number}")  # as in agent_bench
+        now = arrivals[number]
+        for calls in trace[chosen[number]]["turns"]:
+            began = now
+            if began >= duration:
+                return
+            for call in calls:
+                yield "sleep", call["before_s"]
+                body = call["request"] | {"messages": tagged(call["request"]["messages"], f"{run}-{number}")}
+                now = yield "call", (prefix_hashes(body), Sequence(prefix_hashes(body, engine_block), call["prompt_tokens"], call["completion_tokens"]))
+            if ramp <= began < duration - ramp:
+                turns.append(now - began)
+            now = yield "sleep", pauses.expovariate(1 / THINK_S)
+
+    order = count()
+    events: list[tuple[float, int, str, Any]] = [(at, next(order), "start", session(n)) for n, at in enumerate(arrivals)]
+    heapq.heapify(events)
+    busy = [False] * replicas
+    expected = 0.0  # tokens the router believed to be cached
+    owners: list[dict[int, tuple[Any, Sequence]]] = [{} for _ in range(replicas)]
+
+    def push(at: float, kind: str, what: Any) -> None:
+        heapq.heappush(events, (at, next(order), kind, what))
+
+    while events:
+        now, _, kind, what = heapq.heappop(events)
+        if kind != "step":
+            try:  # a new generator accepts only None
+                action, value = what.send(now if kind == "resume" else None)
+            except StopIteration:
+                continue
+            if action == "sleep":
+                push(now + value, "resume", what)
+                continue
+            chain, seq = value
+            target = picker.pick(chain)
+            assert target is not None
+            n = targets.index(target)
+            expected += target.matched(chain) * BLOCK_CHARS / ratio
+            target.remember(chain)
+            target.inflight += 1
+            owners[n][id(seq)] = (what, seq)
+            engines[n].add(seq)
+            if not busy[n]:
+                busy[n] = True
+                push(now, "step", n)
+            continue
+        engine, took = engines[what], engines[what].step()
+        for key, (owner, seq) in list(owners[what].items()):
+            if seq.generated >= seq.max_tokens:
+                del owners[what][key]
+                targets[what].inflight -= 1
+                push(now + took, "resume", owner)
+        busy[what] = bool(engine.running or engine.waiting)
+        if busy[what]:
+            push(now + took, "step", what)
+    hits = sum(e.counters["prefix_cache_hits"] for e in engines)
+    return {
+        "turns": len(turns), "p50": percentile(turns, 50) or 0.0, "p95": percentile(turns, 95) or 0.0,
+        "slo": 100 * sum(t <= 15 for t in turns) / max(1, len(turns)),
+        "hit": 100 * hits / max(1, sum(e.counters["prefix_cache_queries"] for e in engines)),
+        "expected": 100 * expected / max(1, sum(e.counters["prefix_cache_queries"] for e in engines)),
+        "busiest": max(e.counters["generation_tokens"] for e in engines) * replicas / max(1, sum(e.counters["generation_tokens"] for e in engines)),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("trace", type=Path)
+    parser.add_argument("--replicas", default="2,4,8")
+    parser.add_argument("--rate-per-replica", default="0.2,0.3")
+    parser.add_argument("--duration", type=float, default=600)
+    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--policies", default=",".join(POLICIES))
+    parser.add_argument("--first-repeat", type=int, default=0, help="a repeat is a new set of arrivals: tune on others than you report")
+    parser.add_argument("--kv-tokens", type=int, default=Settings.kv_tokens)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--step-ms", type=float, default=Settings.step_ms)
+    parser.add_argument("--seq-ms", type=float, default=Settings.seq_ms)
+    parser.add_argument("--prefill-tok-s", type=float, default=Settings.prefill_tok_s)
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    trace = json.loads(gzip.decompress(args.trace.read_bytes()))
+    cases = [(n, float(r), p) for n in map(int, args.replicas.split(",")) for r in args.rate_per_replica.split(",") for p in args.policies.split(",")]
+    settings = Settings(args.kv_tokens, args.step_ms, args.seq_ms, args.prefill_tok_s)
+    rows = [f"SIMULATED engines, real routing code. Mean ± 95% interval over {args.repeats} arrival sequences of {args.duration:g} s "
+            f"(from repeat {args.first_repeat}); {settings}. The last two columns are differences from {BASELINE} "
+            "within the same arrivals.", "",
+            "| replicas | sessions/s each | policy | turns | turn p50 s | turn p95 s | turns <= 15 s % | prefix hit % | hit % the router expected | busiest / mean load | p50 change s | SLO change, points |",
+            "|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+
+    def interval(values: list[float], digits: int, sign: str = "") -> str:
+        mean, ci = mean_and_ci(values)
+        return f"{mean:{sign}.{digits}f} ± {ci or 0:.{digits}f}"
+
+    with ProcessPoolExecutor(args.workers) as pool:
+        jobs = {
+            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
+            for case in cases
+        }
+        for (n, rate, policy), futures in jobs.items():
+            runs = [f.result() for f in futures]
+            cells = [interval([r[key] for r in runs], digits) for key, digits in (("p50", 1), ("p95", 1), ("slo", 0), ("hit", 0), ("expected", 0), ("busiest", 2))]
+            base = [f.result() for f in jobs.get((n, rate, BASELINE), futures)]
+            cells += [interval([r[key] - b[key] for r, b in zip(runs, base, strict=True)], digits, "+") for key, digits in (("p50", 1), ("slo", 0))]
+            rows.append(f"| {n} | {rate:g} | {policy} | {sum(int(r['turns']) for r in runs)} | {' | '.join(cells)} |")
+            print(rows[-1], flush=True)
+    if args.out:
+        args.out.write_text("\n".join(rows) + "\n")
+
+
+if __name__ == "__main__":
+    main()

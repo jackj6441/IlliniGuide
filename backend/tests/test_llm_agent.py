@@ -8,6 +8,8 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.db.session import create_db_engine
+from app.observability.metrics import REGISTRY, observe_tool_calls
+from app.observability.request_log import current_request_id, logger
 from app.schemas import ChatRequest
 from app.services.advising_service import build_chat_response
 from app.services.advisor.catalog import load_catalog
@@ -92,7 +94,8 @@ def test_search_by_course_id_finds_what_it_opens(box):
 def test_search_leaves_out_an_unwanted_topic(box):
     wanted = {"subject": "ECE", "min_level": 400, "max_level": 400, "min_gpa": 3.3}
     assert "ECE 486" in box.call("search_courses", wanted)
-    assert "signal" not in box.call("search_courses", {**wanted, "avoid": "signals math"}).lower()
+    text = box.call("search_courses", {**wanted, "avoid": "signals math"})
+    assert text.startswith("Left out ") and "signal" not in text.split("\n", 1)[1].lower()
 
 
 def test_an_empty_search_says_which_filter_blocks_it(catalog):
@@ -314,3 +317,98 @@ def test_blind_pairs_hide_and_recover_the_system(tmp_path):
     ]
     (tmp_path / "ab" / "scores_x.json").write_text(json.dumps(judged))
     assert score(tmp_path / "ab")["all"] == {"turns": 20, "first": 2.0, "second": 5.0, "second_better": 20, "first_better": 0}
+
+
+def _sample(name, **labels):
+    return REGISTRY.get_sample_value(f"illiniguideserve_{name}", labels) or 0.0
+
+
+def test_agent_llm_calls_reach_the_llm_metrics(box):
+    # Regression: agent calls were counted as a generic tool only, so the LLM
+    # latency panel stayed empty while the agent was the only LLM user.
+    labels = {"backend": ScriptedModel.backend_name, "model": ScriptedModel.model_name}
+    latency, turns, calls = _sample("llm_latency_seconds_count", **labels), _sample("agent_turns_total", outcome="accepted"), _sample("agent_llm_calls_sum")
+
+    _, trace = ask(ScriptedModel(call("search_courses", about="embedded"), ChatMessage("Take **ECE 391** next.")), box)
+    observe_tool_calls(trace.tool_calls())
+
+    assert _sample("llm_latency_seconds_count", **labels) == latency + 2
+    assert _sample("agent_turns_total", outcome="accepted") == turns + 1
+    assert _sample("agent_llm_calls_sum") == calls + 2
+
+
+def test_an_answer_that_fails_twice_is_counted_as_rejected(box):
+    before = _sample("agent_turns_total", outcome="rejected")
+    ask(ScriptedModel(ChatMessage("Take **CS 999**."), ChatMessage("Take **CS 998**.")), box)
+    assert _sample("agent_turns_total", outcome="rejected") == before + 1
+
+
+# --- One id and one line per turn -----------------------------------------------
+
+
+def test_a_turn_logs_where_its_time_went(box, caplog, monkeypatch):
+    monkeypatch.setattr(logger, "propagate", True)
+    token = current_request_id.set("req-12345678")
+    try:
+        with caplog.at_level("INFO", logger=logger.name):
+            ask(ScriptedModel(call("course_details", course_ids=["CS 225"]), RuntimeError("engine gone")), box, "private question")
+    finally:
+        current_request_id.reset(token)
+    lines = [json.loads(r.message) for r in caplog.records]
+    turn = next(x for x in lines if "agent_turn" in x)
+    assert turn["agent_turn"] == "error"
+    assert [s["step"] for s in turn["steps"]] == ["llm_chat", "course_details", "llm_chat"]
+    assert turn["steps"][-1]["status"] == "error"
+    assert turn["duration_ms"] + len(turn["steps"]) >= turn["llm_ms"] + turn["tool_ms"]
+    assert {x["request_id"] for x in lines} == {"req-12345678"}
+    assert "private question" not in caplog.text
+
+
+def test_the_engine_gets_a_unique_id_that_starts_with_the_request_id():
+    seen = []
+
+    def server(request):
+        seen.append(request.headers.get("x-request-id"))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+
+    client = VLLMRemoteClient("http://llm", "m", transport=httpx.MockTransport(server))
+    say = lambda: asyncio.run(client.chat([{"role": "user", "content": "hi"}], []))  # noqa: E731
+    say()
+    token = current_request_id.set("req-12345678")
+    try:
+        say(), say()
+    finally:
+        current_request_id.reset(token)
+    assert seen[0] is None
+    assert all(i.startswith("req-12345678-") for i in seen[1:]) and seen[1] != seen[2]
+
+
+def test_a_closed_page_is_not_counted_as_an_error(box):
+    async def go():
+        class Slow(ScriptedModel):
+            async def chat(self, *args, **kwargs):
+                await asyncio.sleep(60)
+
+        task = asyncio.create_task(run_agent(Slow(), box, "hi", ToolTraceCollector()))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    count = lambda outcome: REGISTRY.get_sample_value("illiniguideserve_agent_turns_total", {"outcome": outcome}) or 0  # noqa: E731
+    before = count("cancelled"), count("error")
+    asyncio.run(go())
+    assert (count("cancelled"), count("error")) == (before[0] + 1, before[1])
+
+
+@pytest.mark.parametrize("said, hidden", [
+    ("which courses are about circuits?", False),
+    ("circuits, and please keep signals out of it", True),
+    ("I want signal courses, but no signal processing", True),
+    ("不想学信号", True),
+])
+def test_avoid_needs_a_student_who_turned_something_down(catalog, said, hidden):
+    box = Toolbox(catalog, [], said=said)
+    text = box.call("search_courses", {"about": "ECE 310", "avoid": "signal"})
+    # Hidden or not, the model is told, so that it can correct a wrong guess.
+    assert ("Left out" in text) is hidden and ("[about signal]" in text) is not hidden

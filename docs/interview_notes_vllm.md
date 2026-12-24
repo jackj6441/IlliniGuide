@@ -8,7 +8,7 @@ The purpose of this document is to survive interview questioning on the LLM serv
 
 ## Resume bullet (draft)
 
-> Built a self-hosted LLM/RAG serving platform on a UIUC H200 running Qwen2.5-7B-Instruct behind vLLM's OpenAI-compatible endpoint. Designed a three-stage pipeline — rule-based tool router → error-isolated tool dispatcher → intent-specific LLM synthesizer — with graceful degradation to template answers when the LLM or database is unavailable. Under 10 concurrent users, reduced median client-perceived TTFT from **472 ms (blocking) to 55 ms (streaming) — 9× faster** with identical total generation time and throughput. Instrumented per-tool timing and status through a single trace collector that also feeds the streaming SSE debug payload.
+> Built a self-hosted LLM/RAG serving platform on a UIUC H200 running Qwen2.5-7B-Instruct behind vLLM's OpenAI-compatible endpoint. Designed a three-stage pipeline — rule-based tool router → error-isolated tool dispatcher → intent-specific LLM synthesizer — with graceful degradation to template answers when the LLM or database is unavailable. Under 10 concurrent users, the first token reached the client after **55 ms (streaming, median)** instead of 472 ms for the full blocking answer; total generation time is the same. Instrumented per-tool timing and status through a single trace collector that also feeds the streaming SSE debug payload.
 
 Measured on ICRN H200, 47 counted requests per run, `scripts/benchmark.py`. Full numbers in the tradeoffs section.
 
@@ -74,17 +74,17 @@ Measured on ICRN H200, 47 counted requests per run, `scripts/benchmark.py`. Full
 > - weights: 7B × 2 bytes = 14 GB
 > - activations reserve: ~5 GB
 > - KV cache budget: 141 − 14 − 5 = 122 GB
-> - KV per token (Llama-like 7B, fp16): 2 × 32 layers × 32 heads × 128 head_dim × 2 bytes ≈ 512 KB
-> - total in-flight token capacity: 122 GB / 512 KB ≈ 250 K tokens
-> - at ~1000 tokens per request (prompt + generation) → ≈ 250 concurrent users
+> - KV per token: 2 (K and V) × 28 layers × 4 KV heads × 128 head_dim × 2 bytes = 56 KiB. Count **KV heads**, not attention heads: Qwen2.5-7B has 28 attention heads but only 4 KV heads (grouped-query attention).
+> - total in-flight token capacity: 122 GB / 56 KiB ≈ 2.1 M tokens
+> - at ~1000 tokens per request (prompt + generation) → ≈ 2,000 requests before KV runs out
 >
-> The number I report in benchmark results — {P95_TOTAL_MS} at concurrency 10 — is well inside that ceiling. If we saw KV cache utilization approach 100% at low concurrency, the answer would be "raise `--max-model-len`, lower `--gpu-memory-utilization`, or quantize the model," not "add more instances."
+> So on a full card, latency limits concurrency long before memory does, and the limit has to come from a load test against an SLO. On the 16 GB slice I use now it can be the other way round: Qwen3-8B-FP8 leaves 30,880 KV tokens, and 64 streams caused 82 preemptions. When KV usage nears 100% the fixes are more KV memory (**raise** `--gpu-memory-utilization`, a smaller or quantized model), fewer bytes per token (FP8 KV cache), admission control, or another replica. `--max-model-len` only caps one request's length; it doesn't add memory.
 
 **Q9. What does streaming actually improve?**
 
 > It changes *client-perceived* TTFT, not *server-side* TTFT. Server-side TTFT — the time vLLM takes to complete prefill and emit the first token — is unchanged. What streaming changes is *when the client observes that token*. Without streaming, the browser waits for `total_latency` (prefill + n × decode). With streaming, it observes the first token at approximately `server_TTFT + one_network_hop`.
 >
-> In my measurements on ICRN H200 at concurrency 10: **median TTFT was 55 ms on the streaming endpoint versus 472 ms on the blocking endpoint — a 9× reduction in perceived first-token latency**. The single-user baseline dropped further to ~23 ms because prefix caching made the system-prompt prefill effectively free. Median total latency was essentially identical between the two endpoints (~475 ms) — the token count and throughput are unchanged, only when the client sees them differs.
+> In my measurements on ICRN H200 at concurrency 10: **median TTFT was 55 ms on the streaming endpoint versus 472 ms on the blocking endpoint ** (same total latency; only the wait for the first visible token changes). The single-user baseline dropped further to ~23 ms because prefix caching made the system-prompt prefill effectively free. Median total latency was essentially identical between the two endpoints (~475 ms) — the token count and throughput are unchanged, only when the client sees them differs.
 
 **Q10. How is the LLM call error-handled?**
 
@@ -131,11 +131,7 @@ Measured on ICRN H200, 47 counted requests per run, `scripts/benchmark.py`. Full
 
 **Q15. Your streaming p95 TTFT was 4456 ms but p50 was only 55 ms — what happened?**
 
-> That's actually a really instructive result from my benchmark, and worth walking through. When 10 concurrent requests arrive simultaneously at a freshly-started vLLM, the prefill step for each request has to run — and prefill is compute-bound and largely serial per request. Each prefill takes ~440 ms on my setup, so the first request finishes its prefill and starts decoding in ~440 ms, the second in ~880 ms, and so on. The tenth request doesn't see its first token until ~4.4 seconds after it was submitted.
->
-> But that's a *transient* — the burst tail. Once those first ten requests enter the decode phase, continuous batching admits the *next* wave of requests into empty slots immediately, and their prefill runs in the tiny gap between decode iterations. TTFT for every request after the first cohort collapses to ~25-70 ms. In the per-request timeline I logged, you can see it: the first ten samples cluster around 4.4 s, the eleventh onward around 50 ms.
->
-> The right lesson: **raw p95 blends the burst tail into steady-state metrics**. For a production system you'd separate them — report cold-start p95 and steady-state p95 differently, and know your prefill capacity limits how sharp a burst the system can absorb before user-facing latency spikes. Fixes for the burst would be: pre-warming vLLM before opening traffic, or a queue with an explicit "prefill capacity" admission control.
+> I don't know for certain, and my first explanation was wrong. I had said that ten prefills ran one after another at ~440 ms each. But that would spread the first tokens over 440, 880, ... 4,400 ms, and the timeline shows all ten first requests together near 4.4 s, while warm requests took 23 ms. Requests that start late *together* point to one shared stall, such as a first-use import or compilation. I later found a stall like that in this project: the first `import transformers` took about a minute on the network disk. That run kept no scheduler trace, so I call it an open question. Since then the benchmark warms the server first, records vLLM's queue, prefill and decode time, and excludes the ramp from the percentiles.
 
 **Q16. Why do you report percentiles and not averages?**
 
@@ -147,7 +143,7 @@ Measured on ICRN H200, 47 counted requests per run, `scripts/benchmark.py`. Full
 
 - **httpx over the OpenAI Python SDK.** Fewer deps, explicit payload shape (easier to reason about in interview terms), no SDK opinion leaking into my code. Cost: I re-implemented SSE parsing (~30 lines) and retry (~40 lines) instead of getting them for free.
 - **Same class for `vllm_remote` and `external_debug`.** Both speak the OpenAI protocol, so the difference is only which env var provides the base URL. Cost: nothing significant; the small risk is that a future divergence in provider quirks forces a subclass split.
-- **No connection pool reuse in `VLLMRemoteClient`.** Each `generate` builds a fresh `httpx.AsyncClient`. Cost: a few ms per request for TLS handshake. Chose correctness-first for the C1 timeline; would add app-lifecycle-managed client for Phase E if measurements say it matters.
+- **The HTTP connection pool is per process and event loop.** `VLLMRemoteClient` keeps one pool per server address (`_shared_client`), so a call skips the TCP handshake. The cost is shared state that must be closed at shutdown.
 - **Rule-based router with a documented LLM-planner upgrade path.** Deterministic, testable, upgrade path clear. Cost: rule maintenance burden as new intents arrive; the eventual hybrid is a genuine next step, not a punt.
 - **Retry not applied to streams.** Streaming failures propagate. Cost: no automatic recovery from transient network errors mid-stream. Chose this because retrying a streaming decode either duplicates emitted content or discards it — neither is a clean UX.
 
@@ -180,7 +176,7 @@ Interpretation: prefix caching hit on the system prompt makes prefill essentiall
 | TTFT | 55 ms | 4456 ms | 4456 ms |
 | Total latency | 477 ms | 5051 ms | 5218 ms |
 
-Interpretation: the median (55 ms TTFT, 477 ms total) reflects steady-state after the first burst clears. The p95/p99 tails come from the initial cohort of 10 near-simultaneous requests queuing behind vLLM's largely-serial prefill step. See Q15 for the full walkthrough — the per-request timeline in the benchmark output splits cleanly into a first-cohort cluster around 4.4 s and a steady-state cluster around 50 ms.
+Interpretation: the median (55 ms TTFT, 477 ms total) is steady state. The p95/p99 come from the first ten requests, which all waited about 4.4 s together. The cause was not recorded; see Q15.
 
 ### Run 3: blocking, 10 concurrent users
 
@@ -193,7 +189,7 @@ Interpretation: on the blocking endpoint, TTFT and total latency are the same by
 
 ### Comparison — what the numbers actually say
 
-- **Streaming vs blocking, at steady state (p50):** TTFT drops from 472 ms to 55 ms — **9× faster perceived latency for the same total generation time**. This is the win.
+- **Streaming vs blocking, at steady state (p50):** TTFT drops from 472 ms to 55 ms for the same total generation time. That compares streaming with waiting for the whole answer, so it is a UX gain and not a faster engine.
 - **Streaming vs blocking, on p95:** streaming's p95 TTFT (4456 ms) is worse than blocking's p95 total (701 ms), but this is because the streaming benchmark captured a burst tail. It's not a design regression — see Q15.
 - **Total latency medians (~475 ms both endpoints):** throughput is unchanged by streaming, exactly as theory predicts.
 - **Cold-start note:** Run 2 was executed first, so the burst tail is a real cold-vLLM observation. Run 3 ran second on an already-warm engine, which is why its distribution is tighter.

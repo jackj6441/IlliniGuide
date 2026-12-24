@@ -1,0 +1,30 @@
+# Needs KEDA (https://keda.sh), which feeds the query into a normal HPA.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: { name: vllm }
+spec:
+  scaleTargetRef: { name: vllm }
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  # Without the metric: at least 2, and never fewer than now.
+  fallback: { failureThreshold: 3, replicas: 2, behavior: currentReplicasIfHigher }
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp: { stabilizationWindowSeconds: 0 }
+        # A new replica costs minutes of loading and an empty prefix cache.
+        scaleDown: { stabilizationWindowSeconds: 600, policies: [{ type: Pods, value: 1, periodSeconds: 120 }] }
+  triggers:
+    - type: prometheus
+      metricType: AverageValue
+      metadata:
+        # The full name: KEDA asks from its own namespace. With a short name the
+        # query fails and the fallback looks like a deliberate 2 replicas.
+        serverAddress: http://prometheus.vllm.svc:9090
+        # Requests in flight, not GPU utilization: that one is near 100% with a
+        # single request. Counted by the router, not by the engines: when the
+        # engines hang, their metrics vanish, the sum falls to zero, and the
+        # autoscaler removes replicas in the middle of an outage.
+        query: sum(router_inflight) + 8 * (sum(rate(router_rejections_total[2m])) or vector(0))
+        ignoreNullValues: "false"  # no data is a failure (see fallback), not zero load
+        threshold: "8"  # per replica

@@ -1,0 +1,12 @@
+{"layer": "q_proj", "scale": 0.0016305105527862906, "expected_scale": 0.0016305106026785715, "weight_error": 0.026497891172766685, "product_error": 0.037446729838848114}
+{"layer": "k_proj", "scale": 0.0009896414121612906, "expected_scale": 0.0009896414620535715, "weight_error": 0.02648511901497841, "product_error": 0.03748078644275665}
+{"layer": "v_proj", "scale": 0.00033351354068145156, "expected_scale": 0.00033351353236607144, "weight_error": 0.02652113325893879, "product_error": 0.037196431308984756}
+{"layer": "o_proj", "scale": 0.0007542201201431453, "expected_scale": 0.0007542201450892857, "weight_error": 0.026459084823727608, "product_error": 0.03769456595182419}
+{"layer": "gate_proj", "scale": 0.0012904575560241938, "expected_scale": 0.0012904575892857143, "weight_error": 0.02650899812579155, "product_error": 0.03764238953590393}
+{"layer": "up_proj", "scale": 0.0008065360016189516, "expected_scale": 0.0008065359933035714, "weight_error": 0.026531605049967766, "product_error": 0.03749987110495567}
+{"layer": "down_proj", "scale": 0.0009722028626129031, "expected_scale": 0.0009722028459821429, "weight_error": 0.02645002119243145, "product_error": 0.037444815039634705}
+{"layer": "qkv merged", "scale": 0.0016305105527862906, "expected_scale": 0.0016305106026785715, "weight_error": 0.026511864736676216, "product_error": 0.03729458153247833}
+{"layer": "gate_up merged", "scale": 0.0012904575560241938, "expected_scale": 0.0012904575892857143, "weight_error": 0.026519939303398132, "product_error": 0.03747666999697685}
+{"vllm": "0.19.1", "model": "Qwen/Qwen2.5-3B-Instruct", "quantization": "fp8", "fix": false, "layers_with_bias": 36, "layers_with_wrong_bias": 36, "worst_bias_error": 1.0, "finish_reason": "length", "text": "(garbage) e zro 在 zro  量gary 在嘞 在 zro 在 zro ..."}
+{"vllm": "0.19.1", "model": "Qwen/Qwen2.5-3B-Instruct", "quantization": "fp8", "fix": true, "layers_with_bias": 36, "layers_with_wrong_bias": 0, "worst_bias_error": 0.0, "finish_reason": "stop", "text": "A prerequisite course is a course that a student must successfully complete before enrolling in a specific course, often as a requirement for that course."}
+{"vllm": "0.19.1", "model": "Qwen/Qwen2.5-3B-Instruct", "quantization": null, "fix": false, "layers_with_bias": 36, "layers_with_wrong_bias": 0, "worst_bias_error": 0.0, "finish_reason": "stop", "text": "A prerequisite course is a course that a student must successfully complete before enrolling in a more advanced or specific course."}

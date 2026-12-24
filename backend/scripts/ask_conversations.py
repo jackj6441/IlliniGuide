@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -21,13 +22,17 @@ from app.schemas import ChatRequest
 from app.services.advising_service import build_chat_response
 
 
-async def run_one(conversation: dict, engine, slots: asyncio.Semaphore) -> dict:
+async def run_one(
+    conversation: dict, engine, slots: asyncio.Semaphore,
+    before_turn: Callable[[str, int], None] = lambda conversation_id, turn: None,
+) -> dict:
     history: list[str] = []
     answers: list[str] = []
     context = None
     turns = []
     async with slots:
-        for message in conversation["turns"]:
+        for number, message in enumerate(conversation["turns"]):
+            before_turn(conversation["id"], number)
             request = ChatRequest(
                 message=message, completed_courses=conversation.get("completed", []),
                 history=history[-6:], answers=answers[-6:], context=context, debug=True,

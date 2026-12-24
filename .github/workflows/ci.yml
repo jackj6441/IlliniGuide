@@ -70,6 +70,11 @@ jobs:
       - if: failure()
         run: docker compose logs --tail 100
       - run: kubectl kustomize infra/k8s > /dev/null
+      - run: kubectl kustomize infra/k8s-vllm/base > /dev/null && kubectl kustomize infra/k8s-vllm/sim > /dev/null
+      - run: >-
+          docker run --rm -v "$PWD/infra/k8s-vllm/base:/etc/prometheus" --entrypoint promtool prom/prometheus:v3.5.0
+          check config /etc/prometheus/prometheus.yml
+      - run: docker build -f backend/Dockerfile.router backend
 
   # The graph rewrite only. The CUDA kernel itself needs a GPU to test.
   fusion-pass:

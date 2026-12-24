@@ -1,0 +1,8 @@
+[vllm_bench] model=simulated label=k8s-sim
+[vllm_bench] load=  2/s ok=261 err=5 out_tok/s=193 ttft_p50=38ms tpot_p50=53.3ms
+[vllm_bench]   5x RemoteProtocolError: peer closed connection without sending complete message body (incomplete chunked read)
+**k8s-sim** — `simulated`
+
+| load | ok/err | req/s | out tok/s | TTFT p50/p99 ms | TPOT p50/p99 ms | E2E p50/p99 ms | goodput req/s | max KV % | max wait | prefix hit |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2/s | 261/5 | 1.93 | 193 | 38/2286 | 53.3/85.0 | 5423/8443 | 0.77 | – | – | – |

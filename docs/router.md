@@ -1,0 +1,202 @@
+# 多副本路由：把请求送到已有 KV cache 的副本
+
+Status: Implemented（路由器、测试、kind 部署）；多副本的效果只在**模拟引擎**上测过，见第 4 节；真机双副本见第 5 节
+
+## English summary
+
+A small router in front of several vLLM replicas. It hashes each prompt in 512-character blocks, remembers which blocks it sent where, and prefers the replica with the longest match unless that replica is above 1.05 times its fair share.
+
+- **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 4 points). The step-time model is fitted to one GPU replay; two other replays are predicted within 7%.
+- **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
+- **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
+- **Kubernetes:** tested in kind with simulated engines: scaling, a killed pod, lost metrics. No GPU node was available.
+
+## 1. 解决什么问题
+
+一个 agent turn 平均调用 LLM 两次以上，每次都重发系统提示、工具定义和整段对话。单个 vLLM 靠 prefix caching 跳过这部分 prefill。
+有了多个副本，普通负载均衡会把同一个对话的下一次调用送到没有这份 cache 的副本，prefill 重新算一遍，KV 也存两份。
+
+**初学者解释**：每个副本像一个记得刚读过什么的助教。同一个学生的追问，找回同一个助教最快；但如果他前面排了长队，换一个人更好。
+
+```text
+agent loop -> router :9000 -> vLLM replica 1..n
+                |  prefix_hashes(): tools + messages -> 每 512 字符一块的 hash 链
+                |  pick(): 匹配块数最多的副本，但它的在途请求不能超过平均的 1.05 倍
+                |  remember(): 记下这个副本现在大概有哪些块（LRU，有上限）
+```
+
+| 文件 | 负责什么 |
+|---|---|
+| `backend/router/policy.py` | 选副本；没有 HTTP，可以单独测试和仿真 |
+| `backend/router/main.py` | 代理、重试、健康检查、DNS 发现、指标 |
+| `backend/scripts/vllm_sim.py` | **模拟**的 vLLM：continuous batching、分块 prefill、KV 池、prefix cache、抢占 |
+| `backend/scripts/router_sim.py` | 虚拟时间里比较策略，使用真实的策略代码和录下的 agent trace |
+| `infra/k8s-vllm/` | vLLM、路由器、Prometheus、KEDA 的 manifests；`sim/` 用模拟引擎 |
+
+## 2. 设计取舍
+
+- **记忆是猜测。** 路由器看不到副本的 cache，只记得自己发过什么。猜错只损失时间，不影响正确性。更准的做法是订阅 vLLM 的 KV cache events，代价是多一条要维护的通道。
+- **亲和性必须有上限。** 只看 cache，热门前缀会压垮一个副本。上限（bounded load）让它溢出到别处。
+- **只在第一个响应字节之前重试，而且最多再试一次。** 连接被拒绝可以随便换副本；但请求一旦可能到达引擎，就要假设是它让引擎崩溃的。没有上限时，一个有毒的请求会依次打垮所有副本（审查用 4 个模拟引擎复现了）。 vLLM 的流式响应先发 header 再做 prefill，所以看到 header 不算成功；拿到第一个字节后才算。之后再出错就如实报错，因为客户端已经收到一半答案。
+- **客户端离开就取消上游请求**，包括还在 prefill 的时候，否则 GPU 在为没人看的答案工作。
+- **有活却不出字节的副本要摘除**，即使 `/health` 是 200（见 Q7）。
+- **一次慢响应不摘除副本**，连续 3 次失败才摘；连接被拒绝是确定的，立刻摘。请求失败和健康检查失败**分开计数**：否则每 2 秒一次成功的 `/health` 会把请求失败清零，坏副本永远留在里面。因请求失败被摘的副本冷却 10 秒。恢复后清空对它的记忆，因为重启后 cache 是空的。
+- **路由器只有一个 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，匹配会变差。它重启后从流量里重新学。
+- **为什么不用现成的**（vLLM production-stack、llm-d、NVIDIA Dynamo）：生产里应该用。这里自己写是为了能解释每一步，也没有新的依赖。
+
+## 3. 仿真可信吗
+
+模拟引擎的步长公式只用**一次**真机回放（repeat 0）拟合，另外两次用来检验。到达时间、停顿和 trace 完全相同，Qwen3-14B-AWQ，单副本，turn 延迟：
+
+| repeat | sessions/s | 真机 p50 / p95 / ≤15 s | 仿真 p50 / p95 / ≤15 s |
+|---|---:|---|---|
+| 0（拟合用） | 0.2 | 9.0 / 15.1 s / 94% | 8.6 / 15.5 s / 94% |
+| 0（拟合用） | 0.3 | 13.9 / 30.8 s / 54% | 14.4 / 32.1 s / 54% |
+| 1 | 0.2 | 10.5 / 18.9 s / 74% | 10.5 / 18.2 s / 76% |
+| 1 | 0.3 | 15.5 / 40.1 s / 44% | 16.0 / 39.4 s / 46% |
+| 2 | 0.2 | 6.9 / 12.6 s / 96% | 6.8 / 12.0 s / 100% |
+| 2 | 0.3 | 11.5 / 21.5 s / 70% | 10.8 / 22.9 s / 63% |
+
+没有参与拟合的回放上，p50 和 p95 的误差都在 7% 以内，达标率最多差 7 个百分点。这两次没有用来拟合参数，但我在修正模拟器时看过它们，所以不是严格的盲测。
+
+**第一版差得多（最多 45%）。** 外部视角的审查要求我拿命中率对比，才发现原因：我假设 4 个字符是一个 token，而这份 trace 是 3.6 个，所以每个 prompt 尾部有一截永远不会命中，prefill 被高估。同一次审查还指出，模拟器会在发生抢占的同一步接纳新请求，而 vLLM 不会。现在引擎按 32 token 一块缓存，路由器仍按 512 字符一块猜，两者的误差也在仿真里。
+
+路由通过 prefix 命中起作用，所以命中也要对得上：0.2 sessions/s 时真机 75–77%，仿真 74–76%。0.3 时 vLLM 的计数器有偏（见 [vllm_internals.md](vllm_internals.md) §2），不能直接比。两个副本的真机命中率见第 5 节，更多副本没有真机数据。
+
+## 4. 仿真结果（SIMULATED）
+
+每次 600 秒，5 组新的到达序列，均值 ± 95% 区间。最后一列是和 least-loaded 在**同一组到达**上的差，结论看这一列。
+
+每副本 0.2 sessions/s：
+
+| 副本 | 策略 | turn p50 | turn p95 | ≤15 s | prefix 命中 | 达标率差 |
+|---:|---|---:|---:|---:|---:|---:|
+| 2 | round-robin | 13.5 s | 31 s | 61% | 67% | −10 ± 7 点 |
+| 2 | least-loaded | 11.4 s | 25 s | 71% | 71% | |
+| 2 | **prefix** | 10.4 s | 23 s | 78% | 75% | **+7 ± 3 点** |
+| 4 | round-robin | 15.9 s | 37 s | 47% | 62% | −18 ± 8 点 |
+| 4 | least-loaded | 12.7 s | 28 s | 64% | 68% | |
+| 4 | **prefix** | 10.4 s | 22 s | 79% | 75% | **+15 ± 3 点** |
+| 8 | round-robin | 16.7 s | 38 s | 42% | 59% | −19 ± 3 点 |
+| 8 | least-loaded | 13.1 s | 28 s | 62% | 65% | |
+| 8 | **prefix** | 10.0 s | 21 s | **82%** | 75% | **+20 ± 4 点** |
+
+- 副本越多，普通负载均衡的命中率越低（round-robin 67 → 59%），因为一个对话碰巧回到原副本的概率是 1/n。前缀路由保持 75%，和单副本一样。
+- 路由器自己估计的命中率和引擎的实际值只差 1–4 个百分点（完整表格里有）。
+- **过载时救不了。** 每副本 0.3 sessions/s、持续 600 秒时队列一直在涨，最好的策略也只有 20–24% 达标，应该扩容。第 3 节里同样负载的单副本达标率更高，是因为那里只跑 120 秒。
+- **收益取决于 prefill 有多贵。** 4 副本时，prefill 速度减半（1,300 tok/s），达标率 4 → 15%；加倍（5,200 tok/s）只有 89 → 92%。大 GPU、短 prompt 的场景不值得为路由增加复杂度。
+- **上限必须紧。** 另一组到达序列上比较过 1.05、1.25 和 2：8 副本过载时，1.25 让最忙的副本多 16% 负载，p50 比 least-loaded **慢** 16 秒；设为 2 则请求挤在一半的副本上，完全不可用。
+
+完整表格和调参记录：[simulated_policies.md](../artifacts/router/simulated_policies.md)。
+
+## 5. 真机：同一块 GPU 上的两个副本
+
+`scripts/router_matrix.sh`：两个 vLLM（Qwen3-4B-AWQ，各约 28k KV tokens）共用一块 MIG slice，前面是真实的路由器。0.4 sessions/s，同一组到达，3 次重复，每种策略都重新启动引擎。
+
+| 策略 | turn p50 | turn p95 | ≤15 s | 命中，真机 | 命中，仿真 | prefill / 调用 | decode / 调用 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| round-robin | 9.0 s | 18.6 s | 86% | 67% | 67% | 0.34 s | 4.31 s |
+| least-loaded | 8.6 s | 16.7 s | 91% | 73% | 71% | 0.30 s | 3.93 s |
+| **prefix** | 8.0 s | 16.3 s | 91% | **76%** | 75% | 0.28 s | 3.79 s |
+
+- **命中率和仿真一致**（相差不超过 2 个百分点）。这是多副本仿真里唯一没有被单副本回放检验过的环节，所以很重要。仿真那一列来自第 4 节的 2 副本，模型和负载不同，但命中率主要取决于路由和 trace。
+- **延迟上，这里不能说 prefix 比 least-loaded 好**：p50 差 −0.6 ± 0.8 s，达标率差 0 ± 7 点，只有 prefill 的差（−0.02 ± 0.01 s）是清楚的。两个副本时，仿真预测的差距本来就最小；这台机器也没到拥塞点（没有排队）。
+- round-robin 明显更差：decode 每次多 0.52 ± 0.07 s，因为请求分布不均，而且被重复的 prefill 打断。
+- 两个引擎抢同一块 GPU，所以这里**没有**测到“加副本能加吞吐”。8 副本 +20 点的结论仍然只来自仿真。
+
+## 6. Kubernetes（kind，模拟引擎）
+
+`RATE=2 DURATION=130 KILL_AT=85 bash scripts/k8s_vllm_test.sh OUT`：开环负载，中途强制删除一个 vLLM Pod。
+
+| 时间 | 事件 |
+|---|---|
+| 0 s | 1 个副本 |
+| 25 s | KEDA 把目标改为 2 |
+| 46 s | 2 个副本就绪（含模拟的 20 s 加载） |
+| 87 s | 强制删除一个 Pod，它正在流式输出 5 个请求 |
+| 160 s | 负载结束后缩回 1 |
+
+266 个请求，261 个成功，失败的正是那 5 个：客户端已经收到一半答案，不能换个副本重来。更早一次同样的测试里，被删的 Pod 上只有 1 个请求，而且还没输出，路由器把它转走了，0 失败。应用里的 agent 用非流式调用，第一个字节就是整个答案，所以它的请求在这种情况下都能重试。
+延迟数字没有意义（笔记本 CPU 上的模拟引擎），所以不列。原始记录在 `artifacts/router/k8s_kind_simulated/`。
+
+**监控中断时会不会缩容？** `METRIC_OUTAGE=1` 在 3 个副本运行时停掉 Prometheus：
+
+| KEDA fallback | 结果 |
+|---|---|
+| 默认（`static`，2 个副本） | 20 秒内从 3 缩到 2（测试用的缩容窗口是 20 秒，正式配置是 10 分钟） |
+| `currentReplicasIfHigher` | 90 秒内一直是 3 |
+
+跑起来才发现的三个错误，只看 YAML 都看不出来：
+
+1. KEDA 在自己的 namespace 里解析不了 `prometheus`，查询一直失败。fallback 让它保持 2 个副本，看起来像正常扩容。改用完整域名，测试脚本现在检查 fallback 状态。
+2. 扩容指标原来来自引擎。引擎卡住时指标消失，求和变成 0，HPA 在故障中途缩容。改为路由器的在途数，并把“没有数据”当作故障。
+3. 机器过载时所有健康检查一起超时，路由器直接回 503。现在所有副本都不健康时仍然试一下（Envoy 叫 panic mode）。
+
+**没有验证的部分**：GPU 节点、`nvidia.com/gpu` 调度、真实镜像和模型加载时间。
+
+几个容易被问到的选择：
+
+| 选择 | 原因 |
+|---|---|
+| 按在途请求数扩容，不按 GPU 利用率 | 只有一个请求时 GPU 利用率也接近 100%；只看 waiting 则用户已经在等了才扩 |
+| 在途数取自路由器，不取自引擎 | 第一次测试里引擎卡住，指标消失，求和变成 0，HPA 在故障中途从 4 缩到 1 |
+| headless Service + 路由器自己选 | 普通 Service 按连接随机分，无法利用 cache |
+| `maxSurge: 0` | GPU 节点通常没有空位放多余的副本 |
+| preStop sleep 60 s，加 `--shutdown-timeout 80` | DNS 结果最多缓存 30 s，这期间还会有新请求；没有第二个参数，vLLM 收到 SIGTERM 会立刻中止所有请求 |
+| readinessProbe 用 `/ready`，不用 `/health` | 所有检查都失败时路由器仍在尝试；如果这时 Pod 变成 unready，请求就到不了它（监控用的 Service 设了 `publishNotReadyAddresses`，不受影响） |
+| 路由器的 livenessProbe 用 HTTP `/live`，不用 TCP | event loop 卡住时，内核仍会接受 TCP 连接 |
+| 扩容查询加上被拒绝的请求 | 所有副本快速失败时在途数是 0，看起来像没有负载 |
+| KEDA fallback 用 `currentReplicasIfHigher` | 默认行为是把副本数**设为** 2：指标丢失时，4 个忙碌的副本会被缩掉一半 |
+| startupProbe 最长 20 分钟 | 模型加载要几分钟，livenessProbe 不能在此期间重启它 |
+| scale-down 窗口 10 分钟 | 新副本要重新加载模型，而且 cache 是空的 |
+
+## 7. 怎么运行
+
+```bash
+cd backend && ROUTER_REPLICAS=http://localhost:8000,http://localhost:8100 .venv/bin/uvicorn --factory router.main:create_app --port 9000
+```
+
+```bash
+cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test_vllm_sim.py tests/test_router_sim.py
+```
+
+后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 128，记得太多会去追已经被淘汰的 cache。
+
+## Interview Notes
+
+### Resume bullet
+
+见 [resume_bullets.md](resume_bullets.md)。要写明 simulated。
+
+### 60-second explanation
+
+> "One vLLM engine reuses the KV cache of a shared prefix, but with several replicas a normal load balancer sends the next call of the same conversation somewhere else. I wrote a small router that hashes the prompt in blocks, remembers which blocks it sent to which replica, and prefers the longest match as long as that replica isn't above 1.05 times its fair share. I tested policies on a simulated engine fitted to one replay on a real H200 slice and checked against others. My first bound, 1.25, was actually worse than least-loaded under overload, because it skewed the load. That taught me that cache affinity and load balance have to be traded explicitly."
+
+### Deep-dive questions
+
+1. *(L1) prefix cache 存的是什么？*
+   Answer: 每个 token 的 K、V 张量，按 16 个 token 一块存，用“这块内容 + 前面所有块”的 hash 查找，所以只有从头开始完全相同的部分能复用。
+2. *(L2) 为什么不用 session id 做 sticky routing？*
+   Answer: 简单而且常常够用，但它不知道不同会话也共享系统提示，会话长短不同会造成倾斜，副本消失时整个会话要重新分配。hash 链把这些统一处理。
+3. *(L2) 路由器的记忆和真实 cache 不一致怎么办？*
+   Answer: 只会多算 prefill。记忆的容量按副本的 KV 大小设定，并用同样的“末尾块先淘汰”顺序，让两者接近。
+4. *(L3) 负载过高时前缀路由为什么可能有害？*
+   Answer: 省下的 prefill 是有限的，排队时间没有上限。仿真里倾斜 16% 就足以让最忙的副本先排队，p50 反而比 least-loaded 慢 16 秒。
+5. *(L3) 路由器挂了怎么办？*
+   Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，并按 session hash 把流量固定到其中一个。
+
+6. *(L3) 仿真只用一个副本拟合，凭什么相信多副本的结论？*
+   Answer: 单副本的延迟在两组没参与拟合的回放上误差不到 7%，命中率也对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
+7. *(L3) 一个引擎卡住了，`/health` 还是 200，但不出 token，怎么办？*
+   Answer: 这叫 gray failure。路由器累计每个副本“有活却没有输出”的时间，满 20 秒判定卡死，移出 100 秒，把还没收到首字节的请求转走。有两个容易错的地方，我第一版都错了：（1）客户端超时比判定时间短时，每次断开都会让计时归零，卡死的副本永远不被发现，所以时间要**跨请求累计**；（2）不用流式的长回答本来就没有字节，会误杀健康的副本，所以静默 10 秒后再读引擎的 `generation_tokens_total`，它在涨就不算卡死。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本仍在出 token；按请求超时会在过载时引发重试风暴。已经输出一半的流不会转走。
+8. *(L3) 为什么扩容目标是每副本 8 个在途请求？*
+   Answer: 取在延迟拐点之前，不是显存极限。显存：30.3k KV tokens，共享的系统提示和工具 1.8k 只存一份，每次调用自己占约 1.6k，最多约 17 个（实测最高 18–19）。延迟：用 Little's law，每秒调用数 × 每次调用的时间：0.2 sessions/s 时 1.17 × 4.45 ≈ 5 个在途，达标率 88%；0.3 时 1.75 × 7.23 ≈ 13 个，只有 56%。拐点在两者之间，所以取 8。新副本要几分钟才能用，等到排队再扩就晚了。这是按默认配置测的，开 n-gram 后每次调用更短，8 偏保守。
+
+### Failure modes
+
+- 审查发现第一版在收到 header 后就认为成功，副本在 prefill 中途崩溃时请求会丢；现在等第一个字节。
+- 客户端在第一个 chunk 之前断开时，generator 从未启动，它的 `finally` 不会执行，在途计数永远多 1。释放现在放在 response 对象里。
+
+### Student TODO
+
+用 `python -m scripts.router_sim <trace> --policies prefix:1.0,prefix:1.05,prefix:2` 预测再验证：上限为 1.0 时命中率会降多少，为什么不会降到 round-robin 的水平？

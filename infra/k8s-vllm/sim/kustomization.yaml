@@ -1,0 +1,34 @@
+# The same setup with SIMULATED engines instead of GPUs, for kind.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vllm
+resources: [../base]
+patches:
+  - target: { kind: Deployment, name: vllm }
+    patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: vllm }
+      spec:
+        template:
+          spec:
+            containers:
+              - name: vllm
+                image: illiniguide-router
+                command: [uvicorn, --factory, "scripts.vllm_sim:create_app", --host, 0.0.0.0, --port, "8000", --no-access-log]
+                args: []
+                env:
+                  - { name: SIM_STARTUP_S, value: "20" }
+                resources:
+                  $patch: replace
+                  requests: { cpu: 100m, memory: 96Mi }
+                  limits: { memory: 256Mi }
+                startupProbe: { periodSeconds: 1 }
+                readinessProbe: { periodSeconds: 2 }
+  - target: { kind: ScaledObject, name: vllm }
+    patch: |
+      # Shorter, so that a test sees the scale-down.
+      - { op: replace, path: /spec/advanced/horizontalPodAutoscalerConfig/behavior/scaleDown, value: { stabilizationWindowSeconds: 20, policies: [{ type: Pods, value: 2, periodSeconds: 15 }] } }
+      - { op: add, path: /spec/pollingInterval, value: 5 }
+images:  # again: the base's own rewrite ran before the patch above
+  - { name: illiniguide-router, newTag: local }

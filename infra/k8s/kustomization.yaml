@@ -18,7 +18,8 @@ configMapGenerator:
       - LLM_BACKEND=evidence_only
       - VLLM_BASE_URL=
       - MODEL_NAME=
-      # Per pod: the vLLM server sees replicas x this value.
+      # Per pod: the vLLM server sees replicas x this value. 32 suits evidence_only;
+      # with Qwen3-8B on the 16 GB slice use 4 (2 pods x 4 = 8).
       - CHAT_MAX_INFLIGHT=32
       - CHAT_QUEUE_TIMEOUT_S=2
 images:

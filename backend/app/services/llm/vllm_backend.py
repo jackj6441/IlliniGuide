@@ -18,9 +18,11 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any, Literal
+from uuid import uuid4
 
 import httpx
 
+from app.observability.request_log import current_request_id
 from app.services.llm.circuit_breaker import CircuitBreaker
 from app.services.llm.client import (
     BACKEND_VLLM_REMOTE,
@@ -316,6 +318,10 @@ class VLLMRemoteClient:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        if request_id := current_request_id.get():
+            # vLLM uses the header as its own id, which must be unique: a turn
+            # makes several calls. The common beginning still finds them all.
+            headers["X-Request-ID"] = f"{request_id}-{uuid4().hex[:6]}"
         return headers
 
     def _parse_response(

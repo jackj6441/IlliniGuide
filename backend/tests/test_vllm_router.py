@@ -1,0 +1,563 @@
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from router.main import create_app
+from router.policy import BLOCK_CHARS, Picker, Replica, prefix_hashes
+
+
+def chat(*contents: str, system: str = "s" * 2000) -> dict:
+    return {"model": "m", "messages": [{"role": "system", "content": system}, *({"role": "user", "content": c} for c in contents)]}
+
+
+# --- policy ----------------------------------------------------------------
+
+
+def test_a_longer_conversation_extends_the_chain() -> None:
+    first, longer = prefix_hashes(chat("a" * 1000)), prefix_hashes(chat("a" * 1000, "b" * 1000))
+    assert longer[: len(first)] == first and len(longer) > len(first)
+
+
+def test_an_early_change_changes_every_later_hash() -> None:
+    one, two = prefix_hashes(chat("x" * 3000)), prefix_hashes(chat("x" * 3000, system="t" + "s" * 1999))
+    assert not set(one) & set(two)
+
+
+def test_other_tools_or_model_do_not_match() -> None:
+    body = chat("hi")
+    assert prefix_hashes(body)[0] != prefix_hashes(body | {"tools": [{"name": "t"}]})[0]
+    assert prefix_hashes(body)[0] != prefix_hashes(body | {"model": "other"})[0]
+
+
+def test_prefix_policy_returns_to_the_replica_with_the_cache() -> None:
+    picker = Picker([Replica("a"), Replica("b"), Replica("c")])
+    chain = prefix_hashes(chat("q" * 2000))
+    home = picker.pick(chain)
+    home.remember(chain)
+    assert all(picker.pick(chain) is home for _ in range(5))
+
+
+def test_a_popular_prefix_spills_over_when_its_replica_is_busy() -> None:
+    a, b = Replica("a"), Replica("b")
+    chain = prefix_hashes(chat("q" * 2000))
+    a.remember(chain)
+    picker = Picker([a, b], load_factor=1.25)
+    a.inflight, b.inflight = 6, 1  # limit = ceil(1.25 * 8 / 2) = 5
+    assert picker.pick(chain) is b
+
+
+def test_round_robin_and_least_loaded() -> None:
+    a, b = Replica("a"), Replica("b", inflight=3)
+    turns = [Picker([a, b], "round_robin")]
+    assert {turns[0].pick([]).url for _ in range(2)} == {"a", "b"}
+    assert all(Picker([a, b], "least_loaded").pick([]) is a for _ in range(3))
+
+
+def test_unhealthy_and_excluded_replicas_are_not_used() -> None:
+    a, b = Replica("a", healthy=False), Replica("b")
+    picker = Picker([a, b])
+    assert picker.pick([]) is b
+    assert picker.pick([], exclude=[b]) is a  # better than refusing
+    assert picker.pick([], exclude=[a, b]) is None
+
+
+def test_memory_keeps_the_shared_beginning_longest() -> None:
+    replica = Replica("a", capacity_blocks=3)
+    replica.remember([b"1", b"2", b"3", b"4", b"5"])
+    assert replica.matched([b"1", b"2", b"3", b"4", b"5"]) == 3
+
+
+@pytest.mark.parametrize("bad", [{"policy": "magic"}, {"load_factor": 0.5}])
+def test_bad_settings_are_rejected(bad) -> None:
+    with pytest.raises(ValueError):
+        Picker([Replica("a")], **bad)
+
+
+# --- HTTP ------------------------------------------------------------------
+
+
+class Stream(httpx.AsyncByteStream):
+    def __init__(self, chunks, error=None):
+        self.chunks, self.error, self.closed = chunks, error, False
+
+    async def __aiter__(self):
+        for chunk in self.chunks:
+            yield chunk
+        if self.error:
+            raise self.error
+
+    async def aclose(self):
+        self.closed = True
+
+
+def setup(handler, policy="prefix"):
+    replicas = [Replica("http://a"), Replica("http://b")]
+    app = create_app(Picker(replicas, policy), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    return replicas, httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router")
+
+
+@pytest.mark.anyio
+async def test_the_answer_is_passed_through_and_counted() -> None:
+    seen = []
+
+    def handler(request):
+        seen.append((request.url.host, json.loads(request.content), request.headers.get("authorization"), request.headers.get("cookie")))
+        return httpx.Response(200, stream=Stream([b"data: 1\n\n", b"data: [DONE]\n\n"]), headers={"content-type": "text/event-stream"})
+
+    replicas, client = setup(handler)
+    body = chat("q" * BLOCK_CHARS)
+    answers = [await client.post("/v1/chat/completions", json=body, headers={"authorization": "Bearer k", "cookie": "c"}) for _ in range(3)]
+
+    assert answers[0].text == "data: 1\n\ndata: [DONE]\n\n"
+    assert answers[0].headers["content-type"].startswith("text/event-stream")
+    assert len({host for host, *_ in seen}) == 1  # same prompt, same replica
+    assert seen[0][1] == body and seen[0][2] == "Bearer k" and seen[0][3] is None
+    assert all(r.inflight == 0 for r in replicas)
+    metrics = (await client.get("/metrics")).text
+    assert f'router_requests_total{{replica="http://{seen[0][0]}",status="200"}} 3.0' in metrics
+    blocks = len(prefix_hashes(body))
+    assert f"router_matched_blocks_total {2 * blocks:.1f}" in metrics and f"router_prompt_blocks_total {3 * blocks:.1f}" in metrics
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("failure", ["connect", 503])
+async def test_a_failure_before_the_first_byte_moves_to_another_replica(failure) -> None:
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        if len(hosts) == 1:
+            if failure == "connect":
+                raise httpx.ConnectError("refused")
+            return httpx.Response(failure, stream=Stream([]))
+        return httpx.Response(200, stream=Stream([b'{"ok": true}']))
+
+    replicas, client = setup(handler)
+    answer = await client.post("/v1/chat/completions", json=chat("hi"))
+
+    assert answer.json() == {"ok": True} and len(set(hosts)) == 2
+    assert all(r.inflight == 0 for r in replicas)
+    # A refused connection means the replica is gone; 503 only means it is busy.
+    assert sum(not r.healthy for r in replicas) == (failure == "connect")
+
+
+@pytest.mark.anyio
+async def test_no_replica_left_is_a_503_and_not_ready() -> None:
+    def handler(request):
+        raise httpx.ConnectError("refused")
+
+    _, client = setup(handler)
+    answer = await client.post("/v1/chat/completions", json=chat("hi"))
+    assert answer.status_code == 503 and answer.headers["retry-after"] == "2"
+    assert (await client.get("/health")).status_code == 503
+
+
+@pytest.mark.anyio
+async def test_a_client_error_is_not_retried() -> None:
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(400, stream=Stream([b'{"error": "too long"}']))
+
+    replicas, client = setup(handler)
+    answer = await client.post("/v1/chat/completions", json=chat("hi"))
+    assert answer.status_code == 400 and len(calls) == 1 and all(r.healthy for r in replicas)
+
+
+@pytest.mark.anyio
+async def test_a_broken_stream_is_not_replayed_on_another_replica() -> None:
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(200, stream=Stream([b"half"], httpx.ReadError("gone")))
+
+    replicas, client = setup(handler)
+    with pytest.raises(httpx.HTTPError):
+        await client.post("/v1/chat/completions", json=chat("hi"))
+    assert len(calls) == 1 and all(r.inflight == 0 for r in replicas)
+    # One broken stream is a warning; three failures in a row take a replica out.
+    assert sorted(r.request_failures for r in replicas) == [0, 1] and all(r.healthy for r in replicas)
+
+
+@pytest.mark.anyio
+async def test_a_replica_that_dies_after_the_headers_is_replaced() -> None:
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        if len(hosts) == 1:
+            return httpx.Response(200, stream=Stream([], httpx.ReadError("gone")))
+        return httpx.Response(200, stream=Stream([b"answer"]))
+
+    replicas, client = setup(handler)
+    answer = await client.post("/v1/chat/completions", json=chat("hi"))
+    assert answer.text == "answer" and len(set(hosts)) == 2 and all(r.inflight == 0 for r in replicas)
+
+
+@pytest.mark.anyio
+async def test_a_client_that_leaves_during_the_prefill_cancels_the_upstream_call() -> None:
+    started, leave, cancelled = asyncio.Event(), asyncio.Event(), []
+
+    async def handler(request):
+        started.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            cancelled.append(1)
+            raise
+
+    replicas = [Replica("http://a")]
+    app = create_app(Picker(replicas), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    messages = [{"type": "http.request", "body": json.dumps(chat("hi")).encode()}]
+
+    async def receive():
+        if messages:
+            return messages.pop()
+        await leave.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        pass
+
+    scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [], "query_string": b"", "asgi": {"version": "3.0"}}
+    task = asyncio.create_task(app(scope, receive, send))
+    await asyncio.wait_for(started.wait(), 5)
+    leave.set()
+    await asyncio.wait_for(task, 5)
+    await asyncio.sleep(0)
+    assert cancelled and replicas[0].inflight == 0
+
+
+@pytest.mark.anyio
+async def test_three_failed_health_checks_take_a_replica_out(monkeypatch) -> None:
+    monkeypatch.setattr("router.main.HEALTH_INTERVAL_S", 0.01)
+    checks = []
+
+    def handler(request):
+        checks.append(1)
+        return httpx.Response(500)
+
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    async with app.router.lifespan_context(app):
+        while replica.healthy:
+            assert len(checks) <= 3
+            await asyncio.sleep(0.001)
+    assert replica.failures >= 3
+
+
+@pytest.mark.anyio
+async def test_a_client_that_leaves_frees_the_slot_and_closes_upstream() -> None:
+    class Slow(Stream):
+        async def __aiter__(self):
+            yield b"first"
+            await asyncio.sleep(30)
+
+    stream = Slow([])
+    replicas = [Replica("http://a")]
+    app = create_app(Picker(replicas), httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=stream))))
+    first, leave = asyncio.Event(), asyncio.Event()
+    body, sent = json.dumps(chat("hi")).encode(), []
+
+    async def receive():
+        if not sent or sent[0] != "body":
+            sent.insert(0, "body")
+            return {"type": "http.request", "body": body}
+        await leave.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message.get("body"):
+            first.set()
+
+    scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [], "query_string": b"", "asgi": {"version": "3.0", "spec_version": "2.0"}}
+    task = asyncio.create_task(app(scope, receive, send))
+    await asyncio.wait_for(first.wait(), 5)
+    assert replicas[0].inflight == 1
+    leave.set()
+    await asyncio.wait_for(task, 5)
+    assert replicas[0].inflight == 0 and stream.closed
+
+
+@pytest.mark.anyio
+async def test_a_client_that_leaves_before_the_first_byte_frees_the_slot() -> None:
+    # The generator never starts here, so its own cleanup would not run.
+    stream = Stream([b"x"])
+    replicas = [Replica("http://a")]
+    app = create_app(Picker(replicas), httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=stream))))
+    body = json.dumps(chat("hi")).encode()
+
+    sent = []
+
+    async def receive():
+        if sent:
+            await asyncio.Event().wait()
+        sent.append(1)
+        return {"type": "http.request", "body": body}
+
+    async def send(message):
+        raise OSError("client is gone")
+
+    scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [], "query_string": b"", "asgi": {"version": "3.0", "spec_version": "2.4"}}
+    with pytest.raises(Exception):
+        await app(scope, receive, send)
+    assert replicas[0].inflight == 0 and stream.closed
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("content", [b"not json", b"[1]"])
+async def test_a_bad_body_is_a_400(content) -> None:
+    _, client = setup(lambda r: httpx.Response(200))
+    assert (await client.post("/v1/chat/completions", content=content)).status_code == 400
+
+
+def test_update_keeps_the_memory_of_known_replicas() -> None:
+    old = Replica("http://a")
+    old.remember([b"1"])
+    picker = Picker([old, Replica("http://b")])
+    picker.update(["http://a", "http://c"])
+    assert picker.replicas[0] is old and old.matched([b"1"]) == 1
+    assert [(r.url, r.healthy) for r in picker.replicas] == [("http://a", True), ("http://c", False)]
+
+
+@pytest.mark.anyio
+async def test_the_router_follows_the_service(monkeypatch) -> None:
+    monkeypatch.setattr("router.main.HEALTH_INTERVAL_S", 0.005)
+    pods = ["http://a"]
+
+    async def discover(target):
+        if not pods:
+            raise OSError("no such host")
+        return list(pods)
+
+    monkeypatch.setattr("router.main.discover", discover)
+    picker = Picker([])
+    app = create_app(picker, httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))), target="vllm:8000")
+
+    async def up() -> list[str]:
+        await asyncio.sleep(0.05)
+        return [r.url for r in picker.replicas if r.healthy]
+
+    async with app.router.lifespan_context(app):
+        assert await up() == ["http://a"]
+        pods.append("http://b")
+        assert await up() == ["http://a", "http://b"]
+        pods.remove("http://a")
+        assert await up() == ["http://b"]
+        pods.clear()  # DNS trouble must not empty the list
+        assert await up() == ["http://b"]
+
+
+def test_a_replica_that_comes_back_with_running_requests_is_not_idle() -> None:
+    picker = Picker([Replica("http://a", inflight=5), Replica("http://b")])
+    busy = picker.replicas[0]
+    picker.update(["http://b"])
+    assert picker.leaving == [busy] and picker.pick([]).url == "http://b"
+    picker.update(["http://a", "http://b"])
+    assert picker.replicas[0] is busy and picker.leaving == []
+
+
+@pytest.mark.anyio
+async def test_ready_stays_up_when_every_check_fails(monkeypatch) -> None:
+    monkeypatch.setattr("router.main.HEALTH_INTERVAL_S", 0.01)
+    status = {"code": 503}
+    replica = Replica("http://a", healthy=False)
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(status["code"]))))
+
+    async def until(condition) -> None:
+        async with asyncio.timeout(5):
+            while not condition():
+                await asyncio.sleep(0.01)
+
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        await until(lambda: replica.failures)
+        assert (await client.get("/ready")).status_code == 503  # never had a replica
+        status["code"] = 200
+        await until(lambda: replica.healthy)
+        status["code"] = 503
+        await until(lambda: not replica.healthy)
+        assert (await client.get("/ready")).status_code == 200
+        assert (await client.get("/health")).status_code == 503
+
+
+@pytest.mark.anyio
+async def test_each_attempt_is_logged_with_a_clean_id(caplog) -> None:
+    app = create_app(Picker([Replica("http://a")]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, stream=Stream([b"{}"])))))
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+            await client.post("/v1/chat/completions", json=chat("private words"), headers={"x-request-id": 'req-1" {x}'})
+    line = json.loads(caplog.records[-1].message)
+    assert line["request_id"] == "req-1x" and line["replica"] == "http://a" and line["attempt"] == 1
+    assert "private words" not in caplog.text
+
+
+@pytest.mark.anyio
+async def test_a_hung_engine_that_still_answers_health_checks_loses_its_requests(monkeypatch) -> None:
+    for name, value in (("HEALTH_INTERVAL_S", 0.01), ("STALL_S", 0.1), ("STALL_CHECK_S", 0.01)):
+        monkeypatch.setattr(f"router.main.{name}", value)
+
+    async def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/v1/chat/completions":
+            return httpx.Response(200)
+        if request.url.host == "hung":
+            await asyncio.sleep(60)
+        return httpx.Response(200, stream=Stream([b"{}"]))
+
+    hung, good = Replica("http://hung"), Replica("http://good", inflight=1)  # so that the first pick is the hung one
+    app = create_app(Picker([hung, good], "least_loaded"), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    good.made_progress(float("inf"))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        async with asyncio.timeout(5):
+            answer = await client.post("/v1/chat/completions", json=chat("hi"))
+        assert answer.status_code == 200 and answer.headers["x-routed-to"] == "http://good"
+        await asyncio.sleep(0.05)  # /health says 200, but it stays out for a while
+        assert not hung.healthy and hung.inflight == 0
+        assert 'router_stalls_total{replica="http://hung"} 1.0' in (await client.get("/metrics")).text
+
+
+def fast(monkeypatch, **more) -> None:
+    for name, value in {"HEALTH_INTERVAL_S": 0.01, "STALL_S": 0.1, "STALL_CHECK_S": 0.01, **more}.items():
+        monkeypatch.setattr(f"router.main.{name}", value)
+
+
+def test_silent_time_adds_up_over_requests_but_not_over_idle_time() -> None:
+    replica = Replica("a")
+    replica.began(0)
+    replica.ended(30)  # the client gave up
+    replica.began(1000)
+    assert replica.silent_s(1031) == 61
+    replica.made_progress(1031)
+    assert replica.silent_s(1032) == 1
+
+
+@pytest.mark.anyio
+async def test_a_replica_that_recovers_starts_with_a_clean_record(monkeypatch) -> None:
+    fast(monkeypatch)
+    replica = Replica("http://a", healthy=False)
+    replica.began(0)
+    replica.ended(1000)  # a long silence before it was taken out
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200))))
+    async with app.router.lifespan_context(app), asyncio.timeout(5):
+        while not replica.healthy:
+            await asyncio.sleep(0.01)
+    replica.began(2000)
+    assert replica.silent_s(2001) == 1
+
+
+@pytest.mark.anyio
+async def test_a_hung_engine_is_found_although_every_client_gives_up_earlier(monkeypatch) -> None:
+    fast(monkeypatch)
+
+    async def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/v1/chat/completions":
+            return httpx.Response(200)
+        if request.url.host == "hung":
+            await asyncio.sleep(60)
+        return httpx.Response(200, stream=Stream([b"{}"]))
+
+    hung, good = Replica("http://hung"), Replica("http://good")
+    hung.remember(prefix_hashes(chat("hi")))
+    app = create_app(Picker([hung, good]), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+
+    async def ask() -> int:
+        """One request whose client leaves after 0.05 s, half the stall time."""
+        body, status = [{"type": "http.request", "body": json.dumps(chat("hi")).encode()}], []
+
+        async def receive():
+            if body:
+                return body.pop()
+            await asyncio.sleep(0.05)
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            status.append(message.get("status"))
+
+        await app({"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [], "query_string": b"", "asgi": {"version": "3.0"}}, receive, send)
+        return status[0]
+
+    async with app.router.lifespan_context(app):
+        async with asyncio.timeout(5):
+            answers = [await ask() for _ in range(6)]
+    assert answers[0] == 499 and answers[-1] == 200 and not hung.healthy
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("working", [True, False])
+async def test_a_long_silent_answer_is_not_a_stall_while_the_engine_makes_tokens(monkeypatch, working) -> None:
+    fast(monkeypatch)
+    tokens = 0
+
+    async def server(request: httpx.Request) -> httpx.Response:
+        nonlocal tokens
+        if request.url.path == "/metrics":
+            tokens += working
+            return httpx.Response(200, text=f'vllm:generation_tokens_total{{model_name="m"}} {tokens}.0\n')
+        if request.url.path == "/v1/chat/completions":
+            await asyncio.sleep(0.4)  # four times the stall time
+            return httpx.Response(200, stream=Stream([b"{}"]))
+        return httpx.Response(200)
+
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        answer = await client.post("/v1/chat/completions", json=chat("hi"))
+    assert (answer.status_code, replica.healthy) == ((200, True) if working else (503, False))
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("error", "visited"), [(httpx.ReadError("crashed"), 2), (httpx.ConnectError("refused"), 4)])
+async def test_a_request_that_crashes_engines_does_not_visit_them_all(error, visited) -> None:
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        raise error
+
+    app = create_app(Picker([Replica(f"http://{n}") for n in "abcd"]), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 503
+    assert len(hosts) == len(set(hosts)) == visited
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("status", [500, 503])
+async def test_a_replica_that_fails_requests_is_taken_out_although_health_is_fine(monkeypatch, status) -> None:
+    fast(monkeypatch)
+
+    def server(request: httpx.Request) -> httpx.Response:
+        bad = request.url.host == "bad" and request.url.path == "/v1/chat/completions"
+        return httpx.Response(status if bad else 200, stream=Stream([b"{}"]))
+
+    bad, good = Replica("http://bad"), Replica("http://good")
+    bad.remember(prefix_hashes(chat("hi")))
+    app = create_app(Picker([bad, good]), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        answers = []
+        for _ in range(8):
+            answers.append((await client.post("/v1/chat/completions", json=chat("hi"))).status_code)
+            await asyncio.sleep(0.03)  # several passing health checks
+    assert not bad.healthy and answers.count(500) == (3 if status == 500 else 0) and answers[-1] == 200
+
+
+@pytest.mark.anyio
+async def test_a_hanging_name_lookup_does_not_stop_the_health_checks(monkeypatch) -> None:
+    fast(monkeypatch)
+    monkeypatch.setattr("router.main.discover", lambda _: asyncio.sleep(60))
+    monkeypatch.setattr("router.main.DISCOVER_S", 0.01)
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(500))), target="vllm:8000")
+    async with app.router.lifespan_context(app), asyncio.timeout(5):
+        while replica.healthy:
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.anyio
+async def test_a_huge_body_is_refused(monkeypatch) -> None:
+    monkeypatch.setattr("router.main.MAX_BODY_BYTES", 1000)
+    _, client = setup(lambda _: httpx.Response(200))
+    assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 413
+    assert (await client.get("/live")).status_code == 200

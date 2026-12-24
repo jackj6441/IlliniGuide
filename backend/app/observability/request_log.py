@@ -9,12 +9,19 @@ import json
 import logging
 import re
 import sys
+from collections.abc import Iterable
+from contextvars import ContextVar
 from uuid import uuid4
+
+from app.services.tools.trace import ToolCallTrace
 
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _SAFE_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 logger = logging.getLogger("illiniguide.request")
+# Follows a request into the services and the vLLM call, so one id finds all of
+# its lines in the logs of the gateway, the router and the engine.
+current_request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 
 def configure_logging() -> None:
@@ -50,6 +57,21 @@ def log_request(
     )
 
 
+def log_agent_turn(*, calls: Iterable[ToolCallTrace], outcome: str, duration_s: float) -> None:
+    """Where one agent turn spent its time: model calls, tools, the rest."""
+    steps = [
+        {"step": c.tool_name, "ms": c.latency_ms, "status": c.status}
+        | {k: v for k, v in (c.result_summary or {}).items() if k in ("prompt_tokens", "completion_tokens")}
+        for c in calls
+    ]
+    llm_ms = sum(s["ms"] for s in steps if s["step"] == "llm_chat")
+    tool_ms = sum(s["ms"] for s in steps if s["step"] != "llm_chat")
+    logger.info(json.dumps({
+        "request_id": current_request_id.get(), "agent_turn": outcome,
+        "duration_ms": round(duration_s * 1000, 1), "llm_ms": llm_ms, "tool_ms": tool_ms, "steps": steps,
+    }))
+
+
 def log_failure(where: str, exc: BaseException) -> None:
     """Say why a request was degraded or refused.
 
@@ -58,5 +80,5 @@ def log_failure(where: str, exc: BaseException) -> None:
     """
     message = str(exc).partition("\n")[0][:300]
     logger.warning(
-        json.dumps({"failure": where, "error": type(exc).__name__, "message": message})
+        json.dumps({"request_id": current_request_id.get(), "failure": where, "error": type(exc).__name__, "message": message})
     )

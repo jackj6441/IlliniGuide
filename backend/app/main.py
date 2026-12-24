@@ -19,6 +19,7 @@ from app.observability.request_log import (
     configure_logging,
     log_failure,
     log_request,
+    current_request_id,
     request_id_from,
 )
 from app.services.admission import OverloadedError, admission_from_env
@@ -81,6 +82,7 @@ def create_app() -> FastAPI:
     async def observe_request(request: Request, call_next):
         started_at = perf_counter()
         request_id = request_id_from(request.headers.get(REQUEST_ID_HEADER))
+        current_request_id.set(request_id)
         status_code = 500
         try:
             response = await call_next(request)

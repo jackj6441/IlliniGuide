@@ -1,0 +1,72 @@
+# Headless: DNS returns every ready pod, and the router chooses between them.
+apiVersion: v1
+kind: Service
+metadata: { name: vllm }
+spec:
+  clusterIP: None
+  selector: { app: vllm }
+  ports: [{ name: http, port: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: vllm }
+spec:
+  # No "replicas": KEDA owns the number.
+  selector:
+    matchLabels: { app: vllm }
+  strategy:
+    # A GPU node rarely has room for a spare engine: replace one at a time. With
+    # one replica that is an outage of a few minutes (the application then
+    # answers with its rules engine); scale to 2 before a rollout to avoid it.
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
+  template:
+    metadata:
+      labels: { app: vllm }
+    spec:
+      terminationGracePeriodSeconds: 150
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.19.1
+          args: [--model, Qwen/Qwen3-14B-AWQ, --max-model-len, "12288", --gpu-memory-utilization, "0.93",
+                 --enable-auto-tool-choice, --tool-call-parser, hermes, --reasoning-parser, qwen3,
+                 # Drafts copied from the prompt: median agent turn 8.8 -> 6.1 s
+                 # (docs/agent_serving.md). Not ngram_gpu: it breaks tool calls.
+                 --speculative-config, '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}',
+                 # Request ids and sampling settings, no prompts (those need DEBUG).
+                 --enable-log-requests,
+                 # Without it SIGTERM aborts running requests at once.
+                 --shutdown-timeout, "80"]
+          ports: [{ name: http, containerPort: 8000 }]
+          env: [{ name: HF_HOME, value: /models }]
+          resources:
+            # Not measured on a cluster. Without requests the pod is the first one
+            # evicted when its node runs out of memory.
+            requests: { cpu: "4", memory: 16Gi, ephemeral-storage: 30Gi }
+            limits: { nvidia.com/gpu: 1 }
+          # Download, load and graph capture take minutes; liveness starts after.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 240
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 5  # a busy engine answers late, and is not down
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          lifecycle:
+            # DNS answers are cached for up to 30 s, so new requests still arrive
+            # for a while. SIGTERM comes after the sleep and drains the rest.
+            preStop:
+              exec: { command: [sleep, "60"] }
+          volumeMounts:
+            - { name: models, mountPath: /models }
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        # Replace with a shared or node-local volume to avoid a download per pod.
+        - { name: models, emptyDir: {} }
+        - { name: shm, emptyDir: { medium: Memory, sizeLimit: 4Gi } }

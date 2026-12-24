@@ -258,10 +258,6 @@ Do not add “high-throughput” without the matching saved tokens/sec result. D
 7. `chore: verify Docker Compose from a clean environment`
 8. `feat: add baseline Kubernetes manifests and recovery checks`
 
-## Final resume-safe wording today
+## Resume wording
 
-Use this until the corresponding gates pass:
-
-> Built a self-hosted AI academic-advising prototype on a UIUC H200, serving Qwen2.5-7B-Instruct through vLLM and FastAPI. Implemented structured academic tools, citation-oriented retrieval, and SSE streaming; benchmarked client-observed streaming behavior at 10-way concurrency.
-
-Avoid today: Qwen3-32B BF16, 150+ courses, 92% relevance, 65–70% GPU utilization, tokens/sec, and error-rate numbers. Those are valuable next milestones, not current facts.
+The current bullets, each tied to an artifact, and the list of things not to claim are in the [resume_bullets.md](resume_bullets.md).

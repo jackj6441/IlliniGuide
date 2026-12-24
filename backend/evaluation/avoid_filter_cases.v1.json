@@ -1,0 +1,402 @@
+[
+ {
+  "topic": "signal processing",
+  "said": "honestly i had enough of signals after 210, what else can i take for my tech electives?",
+  "avoid": true
+ },
+ {
+  "topic": "machine learning",
+  "said": "pls no ML stuff. everyone is doing it and im so over it",
+  "avoid": true
+ },
+ {
+  "topic": "computer architecture",
+  "said": "anything but comp arch tbh",
+  "avoid": true
+ },
+ {
+  "topic": "power systems",
+  "said": "i wanna do something in ECE but def not power",
+  "avoid": true
+ },
+ {
+  "topic": "databases",
+  "said": "recommend me some 400 levels\nalso i rly dont want to do databse stuff",
+  "avoid": true
+ },
+ {
+  "topic": "circuits",
+  "said": "circuits and me are not friends. keep me away from them next sem",
+  "avoid": true
+ },
+ {
+  "topic": "embedded systems",
+  "said": "i did an embedded internship and realized its not for me at all. suggestions?",
+  "avoid": true
+ },
+ {
+  "topic": "electromagnetics",
+  "said": "what can i take that doesnt involve E&M",
+  "avoid": true
+ },
+ {
+  "topic": "theory",
+  "said": "im not a proofs person, id rather build things than take anything theoretical like 374 style stuff",
+  "avoid": true
+ },
+ {
+  "topic": "cybersecurity",
+  "said": "security bores me to death lol. other options?",
+  "avoid": true
+ },
+ {
+  "topic": "computer networks",
+  "said": "Can you leave networking courses off the list?",
+  "avoid": true
+ },
+ {
+  "topic": "operating systems",
+  "said": "我不想再碰操作系统了，推荐点别的课吧",
+  "avoid": true
+ },
+ {
+  "topic": "machine learning",
+  "said": "有没有跟AI无关的课？机器学习那些我完全没兴趣",
+  "avoid": true
+ },
+ {
+  "topic": "control systems",
+  "said": "tired of ctrl sys. what else is there for senior year",
+  "avoid": true
+ },
+ {
+  "topic": "computer vision",
+  "said": "cv isnt my thing, id prefer nlp",
+  "avoid": true
+ },
+ {
+  "topic": "digital signal processing",
+  "said": "no more DSP please i beg",
+  "avoid": true
+ },
+ {
+  "topic": "hardware",
+  "said": "im a software guy. hardware stuff is a no from me",
+  "avoid": true
+ },
+ {
+  "topic": "web development",
+  "said": "already burned out on making websites, dont suggest webdev",
+  "avoid": true
+ },
+ {
+  "topic": "compilers",
+  "said": "looking for systems classes\nwait actually skip compilers",
+  "avoid": true
+ },
+ {
+  "topic": "robotics",
+  "said": "robotics? nah. not interested",
+  "avoid": true
+ },
+ {
+  "topic": "artificial intelligence",
+  "said": "sick of hearing about ai in every class, want something else",
+  "avoid": true
+ },
+ {
+  "topic": "FPGA",
+  "said": "i never want to touch verilog or fpgas again after 385",
+  "avoid": true
+ },
+ {
+  "topic": "semiconductor devices",
+  "said": "semiconductor physics is the last thing i wanna study, pick something else",
+  "avoid": true
+ },
+ {
+  "topic": "data science",
+  "said": "不考虑数据科学方向，想找偏系统的课",
+  "avoid": true
+ },
+ {
+  "topic": "parallel programming",
+  "said": "hmm what electives r good\nbtw CUDA and parallel stuff, pass",
+  "avoid": true
+ },
+ {
+  "topic": "programming languages",
+  "said": "PL courses r not for me, any other cs 400s?",
+  "avoid": true
+ },
+ {
+  "topic": "computer graphics",
+  "said": "idk maybe graphics is cool for some ppl but i'd steer clear of it",
+  "avoid": true
+ },
+ {
+  "topic": "signal processing",
+  "said": "信号处理太折磨了，以后这类课我是不会再选了",
+  "avoid": true
+ },
+ {
+  "topic": "optics",
+  "said": "photonics/optics stuff doesnt appeal to me whatsoever",
+  "avoid": true
+ },
+ {
+  "topic": "analog circuit design",
+  "said": "I'd prefer to stay away from analog. digital is fine",
+  "avoid": true
+ },
+ {
+  "topic": "software engineering",
+  "said": "im kinda done w/ software eng type group project classes about SWE practices, rather not learn that",
+  "avoid": true
+ },
+ {
+  "topic": "distributed systems",
+  "said": "讨厌分布式系统，给我换一个方向",
+  "avoid": true
+ },
+ {
+  "topic": "cryptography",
+  "said": "can u exclude crypto(graphy) from recs",
+  "avoid": true
+ },
+ {
+  "topic": "statistics",
+  "said": "id love an ML class as long as its not basically a stats class, i really dont want statistics",
+  "avoid": true
+ },
+ {
+  "topic": "wireless communications",
+  "said": "not a fan of wireless comms tbh. what else does ECE have",
+  "avoid": true
+ },
+ {
+  "topic": "bioengineering",
+  "said": "生物相关的就算了，我对那个一点兴趣都没有",
+  "avoid": true
+ },
+ {
+  "topic": "numerical methods",
+  "said": "numerical methods can stay far far away from me",
+  "avoid": true
+ },
+ {
+  "topic": "human computer interaction",
+  "said": "my advisor suggested HCI but thats really not what i want",
+  "avoid": true
+ },
+ {
+  "topic": "game development",
+  "said": "前面说过了想找工作向的课\n游戏开发就不用推荐了",
+  "avoid": true
+ },
+ {
+  "topic": "power electronics",
+  "said": "i took 464 and i am NOT going down the power electronics road any further",
+  "avoid": true
+ },
+ {
+  "topic": "signal processing",
+  "said": "i loved 210, what comes after it?",
+  "avoid": false
+ },
+ {
+  "topic": "machine learning",
+  "said": "what are good ML courses for a junior",
+  "avoid": false
+ },
+ {
+  "topic": "computer architecture",
+  "said": "i hate 8am classes. any comp arch course in the afternoon?",
+  "avoid": false
+ },
+ {
+  "topic": "power systems",
+  "said": "looking for an easy elective w/ light workload",
+  "avoid": false
+ },
+ {
+  "topic": "databases",
+  "said": "i havent taken any database class yet, is 411 ok to start with?",
+  "avoid": false
+ },
+ {
+  "topic": "circuits",
+  "said": "the exams in 110 killed me but i still wanna do more circuits",
+  "avoid": false
+ },
+ {
+  "topic": "embedded systems",
+  "said": "is there a class on embedded stuff?",
+  "avoid": false
+ },
+ {
+  "topic": "electromagnetics",
+  "said": "329 homework is awful lol but EM is actually really interesting to me",
+  "avoid": false
+ },
+ {
+  "topic": "theory",
+  "said": "no robotics for me. i like theory, proofs are fun",
+  "avoid": false
+ },
+ {
+  "topic": "cybersecurity",
+  "said": "我还没上过网络安全的课，想了解一下",
+  "avoid": false
+ },
+ {
+  "topic": "computer networks",
+  "said": "dont want anything with heavy exams",
+  "avoid": false
+ },
+ {
+  "topic": "operating systems",
+  "said": "should i take 391 next sem? heard its brutal",
+  "avoid": false
+ },
+ {
+  "topic": "machine learning",
+  "said": "不要给我推荐硬件课，我想学机器学习",
+  "avoid": false
+ },
+ {
+  "topic": "control systems",
+  "said": "does 486 have a lab component",
+  "avoid": false
+ },
+ {
+  "topic": "computer vision",
+  "said": "im not into nlp, computer vision is more my thing",
+  "avoid": false
+ },
+ {
+  "topic": "digital signal processing",
+  "said": "my gpa is bad so no courses that curve harshly pls",
+  "avoid": false
+ },
+ {
+  "topic": "hardware",
+  "said": "sick of pure software classes, want something where i touch real stuff",
+  "avoid": false
+ },
+ {
+  "topic": "web development",
+  "said": "我想做前端，有什么课可以选？",
+  "avoid": false
+ },
+ {
+  "topic": "compilers",
+  "said": "havent taken compilers. whats the prereq",
+  "avoid": false
+ },
+ {
+  "topic": "robotics",
+  "said": "cant do friday classes. otherwise open to anything",
+  "avoid": false
+ },
+ {
+  "topic": "artificial intelligence",
+  "said": "i dont wanna take another math class, what AI electives dont need extra math",
+  "avoid": false
+ },
+ {
+  "topic": "FPGA",
+  "said": "385 was a ton of work but i kinda miss messing w fpgas",
+  "avoid": false
+ },
+ {
+  "topic": "semiconductor devices",
+  "said": "what do i need before 340",
+  "avoid": false
+ },
+ {
+  "topic": "data science",
+  "said": "are there any data sci courses cross listed in ECE?",
+  "avoid": false
+ },
+ {
+  "topic": "parallel programming",
+  "said": "作业太多的课我不想选，并行编程那门作业多吗",
+  "avoid": false
+ },
+ {
+  "topic": "programming languages",
+  "said": "i dont like java. is there a PL course that uses something else?",
+  "avoid": false
+ },
+ {
+  "topic": "computer graphics",
+  "said": "never tried graphics before, might be fun",
+  "avoid": false
+ },
+ {
+  "topic": "signal processing",
+  "said": "不喜欢考试多的课，有什么推荐",
+  "avoid": false
+ },
+ {
+  "topic": "optics",
+  "said": "which professor teaches the optics course this spring",
+  "avoid": false
+ },
+ {
+  "topic": "analog circuit design",
+  "said": "digital logic is not for me, analog is where its at",
+  "avoid": false
+ },
+ {
+  "topic": "software engineering",
+  "said": "i want a SWE job after graduation, what should i take",
+  "avoid": false
+ },
+ {
+  "topic": "distributed systems",
+  "said": "I don't have 425 yet, can i still register for a distributed systems seminar?",
+  "avoid": false
+ },
+ {
+  "topic": "cryptography",
+  "said": "线性代数学得很差，但是对密码学很感兴趣",
+  "avoid": false
+ },
+ {
+  "topic": "statistics",
+  "said": "need to plan my spring schedule, i have 14 credits so far",
+  "avoid": false
+ },
+ {
+  "topic": "wireless communications",
+  "said": "cant stand group projects. is the wireless class solo work?",
+  "avoid": false
+ },
+ {
+  "topic": "bioengineering",
+  "said": "有没有生物和电子结合的课程？",
+  "avoid": false
+ },
+ {
+  "topic": "numerical methods",
+  "said": "not looking for anything at 8am or on fridays thx",
+  "avoid": false
+ },
+ {
+  "topic": "human computer interaction",
+  "said": "backend bores me, i'd rather do something user facing like hci",
+  "avoid": false
+ },
+ {
+  "topic": "game development",
+  "said": "我不想上理论课，想上能做游戏的课",
+  "avoid": false
+ },
+ {
+  "topic": "power electronics",
+  "said": "im nervous bc i didnt do well in circuits, is power electronics doable?",
+  "avoid": false
+ }
+]
