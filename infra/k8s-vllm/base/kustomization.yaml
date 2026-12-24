@@ -4,11 +4,9 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: vllm
-resources: [namespace.yaml, vllm.yaml, router.yaml, prometheus.yaml, autoscale.yaml]
+resources: [namespace.yaml, ../engine, router.yaml, prometheus.yaml, autoscale.yaml]
 configMapGenerator:
   - name: prometheus-config
     files: [prometheus.yml, alerts.yml]
-  - name: vllm-liveness
-    files: [liveness.py]
 images:
   - { name: illiniguide-router, newTag: local }

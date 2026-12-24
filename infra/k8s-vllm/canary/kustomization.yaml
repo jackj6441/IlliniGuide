@@ -1,0 +1,15 @@
+# ../base plus one replica of a new vLLM version that gets 5% of the agent turns.
+# The router stops it by itself when it is worse (backend/router/canary.py).
+# Status: rendered in CI, never applied to a cluster. The rollback itself is tested
+# with simulated engines: python -m scripts.canary_drill run
+#
+# Run scripts.upgrade_gate first: the router can't see a fast wrong answer.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vllm
+resources: [../base, engine]
+patches:
+  - target: { kind: Deployment, name: vllm-router }
+    patch: |
+      - { op: add, path: /spec/template/spec/containers/0/env/-, value: { name: ROUTER_CANARY_DISCOVER, value: "vllm-canary:8000" } }
+      - { op: add, path: /spec/template/spec/containers/0/env/-, value: { name: ROUTER_CANARY_SHARE, value: "0.05" } }

@@ -94,6 +94,7 @@ KV 给够以后，新版本和旧版本一样快，没有更快。调过参数�
 3. 比较行为。差异大时先按 `tool_choice` 拆开看原因（第一条命令）。
 4. **不同不等于变差**，用有标注的题判断。`upgrade_gate`（第二条命令）把 KV、错误、行为和标注题合成一个结论：行为变了而没有标注证据，不放行；标注题没有变差，放行并提醒先读差异。
 5. 回放同样的到达，比较延迟和错误率。
+6. 用 `infra/k8s-vllm/canary` 把 5% 的 turn 给新版本；明显变差时路由器自动停掉它（[router.md](router.md) 第 7 节，只在模拟引擎上演练过）。
 
 ```bash
 cd backend && .venv/bin/python -m scripts.agent_quality compare old_1.jsonl new_1.jsonl --trace trace.json.gz
@@ -136,7 +137,7 @@ cd backend && .venv/bin/python -m scripts.upgrade_gate --old-facts old/server_fa
 4. *(L3) 怎么证明原因是约束方式，而不是新的 kernel 或 tokenizer？*
    Answer: 只改一个变量：同样的 0.35.0、同样的权重和参数，只关掉 structural tag，`required` 的一致率从 74% 回到 99%，而文本的差异不变。如果是 kernel，文本和工具应该一起变。
 5. *(L3) 你会怎么在线上做这种升级？*
-   Answer: 离线过门槛，再把少量流量导到新副本，比较工具分布、每个 turn 的调用次数和 SLO，最后滚动更新。路由器按 prefix 亲和，新旧副本的 cache 不能共用，所以切换期间命中率会下降。这一步我没有在真实流量上做过。
+   Answer: 离线过门槛，再把 5% 的 turn 导到新版本。路由器用二项检验和同一时间的旧版本比失败率，也比首字节时间，变差就自动停。它看不见“很快但错”，所以离线门槛不能省；最后滚动更新。路由器按 prefix 亲和，新旧副本的 cache 不能共用，所以切换期间命中率会下降。灰度只用模拟引擎演练过，没有真实流量。
 
 ### Failure modes
 

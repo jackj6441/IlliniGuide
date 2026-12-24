@@ -10,6 +10,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
+- **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. With simulated engines a version that fails 30% of its requests was stopped after 13 s and a hung one after 22 s; an equally good one was kept. It cannot see answers that are fast and wrong.
 - **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way.
 - **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
 - **Limits:** the 8-replica gain is simulated only. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
@@ -160,14 +161,62 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | `maxSurge: 0` | GPU 节点通常没有空位放多余的副本 |
 | preStop sleep 60 s，加 `--shutdown-timeout 80` | DNS 结果最多缓存 30 s，这期间还会有新请求；没有第二个参数，vLLM 收到 SIGTERM 会立刻中止所有请求 |
 | readinessProbe 用 `/ready`，不用 `/health` | 所有检查都失败时路由器仍在尝试；如果这时 Pod 变成 unready，请求就到不了它（监控用的 Service 设了 `publishNotReadyAddresses`，不受影响） |
-| vLLM 的 livenessProbe 用脚本 [liveness.py](../infra/k8s-vllm/base/liveness.py)，不用 `/health` | 引擎进程卡死时 `/health` 仍是 200，路由器只能摘除它，没有人重启它。脚本看 token 计数器；60 秒不动就真的要 1 个 token，答不出才算失败。空闲的引擎答得出，繁忙的引擎计数器在动，所以都不会误杀。从卡死到重启约 2.5 分钟：误杀一次要重新加载模型几分钟，所以宁可慢一点 |
+| vLLM 的 livenessProbe 用脚本 [liveness.py](../infra/k8s-vllm/engine/liveness.py)，不用 `/health` | 引擎进程卡死时 `/health` 仍是 200，路由器只能摘除它，没有人重启它。脚本看 token 计数器；60 秒不动就真的要 1 个 token，答不出才算失败。空闲的引擎答得出，繁忙的引擎计数器在动，所以都不会误杀。从卡死到重启约 2.5 分钟：误杀一次要重新加载模型几分钟，所以宁可慢一点 |
 | 路由器的 livenessProbe 用 HTTP `/live`，不用 TCP | event loop 卡住时，内核仍会接受 TCP 连接 |
 | 扩容查询加上被拒绝的请求 | 所有副本快速失败时在途数是 0，看起来像没有负载 |
 | KEDA fallback 用 `currentReplicasIfHigher` | 默认行为是把副本数**设为** 2：指标丢失时，4 个忙碌的副本会被缩掉一半 |
 | startupProbe 最长 20 分钟 | 模型加载要几分钟，livenessProbe 不能在此期间重启它 |
 | scale-down 窗口 10 分钟 | 新副本要重新加载模型，而且 cache 是空的 |
 
-## 7. 怎么运行
+## 7. 灰度发布和自动回滚
+
+Status: Implemented（模拟引擎演练过；K8s overlay 只渲染过，没有部署过）
+
+```text
+agent turn -> hash(第一条用户消息) -> 95% 旧版本
+                                  -> 5%  新版本 --失败或变慢--> 路由器停掉它，全部回旧版本
+```
+
+**初学者解释**：新厨师先只做 5% 的单。退菜明显比老厨师多，或者上菜慢一倍，就先让他停下来，不等顾客都遇到。
+
+| 决定 | 原因 |
+|---|---|
+| 按第一条用户消息的 hash 分流，不按请求随机分 | 一个 agent turn 的几次调用要去同一个版本，否则 prefix cache 用不上，两次调用的行为也可能不一致 |
+| 和**同一时间的旧版本**比，不和固定门槛比 | 负载高或客户端发错请求时两边都会变差，不该怪新版本 |
+| 新版本出错，重试去旧版本；旧版本出错，**不**去新版本 | 新版本不能因为旧版本有麻烦就拿到超过 5% 的流量 |
+| 4xx 也算失败 | 升级时常见的错误是新版本不认识某个旧参数。客户端自己的错误两边一样多，会抵消 |
+| 用二项检验，不用“高 5 个百分点” | 见下 |
+
+**第一版规则是错的，算过误报率才知道。** “最近 50 次里至少 3 次失败，而且比旧版本高 5 个百分点”听起来合理。但每次请求后都检查一次，偶然性就有很多次机会：两个**一样好**的版本，失败率 3% 时有 96% 会被误停。现在的规则问的是：如果新版本和旧版本一样好，出现这么多失败的概率是多少？低于 0.03% 才停。
+
+| 旧版本失败率 | 新版本失败率 | 新版本慢几倍 | 500 次内被停 | 中位数：第几次 |
+|---:|---:|---:|---:|---:|
+| 1% | 1% | 1 | 0% | – |
+| 3% | 3% | 1 | 4% | 316 |
+| 1% | 5% | 1 | 92% | 143 |
+| 1% | 10% | 1 | 100% | 47 |
+| 1% | 30% | 1 | 100% | 10 |
+| 1% | 1% | 2 | 100% | 21 |
+
+端到端演练（真实路由器和 HTTP，**模拟引擎**，10% 流量，每秒 5 个请求）：
+
+| 新版本 | 结论 | 客户端看到的失败 |
+|---|---|---:|
+| 和旧版本一样 | 保留 | 0 / 273 |
+| 30% 的请求返回 500 | 13 秒后停止 | 3 / 287 |
+| 慢 3 倍 | 48 秒后停止 | 0 / 276 |
+| 卡死，`/health` 仍是 200 | 22 秒后停止 | 0 / 282 |
+
+原始记录：[canary_drill_simulated.md](../artifacts/router/canary_drill_simulated.md)。
+
+局限：
+
+- **看不见“很快但错”的答案。** 0.35.0 换了 26% 的工具选择，这里不会报警。那要靠发布前的 `upgrade_gate`。
+- 每天只有几十个请求时，5% 的流量要几天才能攒够样本。小流量应该调高比例。
+- 决定只在内存里：路由器重启后会再试一次。告警 `CanaryRolledBack` 提醒人把新版本的副本数改成 0。
+- 慢的判断不考虑负载：新版本只有一个副本，比例给太大时会因为排队而变慢。
+
+## 8. 怎么运行
 
 ```bash
 cd backend && ROUTER_REPLICAS=http://localhost:8000,http://localhost:8100 .venv/bin/uvicorn --factory router.main:create_app --port 9000
@@ -208,6 +257,9 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: 这叫 gray failure。路由器累计每个副本“有活却没有输出”的时间，满 20 秒判定卡死，把还没收到首字节的请求转走；之后每隔几秒向它要一个 token，答得出才放回。从引擎停下到转走约 23–25 秒，因为检查有间隔；应用的超时是 30 秒，所以卡死时已经等了超过约 5 秒的请求来不及救。有两个容易错的地方，我第一版都错了：（1）客户端超时比判定时间短时，每次断开都会让计时归零，卡死的副本永远不被发现，所以时间要**跨请求累计**；（2）不用流式的长回答本来就没有字节，会误杀健康的副本，所以静默 2 秒后每次检查都读引擎的 `generation_tokens_total`，它在涨就不算卡死（原来 10 秒才读一次，会把很久以前的 token 当成现在的进展，检测最多晚 10 秒）。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本仍在出 token；按请求超时会在过载时引发重试风暴。已经输出一半的流不会转走。
 8. *(L3) 为什么扩容目标是每副本 8 个在途请求？*
    Answer: 取在延迟拐点之前，不是显存极限。显存：30.3k KV tokens，共享的系统提示和工具 1.8k 只存一份，每次调用自己占约 1.6k，最多约 17 个（实测最高 18–19）。延迟：用 Little's law，每秒调用数 × 每次调用的时间：0.2 sessions/s 时 1.17 × 4.45 ≈ 5 个在途，达标率 88%；0.3 时 1.75 × 7.23 ≈ 13 个，只有 56%。拐点在两者之间，所以取 8。新副本要几分钟才能用，等到排队再扩就晚了。这是按默认配置测的，开 n-gram 后每次调用更短，8 偏保守。
+
+9. *(L3) How does your canary decide, and how often is it wrong?*
+   Answer: "After every attempt it asks how likely that many failures would be if the new version were as good as the old one, using the old version's failure rate from the same period. Below 0.03% it stops. My first rule was a fixed margin of five points. I simulated equally good versions and it stopped 96% of them at a 3% failure rate, because checking after every request gives chance many tries. The binomial rule stops 4% of those and still catches a version with 10% failures after about 47 attempts."
 
 ### Failure modes
 

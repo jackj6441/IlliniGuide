@@ -47,6 +47,7 @@ class Replica:
     capacity_blocks: int = 4096
     inflight: int = 0
     healthy: bool = True
+    canary: bool = False  # runs the version that is being tried out
     failures: int = 0  # health checks, in a row
     request_failures: int = 0  # in a row
     out_until: float = 0.0  # stalled or failing: no traffic before this time
@@ -114,16 +115,23 @@ class Picker:
         if self.load_factor < 1:
             raise ValueError("load_factor must be >= 1")
 
-    def update(self, urls: Sequence[str]) -> None:
+    def update(self, urls: Sequence[str], canary: Sequence[str] = ()) -> None:
         """Follow the set of running servers. A known replica keeps its memory;
         a new one takes no traffic before its first health check."""
         known = {r.url: r for r in (*self.leaving, *self.replicas)}
-        self.leaving = [r for url, r in known.items() if r.inflight and url not in urls]
-        self.replicas = [known.get(url) or Replica(url, self.capacity_blocks, healthy=False) for url in urls]
+        both = [*urls, *canary]
+        self.leaving = [r for url, r in known.items() if r.inflight and url not in both]
+        self.replicas = [known.get(url) or Replica(url, self.capacity_blocks, healthy=False) for url in both]
+        for replica in self.replicas:  # an address can be used again by another pod
+            replica.canary = replica.url in canary
 
-    def pick(self, chain: Sequence[bytes], exclude: Sequence[Replica] = ()) -> Replica | None:
-        """The replica to use, or None when all were tried."""
+    def pick(self, chain: Sequence[bytes], exclude: Sequence[Replica] = (), canary: bool = False) -> Replica | None:
+        """The replica to use, or None when all were tried. A canary request may
+        fall back to the old version, never the other way round: a new version
+        must not get more than its share because the old one has trouble."""
         left = [r for r in self.replicas if r not in exclude]
+        ready = [r for r in left if r.canary and r.healthy] if canary else []
+        left = ready or [r for r in left if not r.canary]
         # When every check fails, the checks are more likely wrong than all
         # replicas dead (an overloaded node, for example): try them anyway.
         usable = [r for r in left if r.healthy] or left

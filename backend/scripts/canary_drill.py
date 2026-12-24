@@ -1,0 +1,140 @@
+"""Does the router stop a bad new version, and leave a good one alone?
+
+    python -m scripts.canary_drill odds           # the rule alone, on random numbers
+    python -m scripts.canary_drill run            # real router over HTTP, SIMULATED engines
+
+``run`` starts two old engines, one new engine and the router for every scenario,
+sends requests at a fixed rate and prints what the clients saw. No GPU, about a
+minute per scenario. The engines are ``scripts.vllm_sim``: the numbers say what the
+rollback does, not how fast vLLM is.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import random
+import re
+import subprocess
+import sys
+import time
+
+import httpx
+
+from router.canary import CANARY, STABLE, Canary
+
+SCENARIOS: dict[str, dict[str, str]] = {
+    "as good as the old one": {},
+    "30% of its requests fail": {"SIM_FAIL_RATE": "0.3"},
+    "3 times slower": {"SIM_STEP_MS": "90", "SIM_PREFILL_TOK_S": "870"},
+    "hangs, /health stays 200": {"hang": "1"},
+}
+PORT = 19100
+
+
+def odds(old: float, new: float, slow: float, attempts: int = 500, runs: int = 300) -> str:
+    """How often, and how soon, a version with these properties is stopped."""
+    stopped = []
+    for seed in range(runs):
+        rng, canary = random.Random(seed), Canary(0.05)
+        for n in range(attempts * 20):
+            group = STABLE if n % 20 else CANARY
+            rate, factor = (new, slow) if group == CANARY else (old, 1.0)
+            if canary.record(group, rng.random() > rate, rng.lognormvariate(1, 0.6) * factor):
+                stopped.append(n // 20 + 1)
+                break
+    after = sorted(stopped)[len(stopped) // 2] if stopped else "–"
+    return f"| {100 * old:g}% | {100 * new:g}% | {slow:g}x | {100 * len(stopped) / runs:.0f}% | {after} |"
+
+
+async def ready(client: httpx.AsyncClient, url: str) -> None:
+    for _ in range(100):
+        try:
+            if (await client.get(url)).status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        await asyncio.sleep(0.1)
+    raise RuntimeError(f"{url} did not start")
+
+
+async def scenario(name: str, settings: dict[str, str], share: float, rate: float, seconds: float) -> str:
+    def serve(app: str, port: int, **env: str) -> subprocess.Popen[bytes]:
+        command = [sys.executable, "-m", "uvicorn", "--factory", app, "--port", str(port), "--log-level", "error"]
+        return subprocess.Popen(command, env=os.environ | env)
+
+    urls = [f"http://127.0.0.1:{PORT + n}" for n in range(4)]
+    processes = [
+        *(serve("scripts.vllm_sim:create_app", PORT + n) for n in (0, 1)),
+        serve("scripts.vllm_sim:create_app", PORT + 2, **{k: v for k, v in settings.items() if k != "hang"}),
+        serve("router.main:create_app", PORT + 3, ROUTER_REPLICAS=",".join(urls[:2]), ROUTER_CANARY_REPLICAS=urls[2], ROUTER_CANARY_SHARE=str(share)),
+    ]
+    results: list[tuple[int, float, bool]] = []  # status, seconds, sent to the new version
+    try:
+        async with httpx.AsyncClient(timeout=30, limits=httpx.Limits(max_connections=None)) as client:
+            await asyncio.gather(*(ready(client, f"{url}/health") for url in urls))
+            if "hang" in settings:
+                await client.post(f"{urls[2]}/sim/hang")
+
+            async def one(number: int) -> None:
+                body = {"messages": [{"role": "system", "content": "word " * 1500}, {"role": "user", "content": f"{number} " + "text " * 200}], "max_tokens": 40}
+                began = time.monotonic()
+                try:
+                    answer = await client.post(f"{urls[3]}/v1/chat/completions", json=body)
+                    results.append((answer.status_code, time.monotonic() - began, answer.headers.get("x-routed-to") == urls[2]))
+                except httpx.HTTPError:
+                    results.append((0, time.monotonic() - began, False))
+
+            async def gauge() -> float:
+                text = (await client.get(f"{urls[3]}/metrics")).text
+                return float(re.search(r"^router_canary_active (\S+)$", text, re.M)[1])  # type: ignore[index]
+
+            tasks, started, stopped_after = [], time.monotonic(), None
+            rng = random.Random(0)
+            while (now := time.monotonic() - started) < seconds:
+                tasks.append(asyncio.create_task(one(len(tasks))))
+                if stopped_after is None and not await gauge():
+                    stopped_after = now
+                await asyncio.sleep(rng.expovariate(rate))
+            await asyncio.gather(*tasks)
+            if stopped_after is None and not await gauge():
+                stopped_after = time.monotonic() - started
+    finally:
+        for process in processes:
+            process.terminate()
+        for process in processes:
+            try:
+                process.wait(5)
+            except subprocess.TimeoutExpired:  # a hung engine waits for its requests forever
+                process.kill()
+    failed = sum(status != 200 for status, *_ in results)
+    slowest = max(seconds for _, seconds, _ in results)
+    verdict = "kept" if stopped_after is None else f"stopped after {stopped_after:.0f} s"
+    return f"| {name} | {verdict} | {sum(new for *_, new in results)} | {failed} of {len(results)} | {slowest:.1f} s |"
+
+
+async def run(args: argparse.Namespace) -> None:
+    print(f"SIMULATED engines, real router. {args.share:.0%} of the requests to the new version, {args.rate:g} requests/s, {args.seconds:g} s.\n")
+    print("| new version | verdict | answered by it | failed for the client | slowest answer |\n|---|---|---:|---:|---:|")
+    for name, settings in SCENARIOS.items():
+        print(await scenario(name, settings, args.share, args.rate, args.seconds), flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("odds", "run"))
+    parser.add_argument("--share", type=float, default=0.1)
+    parser.add_argument("--rate", type=float, default=5)
+    parser.add_argument("--seconds", type=float, default=60)
+    args = parser.parse_args()
+    if args.command == "run":
+        asyncio.run(run(args))
+        return
+    print("| old fails | new fails | new is slower | stopped within 500 attempts | median attempts |\n|---:|---:|---:|---:|---:|")
+    for case in ((0.01, 0.01, 1), (0.03, 0.03, 1), (0.01, 0.05, 1), (0.01, 0.1, 1), (0.01, 0.3, 1), (0.01, 0.01, 1.5), (0.01, 0.01, 2)):
+        print(odds(*case), flush=True)
+
+
+if __name__ == "__main__":
+    main()

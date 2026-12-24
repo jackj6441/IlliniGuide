@@ -3,5 +3,8 @@ rule_files: [/etc/prometheus/alerts.yml]
 scrape_configs:
   - job_name: vllm
     dns_sd_configs: [{ names: [vllm], type: A, port: 8000, refresh_interval: 5s }]
+  # Its own job: a canary that answers must not hide that the old version is down.
+  - job_name: vllm-canary
+    dns_sd_configs: [{ names: [vllm-canary], type: A, port: 8000, refresh_interval: 5s }]
   - job_name: vllm-router
     dns_sd_configs: [{ names: [vllm-router-metrics], type: A, port: 9000, refresh_interval: 5s }]
