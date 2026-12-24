@@ -350,3 +350,46 @@ async def test_the_router_follows_the_service(monkeypatch) -> None:
         assert await up() == ["http://b"]
         pods.clear()  # DNS trouble must not empty the list
         assert await up() == ["http://b"]
+
+
+def test_a_replica_that_comes_back_with_running_requests_is_not_idle() -> None:
+    picker = Picker([Replica("http://a", inflight=5), Replica("http://b")])
+    busy = picker.replicas[0]
+    picker.update(["http://b"])
+    assert picker.leaving == [busy] and picker.pick([]).url == "http://b"
+    picker.update(["http://a", "http://b"])
+    assert picker.replicas[0] is busy and picker.leaving == []
+
+
+@pytest.mark.anyio
+async def test_ready_stays_up_when_every_check_fails(monkeypatch) -> None:
+    monkeypatch.setattr("router.main.HEALTH_INTERVAL_S", 0.01)
+    status = {"code": 503}
+    replica = Replica("http://a", healthy=False)
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(status["code"]))))
+
+    async def until(condition) -> None:
+        async with asyncio.timeout(5):
+            while not condition():
+                await asyncio.sleep(0.01)
+
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        await until(lambda: replica.failures)
+        assert (await client.get("/ready")).status_code == 503  # never had a replica
+        status["code"] = 200
+        await until(lambda: replica.healthy)
+        status["code"] = 503
+        await until(lambda: not replica.healthy)
+        assert (await client.get("/ready")).status_code == 200
+        assert (await client.get("/health")).status_code == 503
+
+
+@pytest.mark.anyio
+async def test_each_attempt_is_logged_with_a_clean_id(caplog) -> None:
+    app = create_app(Picker([Replica("http://a")]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, stream=Stream([b"{}"])))))
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+            await client.post("/v1/chat/completions", json=chat("private words"), headers={"x-request-id": 'req-1" {x}'})
+    line = json.loads(caplog.records[-1].message)
+    assert line["request_id"] == "req-1x" and line["replica"] == "http://a" and line["attempt"] == 1
+    assert "private words" not in caplog.text

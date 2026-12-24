@@ -9,6 +9,7 @@ broken or lying model never leaves a student without a correct reply.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections.abc import Sequence
@@ -79,10 +80,10 @@ async def run_agent(
     choices: Sequence[str] = (),
 ) -> AgentAnswer | None:
     """The checked answer, or None when the caller should use its own."""
-    messages = _opening(box, question, history, answers, draft)
-    evidence = [m["content"] for m in messages[1:]]
     rewrites = 1
     calls, outcome, started, before = 0, "error", perf_counter(), len(collector.tool_calls())
+    messages = _opening(box, question, history, answers, draft)
+    evidence = [m["content"] for m in messages[1:]]
     # Left to itself a small model answers from the first text it sees, so the
     # first turn must look something up. Small talk and the like need nothing.
     first_choice = "auto" if chat_only else "required"
@@ -125,6 +126,9 @@ async def run_agent(
                 {"role": "assistant", "content": text},
                 {"role": "user", "content": f"[Automatic check, not the student] Your answer has mistakes: {'; '.join(wrong[:5])}. Write the corrected answer to the student only, and leave out courses you named by guessing unless their facts below really fit the question. Search if you need another one. Don't mention this check.{chr(10) * 2 + facts if facts else ''}"},
             ]
+    except asyncio.CancelledError:  # the student closed the page: not a failure
+        outcome = "cancelled"
+        raise
     except Exception as exc:  # the student still gets the engine's answer
         log_failure("agent", exc)
         collector.add_note(f"agent failed ({type(exc).__name__}); using the rules engine")

@@ -21,18 +21,22 @@ BLOCK_CHARS = 512
 POLICIES = ("round_robin", "least_loaded", "prefix")
 
 
-def prefix_hashes(body: dict[str, Any]) -> list[bytes]:
+def prompt_text(body: dict[str, Any]) -> str:
+    parts = [json.dumps(body.get("tools") or [], sort_keys=True)]
+    parts += [json.dumps(m, sort_keys=True, ensure_ascii=False) for m in body.get("messages") or []]
+    return "\n".join(parts)
+
+
+def prefix_hashes(body: dict[str, Any], block_chars: int = BLOCK_CHARS) -> list[bytes]:
     """Hash chain over the prompt; equal hash i means equal text up to block i.
 
     Tools come first because chat templates render them before the messages.
     Only full blocks count: a half-filled block changes with the next message.
     """
-    parts = [json.dumps(body.get("tools") or [], sort_keys=True)]
-    parts += [json.dumps(m, sort_keys=True, ensure_ascii=False) for m in body.get("messages") or []]
-    text = "\n".join(parts)
+    text = prompt_text(body)
     chain, last = [], str(body.get("model", "")).encode()
-    for start in range(0, len(text) - BLOCK_CHARS + 1, BLOCK_CHARS):
-        last = hashlib.blake2b(last + text[start : start + BLOCK_CHARS].encode(), digest_size=16).digest()
+    for start in range(0, len(text) - block_chars + 1, block_chars):
+        last = hashlib.blake2b(last + text[start : start + block_chars].encode(), digest_size=16).digest()
         chain.append(last)
     return chain
 
@@ -76,6 +80,9 @@ class Picker:
     # above the mean, and under overload that cost more than the hits saved.
     load_factor: float = 1.05
     capacity_blocks: int = 4096  # of replicas found later
+    # Left the service with requests still running. One that comes back (a slow
+    # readiness probe) must not look idle, and must keep its memory.
+    leaving: list[Replica] = field(default_factory=list)
     _turn: int = 0
 
     def __post_init__(self) -> None:
@@ -87,7 +94,8 @@ class Picker:
     def update(self, urls: Sequence[str]) -> None:
         """Follow the set of running servers. A known replica keeps its memory;
         a new one takes no traffic before its first health check."""
-        known = {r.url: r for r in self.replicas}
+        known = {r.url: r for r in (*self.leaving, *self.replicas)}
+        self.leaving = [r for url, r in known.items() if r.inflight and url not in urls]
         self.replicas = [known.get(url) or Replica(url, self.capacity_blocks, healthy=False) for url in urls]
 
     def pick(self, chain: Sequence[bytes], exclude: Sequence[Replica] = ()) -> Replica | None:

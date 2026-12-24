@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
+import re
 import socket
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -32,6 +34,7 @@ HEALTH_INTERVAL_S = 2.0
 MAX_FAILURES = 3
 # The replica is alive but can't serve this request now; another one may.
 RETRY_STATUS = {502, 503, 504}
+log = logging.getLogger("uvicorn.error")  # the logger that uvicorn always shows
 
 
 class Metrics:
@@ -108,10 +111,17 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         timeout=httpx.Timeout(None, connect=2.0), limits=httpx.Limits(max_connections=None, max_keepalive_connections=256)
     )
 
+    def drop(gauge: Gauge, replica: Replica) -> None:
+        try:
+            gauge.remove(replica.url)
+        except KeyError:  # never checked
+            pass
+
     def set_health(replica: Replica, healthy: bool) -> None:
         if healthy and not replica.healthy:
             replica.forget()
         replica.healthy = healthy
+        app.state.ready = app.state.ready or healthy
         if healthy:
             replica.failures = 0
         metrics.up.labels(replica.url).set(healthy)
@@ -154,13 +164,12 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
                 urls = await discover(target)
             except OSError:  # no ready pod, or DNS is down: keep what works
                 return
-            gone = {r.url for r in picker.replicas} - set(urls)
+            gone = [r for r in picker.replicas if r.url not in urls]
             picker.update(urls)
-            for url in gone:
-                try:
-                    metrics.up.remove(url)
-                except KeyError:  # never checked
-                    pass
+            for replica in gone:
+                drop(metrics.up, replica)
+                if not replica.inflight:
+                    drop(metrics.inflight, replica)
 
         async def watch() -> None:
             while True:
@@ -175,11 +184,15 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         await http.aclose()
 
     app = FastAPI(title="vLLM router", lifespan=lifespan)
+    app.state.ready = False
 
     def finish(replica: Replica, status: str) -> None:
         replica.inflight -= 1
         metrics.inflight.labels(replica.url).set(replica.inflight)
         metrics.requests.labels(replica.url, status).inc()
+        if replica in picker.leaving and not replica.inflight:
+            picker.leaving.remove(replica)
+            drop(metrics.inflight, replica)
 
     @app.post("/v1/chat/completions")
     async def chat(request: Request) -> Response:
@@ -198,13 +211,17 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
 
     async def route(raw: bytes, chain: list[bytes], headers: dict[str, str], gone: asyncio.Task[None]) -> Response:
         tried: list[Replica] = []
+        # Text from the client: keep only what an id needs, and not too much.
+        request_id = re.sub(r"[^\w.-]", "", headers.get("x-request-id", ""))[:80] or None
         while (replica := picker.pick(chain, tried)) is not None:
             tried.append(replica)
             metrics.blocks.inc(len(chain))
-            metrics.matched.inc(replica.matched(chain))
+            matched = replica.matched(chain)
+            metrics.matched.inc(matched)
             replica.remember(chain)
             replica.inflight += 1
             metrics.inflight.labels(replica.url).set(replica.inflight)
+            log.info(json.dumps({"request_id": request_id, "replica": replica.url, "attempt": len(tried), "blocks": len(chain), "matched": matched}))
             attempt = asyncio.create_task(start(replica, raw, headers))
             try:
                 await asyncio.wait({attempt, gone}, return_when=asyncio.FIRST_COMPLETED)
@@ -243,6 +260,13 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
     async def health() -> Response:
         up = [r.url for r in picker.replicas if r.healthy]
         return JSONResponse({"up": up, "total": len(picker.replicas)}, 200 if up else 503)
+
+    @app.get("/ready")
+    async def ready() -> Response:
+        """For the readiness probe: 200 from the first healthy replica on. Not
+        /health: when all checks fail the router still tries every replica, and
+        an unready pod would get neither the requests nor the metric scrapes."""
+        return Response(status_code=200 if app.state.ready else 503)
 
     @app.get("/metrics")
     async def prometheus() -> Response:

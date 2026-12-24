@@ -78,7 +78,7 @@ AGENT_CALLS = Histogram(
 )
 AGENT_TURNS = Counter(
     "illiniguideserve_agent_turns_total",
-    "Agent turns by how they ended (accepted, rewritten, rejected, empty, error).",
+    "Agent turns by how they ended (accepted, rewritten, rejected, empty, cancelled, error).",
     ("outcome",),
     registry=REGISTRY,
 )

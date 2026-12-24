@@ -27,9 +27,10 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from router.policy import BLOCK_CHARS, prefix_hashes
+from router.policy import prefix_hashes, prompt_text
 
-BLOCK_TOKENS = 128  # about BLOCK_CHARS characters of English
+BLOCK_TOKENS = 32  # vLLM uses 16; larger blocks make the simulation faster
+CHARS_PER_TOKEN = 4  # of plain English; router_sim measures it on the trace
 STEP_BUDGET = 2048  # max_num_batched_tokens
 MAX_SEQS = 256
 
@@ -65,6 +66,10 @@ class Sequence:
     private: int = 0  # blocks of its own
     queued_at: float = 0.0
     aborted: bool = False
+
+    def __post_init__(self) -> None:
+        # Only full blocks of the prompt can be shared.
+        self.chain = self.chain[: self.prompt_tokens // BLOCK_TOKENS]
 
     @property
     def length(self) -> int:
@@ -150,6 +155,8 @@ class Engine:
         for seq in [s for s in self.running if s.aborted]:
             self._finish(seq)
         budget, prefilled, produced = STEP_BUDGET, 0, []
+        given: dict[int, int] = {}  # tokens of this step, by sequence
+        preempted = False
         for seq in list(self.running):
             if seq not in self.running:  # preempted by an earlier one
                 continue
@@ -158,19 +165,23 @@ class Engine:
                 self._release(victim)
                 self.waiting.appendleft(victim)
                 self.counters["num_preemptions"] += 1
+                preempted = True
+                back = given.pop(id(victim), 0)
+                budget, prefilled = budget + back, prefilled - (back if back > 1 else 0)
                 if victim is seq:
                     break
             if seq not in self.running:
                 continue
             if seq.length // BLOCK_TOKENS + 1 > len(seq.held) + seq.private:
                 seq.private, self.private = seq.private + 1, self.private + 1
-            tokens = min(seq.length - seq.computed, budget)
+            given[id(seq)] = tokens = min(seq.length - seq.computed, budget)
             budget -= tokens
             prefilled += tokens if tokens > 1 else 0
             seq.computed += tokens
             if tokens and seq.computed == seq.length:
                 produced.append(seq)
-        while self.waiting and budget > 0 and len(self.running) < MAX_SEQS:
+        # Like vLLM: memory that a preemption just freed is not given away again.
+        while not preempted and self.waiting and budget > 0 and len(self.running) < MAX_SEQS:
             seq = self.waiting[0]
             if not seq.aborted and not self._admit(seq):
                 break
@@ -238,9 +249,9 @@ def create_app() -> FastAPI:
     async def chat(body: dict[str, Any]) -> Response:
         if monotonic() < ready_at:
             return JSONResponse({"error": "loading"}, 503)
-        chain = prefix_hashes(body)
-        chars = len(json.dumps(body.get("tools") or [])) + sum(len(json.dumps(m)) for m in body.get("messages") or [])
-        seq = Sequence(chain, max(chars * BLOCK_TOKENS // BLOCK_CHARS, len(chain) * BLOCK_TOKENS + 1), int(body.get("max_tokens") or 64))
+        length = len(prompt_text(body)) // CHARS_PER_TOKEN + 1
+        chain = prefix_hashes(body, BLOCK_TOKENS * CHARS_PER_TOKEN)
+        seq = Sequence(chain, length, int(body.get("max_tokens") or 64))
         if seq.prompt_tokens + seq.max_tokens > engine.settings.kv_tokens - BLOCK_TOKENS:
             return JSONResponse({"error": {"message": "longer than the KV cache"}}, 400)
         engine.add(seq)

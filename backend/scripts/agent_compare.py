@@ -3,6 +3,11 @@
 The first directory is the baseline. Repeats differ in their arrivals, so the
 spread between them hides a change; the difference *within* a repeat doesn't.
 The table shows the mean of the per-repeat differences and its 95% interval.
+
+Read "turn p50 s" as the result and the other columns as its explanation: with
+six columns and an interval of 95%, about one bold cell in twenty is chance. The
+repeats of a configuration share one server start, so the interval covers the
+arrivals, not differences between starts.
 """
 
 from __future__ import annotations
@@ -35,10 +40,13 @@ def differences(base: Sequence[Level], other: Sequence[Level], read: Callable[[L
 
 def compare(results: Sequence[dict[str, Any]]) -> str:
     base = results[0]
-    keys = ("session_rates", "duration_s", "ramp_s", "think_s", "seed")
+    keys = ("session_rates", "duration_s", "ramp_s", "think_s", "seed", "slo_s")
     for result in results[1:]:
         if any(result["config"][k] != base["config"][k] for k in keys):
             raise ValueError(f"{result['label']} did not replay the same sessions as {base['label']}")
+        # Older runs have no trace_sha.
+        if any(k in result and k in base and result[k] != base[k] for k in ("model", "trace_sha")):
+            raise ValueError(f"{result['label']} used another model or trace than {base['label']}")
     rows = []
     for rate in base["config"]["session_rates"]:
         rows += [f"**{rate:g} sessions/s**", "", f"| config | turns | errors | {' | '.join(COLUMNS)} | acceptance % | external hit % | KV tokens used max % |",

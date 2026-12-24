@@ -6,8 +6,8 @@ spec:
   scaleTargetRef: { name: vllm }
   minReplicaCount: 1
   maxReplicaCount: 4
-  # If Prometheus is unreachable, hold a safe number instead of scaling down.
-  fallback: { failureThreshold: 3, replicas: 2 }
+  # Without the metric: at least 2, and never fewer than now.
+  fallback: { failureThreshold: 3, replicas: 2, behavior: currentReplicasIfHigher }
   advanced:
     horizontalPodAutoscalerConfig:
       behavior:

@@ -380,3 +380,21 @@ def test_the_engine_gets_a_unique_id_that_starts_with_the_request_id():
         current_request_id.reset(token)
     assert seen[0] is None
     assert all(i.startswith("req-12345678-") for i in seen[1:]) and seen[1] != seen[2]
+
+
+def test_a_closed_page_is_not_counted_as_an_error(box):
+    async def go():
+        class Slow(ScriptedModel):
+            async def chat(self, *args, **kwargs):
+                await asyncio.sleep(60)
+
+        task = asyncio.create_task(run_agent(Slow(), box, "hi", ToolTraceCollector()))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    count = lambda outcome: REGISTRY.get_sample_value("illiniguideserve_agent_turns_total", {"outcome": outcome}) or 0  # noqa: E731
+    before = count("cancelled"), count("error")
+    asyncio.run(go())
+    assert (count("cancelled"), count("error")) == (before[0] + 1, before[1])

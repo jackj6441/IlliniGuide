@@ -31,7 +31,7 @@ def test_a_repeated_prompt_hits_the_cache_and_is_faster() -> None:
 
 def test_a_long_prompt_is_prefilled_in_chunks() -> None:
     engine = Engine(Settings())
-    long = seq("a", blocks=40, output=1)
+    long = seq("a", blocks=150, output=1)
     engine.add(long)
     engine.step()
     assert long.generated == 0 and long.computed == 2048
@@ -51,7 +51,7 @@ def test_running_sequences_continue_while_others_wait_for_memory() -> None:
 
 
 def test_growth_beyond_the_pool_preempts_the_newest_and_loses_no_token() -> None:
-    engine = Engine(Settings(kv_tokens=11 * BLOCK_TOKENS))
+    engine = Engine(Settings(kv_tokens=16 * BLOCK_TOKENS))
     jobs = [seq("a", output=300), seq("b", output=300)]
     for job in jobs:
         engine.add(job)
@@ -59,6 +59,20 @@ def test_growth_beyond_the_pool_preempts_the_newest_and_loses_no_token() -> None
     assert engine.counters["num_preemptions"] > 0
     assert [job.generated for job in jobs] == [300, 300]
     assert engine.counters["generation_tokens"] == 600
+
+
+def test_a_step_that_preempts_admits_nobody() -> None:
+    engine = Engine(Settings(kv_tokens=16 * BLOCK_TOKENS))
+    for name in "ab":
+        engine.add(seq(name, output=300))
+    while not engine.counters["num_preemptions"]:
+        engine.step()
+    assert len(engine.running) == 1 and len(engine.waiting) == 1
+
+
+def test_only_full_blocks_of_the_prompt_are_shared() -> None:
+    job = Sequence([b"1", b"2", b"3"], prompt_tokens=2 * BLOCK_TOKENS + 1, max_tokens=1)
+    assert job.chain == [b"1", b"2"]
 
 
 def test_the_pool_is_never_overbooked_and_is_empty_at_the_end() -> None:

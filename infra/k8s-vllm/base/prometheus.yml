@@ -4,4 +4,4 @@ scrape_configs:
   - job_name: vllm
     dns_sd_configs: [{ names: [vllm], type: A, port: 8000, refresh_interval: 5s }]
   - job_name: vllm-router
-    dns_sd_configs: [{ names: [vllm-router], type: A, port: 9000, refresh_interval: 5s }]
+    dns_sd_configs: [{ names: [vllm-router-metrics], type: A, port: 9000, refresh_interval: 5s }]

@@ -7,7 +7,7 @@ def _run(label: str, p50: list[float], **config) -> dict:
     server = dict.fromkeys(("queue_s", "prefill_s", "decode_s", "spec_acceptance", "external_hit", "max_kv"))
     return {
         "label": label,
-        "config": {"session_rates": [0.2], "duration_s": 1, "ramp_s": 0, "think_s": 1, "seed": 0} | config,
+        "config": {"session_rates": [0.2], "duration_s": 1, "ramp_s": 0, "think_s": 1, "seed": 0, "slo_s": 15} | config,
         "levels": [
             {"session_rate": 0.2, "repeat": n, "turns": 5, "errors": 0, "slo_attainment": 1.0, "turn_s": {"p50": v, "p95": v}, "server": server}
             for n, v in enumerate(p50)
@@ -27,3 +27,5 @@ def test_a_difference_within_the_noise_is_not_bold() -> None:
 def test_other_sessions_cannot_be_compared() -> None:
     with pytest.raises(ValueError, match="same sessions"):
         compare([_run("base", [1.0]), _run("new", [1.0], seed=7)])
+    with pytest.raises(ValueError, match="model or trace"):
+        compare([_run("base", [1.0]) | {"trace_sha": "a"}, _run("new", [1.0]) | {"trace_sha": "b"}])

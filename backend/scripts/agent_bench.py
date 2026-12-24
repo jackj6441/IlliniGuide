@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import gzip
+import hashlib
 import json
 import random
 import sys
@@ -324,7 +325,7 @@ async def replay(trace: Trace, config: ReplayConfig, transport: httpx.AsyncBaseT
             await server.aclose()
     return {
         "label": config.label, "model": model, "created_at_utc": datetime.now(UTC).isoformat(),
-        "git_sha": _git_sha(), "config": asdict(config), "levels": levels,
+        "git_sha": _git_sha(), "trace_sha": hashlib.sha256(json.dumps(trace, sort_keys=True).encode()).hexdigest()[:12], "config": asdict(config), "levels": levels,
     }, raw
 
 
