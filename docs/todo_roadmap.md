@@ -16,7 +16,7 @@
 | Work | Why |
 |---|---|
 | A limit per user in the router | One noisy client can take all the places that refusing leaves |
-| Tracing from the app through the router into vLLM | Today the request id joins the logs, by hand |
+| Two router pods with a sticky entry | One pod is a single point of failure; simulated in [router.md](router.md), section 4 |
 | Highest load at which each configuration still meets the 15 s objective | The [cost estimate](agent_serving.md) has it for one configuration only |
 | Student or advisor ratings of answers | All quality scores so far come from LLM judges |
 

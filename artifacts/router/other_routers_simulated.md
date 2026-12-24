@@ -1,6 +1,6 @@
 # Our policy against the rules of llm-d and production-stack (SIMULATED)
 
-`scripts/other_routers.py` holds the rules, written again from the source of llm-d-router v1.1.0 (default profile) and vLLM production-stack 0.1.14. Only the choice of a replica is compared, not the products. Same arrivals for every policy, 600 s, 5 repeats.
+`scripts/other_routers.py` holds the rules, written again from the source of llm-d-router v1.1.0 (default profile) and vLLM production-stack 0.1.14. Only the choice of a replica is compared, not the products: `loadaware` gets the prefix memory of our router here, where production-stack asks an LMCache controller and calls `/tokenize` for every request. Same arrivals for every policy, 600 s, 5 repeats.
 
 ## Default engine: 30 ms per step
 
@@ -33,34 +33,23 @@ SIMULATED engines, real routing code. Mean ± 95% interval over 5 arrival sequen
 | 8 | 0.3 | stack_prefix | 4814 | 978.0 ± 36.4 | 1470.9 ± 42.4 | 0 ± 0 | 0 ± 0 | 61 ± 0 | 54 ± 0 | 7.93 ± 0.00 | +917.8 ± 33.0 | -3 ± 2 |
 | 8 | 0.3 | stack_session | 11260 | 49.1 ± 7.1 | 136.3 ± 14.5 | 16 ± 4 | 0 ± 0 | 63 ± 1 | 69 ± 0 | 1.08 ± 0.03 | -11.0 ± 6.4 | +12 ± 3 |
 
-## Close to n-gram speculation: 18 ms per step (simulated p50 7.2 s and 94% within 15 s on one replica at 0.2; the GPU measured 6.7 s and 99%)
+## Deployed engine: n-gram speculation, 20 ms per step, 32,368 KV tokens
 
-SIMULATED engines, real routing code. Mean ± 95% interval over 5 arrival sequences of 600 s (from repeat 200); Settings(kv_tokens=30304, step_ms=18.0, seq_ms=0.6, prefill_tok_s=2600.0, overtake=0). The last two columns are differences from least_loaded within the same arrivals.
+How well this fits the GPU: [ngram_engine_simulated.md](ngram_engine_simulated.md).
+
+SIMULATED engines, real routing code. Mean ± 95% interval over 5 arrival sequences of 600 s (from repeat 200), 1 router pod(s); Settings(kv_tokens=32368, step_ms=20.0, seq_ms=0.6, prefill_tok_s=2600.0, overtake=0). The last two columns are differences from least_loaded within the same arrivals.
 
 | replicas | sessions/s each | policy | turns | turn p50 s | turn p95 s | turns <= 15 s % | refused % | prefix hit % | hit % the router expected | busiest / mean load | p50 change s | SLO change, points |
 |---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 4 | 0.2 | prefix | 4478 | 6.6 ± 0.4 | 14.1 ± 0.8 | 96 ± 1 | 0 ± 0 | 75 ± 0 | 73 ± 0 | 1.01 ± 0.01 | -1.3 ± 0.3 | +5 ± 1 |
-| 4 | 0.2 | least_loaded | 4461 | 7.9 ± 0.6 | 17.0 ± 1.2 | 91 ± 2 | 0 ± 0 | 68 ± 0 | 66 ± 0 | 1.01 ± 0.01 | +0.0 ± 0.0 | +0 ± 0 |
-| 4 | 0.2 | llmd | 4490 | 6.9 ± 0.6 | 14.1 ± 1.8 | 96 ± 2 | 0 ± 0 | 75 ± 0 | 74 ± 0 | 1.10 ± 0.05 | -1.0 ± 0.4 | +5 ± 2 |
-| 4 | 0.2 | stack_loadaware | 4473 | 6.6 ± 0.3 | 13.9 ± 1.0 | 96 ± 1 | 0 ± 0 | 74 ± 0 | 73 ± 0 | 1.04 ± 0.01 | -1.3 ± 0.3 | +5 ± 1 |
-| 4 | 0.2 | stack_prefix | 2407 | 344.8 ± 28.5 | 393.7 ± 65.8 | 0 ± 0 | 0 ± 0 | 60 ± 0 | 62 ± 1 | 3.97 ± 0.00 | +336.8 ± 27.9 | -91 ± 2 |
-| 4 | 0.2 | stack_session | 4474 | 7.1 ± 0.4 | 16.7 ± 0.9 | 93 ± 1 | 0 ± 0 | 76 ± 0 | 74 ± 0 | 1.09 ± 0.04 | -0.8 ± 0.3 | +2 ± 2 |
-| 4 | 0.3 | prefix | 6590 | 10.2 ± 1.1 | 22.1 ± 2.7 | 80 ± 7 | 0 ± 0 | 74 ± 0 | 73 ± 0 | 1.01 ± 0.01 | -24.4 ± 15.8 | +55 ± 21 |
-| 4 | 0.3 | least_loaded | 5977 | 34.7 ± 16.8 | 81.9 ± 39.7 | 24 ± 26 | 0 ± 0 | 62 ± 4 | 63 ± 3 | 1.03 ± 0.01 | +0.0 ± 0.0 | +0 ± 0 |
-| 4 | 0.3 | llmd | 6592 | 10.8 ± 1.7 | 23.0 ± 4.1 | 76 ± 11 | 0 ± 0 | 74 ± 1 | 73 ± 1 | 1.03 ± 0.01 | -23.8 ± 15.4 | +52 ± 20 |
-| 4 | 0.3 | stack_loadaware | 6592 | 10.1 ± 1.2 | 22.0 ± 2.5 | 80 ± 7 | 0 ± 0 | 75 ± 0 | 74 ± 0 | 1.01 ± 0.01 | -24.5 ± 15.7 | +56 ± 21 |
-| 4 | 0.3 | stack_prefix | 2997 | 491.0 ± 26.5 | 582.3 ± 104.8 | 0 ± 0 | 0 ± 0 | 60 ± 0 | 59 ± 1 | 3.97 ± 0.00 | +456.4 ± 11.2 | -24 ± 26 |
-| 4 | 0.3 | stack_session | 6119 | 19.8 ± 9.7 | 83.8 ± 14.0 | 43 ± 15 | 0 ± 0 | 67 ± 3 | 70 ± 1 | 1.04 ± 0.03 | -14.9 ± 10.2 | +19 ± 17 |
-| 8 | 0.2 | prefix | 8575 | 6.2 ± 0.3 | 13.1 ± 0.7 | 97 ± 0 | 0 ± 0 | 75 ± 0 | 73 ± 0 | 1.02 ± 0.01 | -1.8 ± 0.3 | +7 ± 2 |
-| 8 | 0.2 | least_loaded | 8574 | 8.1 ± 0.6 | 17.3 ± 1.4 | 91 ± 3 | 0 ± 0 | 65 ± 0 | 64 ± 0 | 1.02 ± 0.01 | +0.0 ± 0.0 | +0 ± 0 |
-| 8 | 0.2 | llmd | 8608 | 7.1 ± 0.4 | 14.3 ± 0.9 | 96 ± 1 | 0 ± 0 | 75 ± 0 | 74 ± 0 | 1.23 ± 0.03 | -1.0 ± 0.2 | +5 ± 2 |
-| 8 | 0.2 | stack_loadaware | 8570 | 6.3 ± 0.3 | 13.2 ± 0.6 | 97 ± 0 | 0 ± 0 | 74 ± 0 | 73 ± 0 | 1.05 ± 0.01 | -1.8 ± 0.3 | +6 ± 2 |
-| 8 | 0.2 | stack_prefix | 3532 | 612.6 ± 28.3 | 684.5 ± 33.9 | 0 ± 0 | 0 ± 0 | 61 ± 0 | 56 ± 1 | 7.93 ± 0.01 | +604.5 ± 27.8 | -91 ± 3 |
-| 8 | 0.2 | stack_session | 8572 | 7.0 ± 0.3 | 16.3 ± 1.3 | 93 ± 2 | 0 ± 0 | 75 ± 0 | 74 ± 0 | 1.18 ± 0.04 | -1.1 ± 0.3 | +2 ± 2 |
-| 8 | 0.3 | prefix | 13041 | 9.6 ± 0.6 | 20.6 ± 2.3 | 84 ± 4 | 0 ± 0 | 75 ± 0 | 74 ± 0 | 1.02 ± 0.01 | -21.1 ± 6.7 | +64 ± 6 |
-| 8 | 0.3 | least_loaded | 11882 | 30.7 ± 7.2 | 75.0 ± 16.2 | 20 ± 8 | 0 ± 0 | 60 ± 1 | 60 ± 1 | 1.03 ± 0.02 | +0.0 ± 0.0 | +0 ± 0 |
-| 8 | 0.3 | llmd | 13090 | 10.2 ± 0.8 | 20.9 ± 2.1 | 81 ± 5 | 0 ± 0 | 74 ± 0 | 73 ± 0 | 1.05 ± 0.03 | -20.5 ± 6.6 | +61 ± 6 |
-| 8 | 0.3 | stack_loadaware | 13042 | 9.6 ± 0.5 | 20.4 ± 2.1 | 84 ± 3 | 0 ± 0 | 75 ± 0 | 74 ± 0 | 1.02 ± 0.01 | -21.1 ± 6.8 | +65 ± 6 |
-| 8 | 0.3 | stack_prefix | 4814 | 882.6 ± 32.9 | 1265.9 ± 107.4 | 0 ± 0 | 0 ± 0 | 61 ± 0 | 54 ± 0 | 7.92 ± 0.00 | +851.9 ± 27.2 | -20 ± 8 |
-| 8 | 0.3 | stack_session | 12153 | 16.6 ± 3.3 | 92.0 ± 24.8 | 47 ± 6 | 0 ± 0 | 67 ± 1 | 71 ± 0 | 1.10 ± 0.03 | -14.1 ± 5.4 | +28 ± 6 |
-
+| 8 | 0.2 | prefix | 8572 | 6.8 ± 0.3 | 14.4 ± 0.7 | 96 ± 1 | 0 ± 0 | 75 ± 0 | 73 ± 0 | 1.02 ± 0.00 | -2.0 ± 0.3 | +9 ± 3 |
+| 8 | 0.2 | least_loaded | 8560 | 8.8 ± 0.6 | 19.5 ± 1.1 | 87 ± 3 | 0 ± 0 | 65 ± 0 | 64 ± 0 | 1.02 ± 0.01 | +0.0 ± 0.0 | +0 ± 0 |
+| 8 | 0.2 | llmd | 8642 | 8.4 ± 1.0 | 17.0 ± 2.0 | 91 ± 5 | 0 ± 0 | 75 ± 0 | 74 ± 0 | 1.29 ± 0.15 | -0.5 ± 1.2 | +4 ± 6 |
+| 8 | 0.2 | stack_loadaware | 8574 | 6.9 ± 0.3 | 14.5 ± 0.7 | 96 ± 1 | 0 ± 0 | 74 ± 0 | 73 ± 0 | 1.04 ± 0.01 | -2.0 ± 0.3 | +9 ± 2 |
+| 8 | 0.2 | stack_prefix | 3533 | 616.6 ± 26.1 | 691.3 ± 43.9 | 0 ± 0 | 0 ± 0 | 61 ± 0 | 56 ± 1 | 7.93 ± 0.00 | +607.8 ± 25.6 | -87 ± 3 |
+| 8 | 0.2 | stack_session | 8576 | 7.6 ± 0.3 | 17.6 ± 1.1 | 91 ± 2 | 0 ± 0 | 76 ± 0 | 74 ± 0 | 1.18 ± 0.04 | -1.2 ± 0.3 | +4 ± 3 |
+| 8 | 0.3 | prefix | 13025 | 10.5 ± 0.7 | 22.6 ± 2.2 | 78 ± 5 | 0 ± 0 | 75 ± 0 | 74 ± 0 | 1.02 ± 0.01 | -24.1 ± 6.6 | +63 ± 4 |
+| 8 | 0.3 | least_loaded | 11810 | 34.6 ± 7.2 | 81.4 ± 14.7 | 15 ± 5 | 0 ± 0 | 60 ± 1 | 60 ± 0 | 1.03 ± 0.01 | +0.0 ± 0.0 | +0 ± 0 |
+| 8 | 0.3 | llmd | 13065 | 11.3 ± 0.8 | 23.4 ± 2.8 | 74 ± 7 | 0 ± 0 | 74 ± 2 | 73 ± 1 | 1.07 ± 0.02 | -23.3 ± 6.5 | +59 ± 4 |
+| 8 | 0.3 | stack_loadaware | 13023 | 10.5 ± 0.7 | 22.4 ± 2.1 | 79 ± 4 | 0 ± 0 | 75 ± 0 | 74 ± 0 | 1.03 ± 0.01 | -24.2 ± 6.7 | +64 ± 4 |
+| 8 | 0.3 | stack_prefix | 4814 | 887.1 ± 35.2 | 1301.8 ± 49.4 | 0 ± 0 | 0 ± 0 | 61 ± 0 | 55 ± 0 | 7.93 ± 0.00 | +852.5 ± 28.8 | -15 ± 5 |
+| 8 | 0.3 | stack_session | 12127 | 18.6 ± 4.4 | 91.7 ± 21.2 | 43 ± 8 | 0 ± 0 | 67 ± 2 | 71 ± 1 | 1.09 ± 0.03 | -16.1 ± 4.7 | +28 ± 6 |

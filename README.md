@@ -53,7 +53,7 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 |---|---|
 | Serving | [router and Kubernetes](docs/router.md), [agent load study](docs/agent_serving.md), [vLLM upgrade study](docs/vllm_upgrade.md), [scheduler plugin](docs/scheduler_overtaking.md), [inference report](docs/inference_optimization_report.md), [fused CUDA operator](docs/fused_ops.md), [serving design](docs/llm_serving_design.md), [vLLM internals](docs/vllm_internals.md) |
 | Application | [architecture](docs/architecture.md), [LLM agent](docs/llm_agent.md), [rules engine](docs/advisor_engine.md), [RAG](docs/rag_design.md), [tools](docs/tool_calling_design.md), [data sources](docs/data_sources.md) |
-| Operation | [Compose and Kubernetes](docs/deployment.md), [runbook](docs/runbook.md), [AWS](docs/deployment_aws.md), [vLLM on ICRN](docs/vllm_setup.md), [PostgreSQL on ICRN](docs/postgres_icrn_setup.md) |
+| Operation | [Compose and Kubernetes](docs/deployment.md), [runbook](docs/runbook.md), [tracing](docs/tracing.md), [AWS](docs/deployment_aws.md), [vLLM on ICRN](docs/vllm_setup.md), [PostgreSQL on ICRN](docs/postgres_icrn_setup.md) |
 | Project | [status with evidence](docs/status.md), [roadmap](docs/todo_roadmap.md), [v2 requirements](docs/prd_v2.md), [v1 evidence](docs/launch_v1_report.md), [demo script](docs/demo_script.md) |
 
 ## Technology Stack
