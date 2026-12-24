@@ -24,7 +24,7 @@ GPU numbers come from vLLM 0.19.1 on a 16 GB MIG slice (1/7) of an H200.
 | Question | Result | Where |
 |---|---|---|
 @@AGENT_ROW@@
-| Which routing policy for several replicas? | **Simulated engines**, 8 replicas: turns within 15 s go from 18% (round-robin) and 40% (least-loaded) to 69% (prefix-aware, bounded load) | [router.md](docs/router.md) |
+| Which routing policy for several replicas? | **Simulated engines**, 8 replicas: turns within 15 s go from 42% (round-robin) and 62% (least-loaded) to 82% (prefix-aware, bounded load). The simulator predicts held-out GPU replays of one replica within 6% | [router.md](docs/router.md) |
 | What to do when the KV cache is full? | Qwen3-8B, 64 streams: calibrated FP8 KV cache removed 82 preemptions, +32% throughput, median time to first token 3.8 → 0.93 s | [inference report](docs/inference_optimization_report.md) |
 | Why did online FP8 produce garbage? | Traced to vLLM overwriting loaded biases (36 of 36 layers), proven with a one-condition patch. Already fixed upstream in 0.21.0 | [§3.2](docs/inference_optimization_report.md) |
 | Can a custom CUDA kernel help? | Fused SwiGLU + FP8 quantization as a vLLM plugin: 2.2–2.4× over the two kernels, but only 4% of prefill end to end | [fused_ops.md](docs/fused_ops.md) |
@@ -80,7 +80,7 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 | Fused GPU operator | Implemented | CUDA kernel plus a vLLM graph pass (`kernels/`): 2.2–2.4× faster than the two kernels it replaces, 4% less prefill time end to end, under 1% for decode. Outputs are identical. Measured on one model and one GPU slice; not used by the public site. |
 | Agent load study | Implemented | Recorded agent turns replayed against vLLM on the GPU slice with identical arrivals for every configuration, compared per repeat with 95% intervals. See [docs/agent_serving.md](docs/agent_serving.md). |
 | Router for several vLLM replicas | Implemented; benefit measured in simulation | Prefix-aware with bounded load, retries before the first byte, DNS discovery. See [docs/router.md](docs/router.md). |
-| vLLM on Kubernetes | Partial | Manifests, KEDA scaling on requests in flight, alerts. Tested in `kind` with **simulated** engines: 1 → 3 → 1 replicas, a killed pod, 0 of 266 requests failed. No GPU node was available. |
+| vLLM on Kubernetes | Partial | Manifests, KEDA scaling on requests in flight, alerts. Tested in `kind` with **simulated** engines: scaling up and back, a killed pod (only the 5 requests it was streaming failed, of 266), and lost metrics without a scale-down. No GPU node was available. |
 | Gateway load test | Partial | 50 concurrent streams (DB pool: 15): 0/900 failed, against a fake upstream that measures the gateway only. No new end-to-end run with vLLM. Older notes: streaming p50 TTFT 55 ms at concurrency 10. |
 | Observability | Partial | Application metrics, JSON request and failure logs, and live Prometheus scraping into a provisioned Grafana dashboard were verified. Each agent turn writes one log line with the time of every step, and its request id reaches the vLLM logs. The LLM, router and vLLM panels have not been seen with vLLM data; a test checks that their metric names exist. |
 | Evaluation | Partial | Advising set 36/36 (after correcting labels; first run 26/36). Retrieval Recall@3 on the original labels fell from 20/22 to 16/22 when the corpus grew; new labels give 22/22 but are not blind. Safety 4/4. Generated-answer quality is not evaluated. |

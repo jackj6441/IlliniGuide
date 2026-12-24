@@ -40,9 +40,9 @@ def differences(base: Sequence[Level], other: Sequence[Level], read: Callable[[L
 
 def compare(results: Sequence[dict[str, Any]]) -> str:
     base = results[0]
-    keys = ("session_rates", "duration_s", "ramp_s", "think_s", "seed", "slo_s")
+    keys = ("session_rates", "duration_s", "ramp_s", "think_s", "seed", "slo_s", "natural_length")
     for result in results[1:]:
-        if any(result["config"][k] != base["config"][k] for k in keys):
+        if any(result["config"].get(k) != base["config"].get(k) for k in keys):
             raise ValueError(f"{result['label']} did not replay the same sessions as {base['label']}")
         # Older runs have no trace_sha.
         if any(k in result and k in base and result[k] != base[k] for k in ("model", "trace_sha")):

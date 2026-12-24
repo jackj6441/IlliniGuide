@@ -2,3 +2,4 @@ VLLMNoReplica ok inactive
 VLLMQueueing ok inactive
 VLLMPreempting ok inactive
 RouterRetries ok inactive
+VLLMStalled ok inactive

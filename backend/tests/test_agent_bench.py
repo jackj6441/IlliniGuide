@@ -98,6 +98,13 @@ async def test_output_length_follows_the_recording(choice, pinned) -> None:
 
 
 @pytest.mark.anyio
+async def test_natural_length_lets_the_model_stop() -> None:
+    seen: list[dict] = []
+    await replay([{"id": "a", "turns": [[CALL]]}], _config(natural_length=True), transport=_server(seen))
+    assert not any("ignore_eos" in b or "min_tokens" in b for b in seen[-1:])
+
+
+@pytest.mark.anyio
 async def test_an_error_event_in_a_200_stream_is_an_error() -> None:
     def handler(request):
         return httpx.Response(200, text='data: {"error": {"message": "engine died"}}\n\n')

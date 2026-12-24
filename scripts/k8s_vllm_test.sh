@@ -6,10 +6,12 @@
 # Needs a cluster with KEDA and the images illiniguide-router:local and
 # prom/prometheus. Phases: load that needs about three replicas, one replica
 # killed without warning half way, then no load until the scale-down.
+# METRIC_OUTAGE=1 runs a shorter test instead: Prometheus disappears while three
+# replicas run, and the autoscaler must not take any away.
 set -euo pipefail
 OUT=$1; mkdir -p "$OUT"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-RATE="${RATE:-6}"; DURATION="${DURATION:-150}"; KILL_AT="${KILL_AT:-90}"
+RATE="${RATE:-2}"; DURATION="${DURATION:-130}"; KILL_AT="${KILL_AT:-85}"
 case "$(kubectl config current-context)" in kind-*) ;; *) echo "refusing: not a kind cluster" >&2; exit 3 ;; esac
 k() { kubectl -n vllm "$@"; }
 
@@ -21,6 +23,21 @@ for _ in $(seq 60); do
   [ "$(k get deploy vllm -o jsonpath='{.spec.replicas} {.status.replicas}')" = "1 1" ] && break
   sleep 3
 done
+if [ "${METRIC_OUTAGE:-0}" = 1 ]; then
+  # KEDA must lose the metric while it wants more than the fallback's 2.
+  k scale deploy/prometheus --replicas=0 > /dev/null
+  k patch scaledobject vllm --type=merge -p '{"spec":{"minReplicaCount":3}}' > /dev/null
+  k wait --for=jsonpath='{.status.readyReplicas}'=3 deploy/vllm --timeout=120s > /dev/null
+  k patch scaledobject vllm --type=merge -p '{"spec":{"minReplicaCount":1}}' > /dev/null
+  echo "seconds,ready,desired,fallback" > "$OUT/metric_outage.csv"
+  for t in $(seq 0 10 90); do
+    echo "$t,$(k get deploy vllm -o jsonpath='{.status.readyReplicas},{.spec.replicas}'),$(k get scaledobject vllm -o jsonpath='{.status.conditions[?(@.type=="Fallback")].status}')" | tee -a "$OUT/metric_outage.csv"
+    sleep 10
+  done
+  k scale deploy/prometheus --replicas=1 > /dev/null
+  exit 0
+fi
+
 k create job load --image=illiniguide-router:local --dry-run=client -o yaml -- \
   python -m scripts.vllm_bench --base-url http://vllm-router:9000 --label k8s-sim --request-rate "$RATE" \
   --duration "$DURATION" --ramp 0 --shared-prefix-words 1500 --input-words 300 --output-tokens 100 \

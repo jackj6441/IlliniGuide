@@ -144,7 +144,7 @@ def tagged(messages: list[dict[str, Any]], tag: str) -> list[dict[str, Any]]:
 
 
 async def send_call(
-    client: httpx.AsyncClient, model: str, call: dict[str, Any], tag: str, priority: int | None
+    client: httpx.AsyncClient, model: str, call: dict[str, Any], tag: str, priority: int | None, natural: bool = False
 ) -> CallRecord:
     request = call["request"]
     # Same work for every configuration: as many output tokens as recorded. A
@@ -153,6 +153,8 @@ async def send_call(
     length: dict[str, Any] = {"max_tokens": tokens} if tokens else {}
     if tokens and request.get("tool_choice") != "required":
         length |= {"min_tokens": tokens, "ignore_eos": True}
+    if natural:
+        length = {}
     payload = request | length | {
         "model": model, "messages": tagged(request["messages"], tag), "temperature": 0.0,
         "stream": True, "stream_options": {"include_usage": True},
@@ -200,6 +202,9 @@ class ReplayConfig:
     server_args: str
     # Behind a router: the vLLM servers themselves, to read their metrics.
     metrics_urls: list[str] = field(default_factory=list)
+    # Let the model stop by itself. A check for speculative decoding: text forced
+    # on after its natural end may repeat itself, which is easy to predict.
+    natural_length: bool = False
 
 
 def combine(snapshots: list[ServerSnapshot]) -> ServerSnapshot:
@@ -249,7 +254,7 @@ async def replay_level(
                 # Lower runs first. The arrival of the turn, not of the call:
                 # later rounds of an old turn go ahead of newer turns.
                 priority = int(arrived * 1000) if config.policy == "turn" else None
-                result = await send_call(client, model, call, f"{run}-{number}", priority)
+                result = await send_call(client, model, call, f"{run}-{number}", priority, config.natural_length)
                 turn.calls.append(result)
                 if result.error:
                     break
@@ -397,6 +402,7 @@ def main() -> None:
     rep.add_argument("--repeats", type=int, default=1)
     rep.add_argument("--seed", type=int, default=0)
     rep.add_argument("--slo", type=float, default=15, help="seconds a turn may take")
+    rep.add_argument("--natural-length", action="store_true", help="don't pin the output to its recorded length")
     rep.add_argument("--label", default="run")
     rep.add_argument("--server-args", default="")
     rep.add_argument("--output-dir", type=Path)
@@ -414,7 +420,7 @@ def main() -> None:
     config = ReplayConfig(
         args.base_url.rstrip("/"), [float(r) for r in args.session_rate.split(",")], args.duration, args.ramp,
         args.think, args.policy, args.repeats, args.seed, args.slo, args.label, args.server_args,
-        [url.rstrip("/") for url in args.metrics_url.split(",") if url],
+        [url.rstrip("/") for url in args.metrics_url.split(",") if url], args.natural_length,
     )
     result, raw = asyncio.run(replay(_read_trace(args.trace), config))
     print(table(result))
