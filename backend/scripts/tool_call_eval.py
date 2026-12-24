@@ -24,15 +24,35 @@ Case = dict[str, Any]
 _LIMITS = {"min_level": 100, "max_level": 500, "min_gpa": 0, "max_gpa": 4}
 
 
-def build(cases: list[Case], catalog: Any) -> list[dict[str, Any]]:
+def drafts_for(cases: list[Case], session: Any) -> list[str]:
+    """The rules engine's draft, as the service adds it to every real request.
+
+    Without it the test is too easy: the model made up filters almost only when a
+    draft was in the prompt. Chinese questions are not translated first here.
+    """
+    from app.schemas import ChatRequest
+    from app.services.advising_service import _draft
+    from app.services.tools.trace import ToolTraceCollector
+
+    texts = []
+    for case in cases:
+        request = ChatRequest(
+            message=case["question"], completed_courses=case["completed"], history=case["history"], answers=case["answers"]
+        )
+        (_, _, reply), _ = _draft(session, request, ToolTraceCollector())
+        texts.append(reply.text)
+    return texts
+
+
+def build(cases: list[Case], catalog: Any, drafts: list[str]) -> list[dict[str, Any]]:
     from app.services.agent.loop import MAX_ANSWER_TOKENS, _opening
     from app.services.agent.toolbox import Toolbox, tool_schemas
 
     trace = []
-    for case in cases:
+    for case, draft in zip(cases, drafts, strict=True):
         box = Toolbox(catalog, case["completed"])
         request = {
-            "messages": _opening(box, case["question"], case["history"], case["answers"], None),
+            "messages": _opening(box, case["question"], case["history"], case["answers"], draft),
             "tools": tool_schemas(), "tool_choice": "required", "max_tokens": MAX_ANSWER_TOKENS,
             "chat_template_kwargs": {"enable_thinking": False},
         }
@@ -114,7 +134,7 @@ def main() -> None:
         from app.services.advisor.catalog import load_catalog
 
         with Session(create_db_engine()) as session:
-            trace = build(cases, load_catalog(session))
+            trace = build(cases, load_catalog(session), drafts_for(cases, session))
         with gzip.open(args.out, "wt") as fh:
             json.dump(trace, fh, ensure_ascii=False)
         print(f"{len(trace)} requests -> {args.out}")
