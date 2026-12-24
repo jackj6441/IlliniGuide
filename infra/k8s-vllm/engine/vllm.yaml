@@ -51,7 +51,12 @@ spec:
                  # Without it SIGTERM aborts running requests at once.
                  --shutdown-timeout, "80"]
           ports: [{ name: http, containerPort: 8000 }]
-          env: [{ name: HF_HOME, value: /models }]
+          env:
+            - { name: HF_HOME, value: /models }
+            # Compiled graphs next to the weights, so that a restarted container
+            # finds them: ready about 20 s sooner (docs/router.md, section 8). vLLM
+            # 0.35.0 also gets more KV cache this way (docs/vllm_upgrade.md, 4).
+            - { name: VLLM_CACHE_ROOT, value: /models/vllm-cache }
           resources:
             # Not measured on a cluster. Without requests the pod is the first one
             # evicted when its node runs out of memory.
@@ -85,7 +90,8 @@ spec:
             - { name: shm, mountPath: /dev/shm }
             - { name: liveness, mountPath: /probe }
       volumes:
-        # Replace with a shared or node-local volume to avoid a download per pod.
+        # Replace with a shared or node-local volume to avoid a download and a
+        # compilation per pod.
         - { name: models, emptyDir: {} }
         - { name: shm, emptyDir: { medium: Memory, sizeLimit: 4Gi } }
         - { name: liveness, configMap: { name: vllm-liveness } }
