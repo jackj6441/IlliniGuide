@@ -64,13 +64,41 @@ compare 每个配置用同一组到达时间和停顿，逐次相减，再求 95
 
 ## 4. 比较
 
-@@TABLE@@
+和默认配置（fcfs）在**同一组到达**上的差，均值 ± 95% 区间。粗体表示区间不含 0。
 
-@@READING@@
+| 配置 | KV tokens | 0.2/s：turn p50 | 0.3/s：turn p50 | 0.3/s：≤15 s | 0.3/s：排队 / 调用 | 错误 |
+|---|---:|---:|---:|---:|---:|---:|
+| fcfs（默认） | 30.3k | 8.8 s | 13.7 s | 56% | 0.52 s | 0 |
+| **n-gram 投机（CPU）** | 26.5k | **−2.7 ± 1.1** | **−3.8 ± 1.9** | **+21 ± 5 点** | 0.18 s | 0 |
+| n-gram 投机（GPU） | 26.5k | **−2.5 ± 0.7** | **−3.7 ± 2.1** | **+15 ± 14 点** | 0.20 s | 19 / 275 turn |
+| EAGLE-3 投机 | 15.5k | **−3.4 ± 2.1** | **−3.4 ± 3.1** | **+17 ± 12 点** | 2.08 s | 0 |
+| KV offload 到主机内存 | 30.3k | 0.0 ± 0.0 | −0.5 ± 1.8 | +5 ± 19 点 | 0.29 s | 0 |
+| 先完成更早的 turn（priority） | 30.3k | 0.0 ± 0.0 | −0.1 ± 0.4 | +2 ± 8 点 | 0.40 s | 0 |
+| 关闭 async scheduling | 30.3k | +0.1 ± 0.2 | +0.5 ± 1.9 | 0 ± 4 点 | 0.62 s | 0 |
+
+完整的表（p95、prefill、decode、接受率）：[compare.md](../artifacts/agent_serving/compare.md)。
+
+**怎么读这张表**
+
+1. **有用的都在减少 decode 时间，因为瓶颈就在那里。** 默认配置下每次调用 prefill 0.33 s、decode 4.12 s。n-gram 投机把 decode 降到 2.71 s，prefill 几乎没变。
+2. **为什么 n-gram 适合 agent**：回答会重复 prompt 里的内容（课程编号、课名、工具返回的数字），直接从 prompt 里抄草稿，接受率 39%，不需要第二个模型。
+3. **EAGLE-3 说明显存就是并发。** 它接受率更高（47%），decode 最短，低负载时 p50 最低（和 n-gram 的差 −0.7 ± 1.4 s，不确定）。但草稿模型占的显存让 KV 减半，到 0.3/s 时每次调用多排队 1.91 ± 1.45 s，把 decode 省下的时间还了回去。在 KV 充足的整卡上，结论可能相反。
+4. **KV offload 起作用了，但没有东西可救。** 0.3/s 时 13% 的 prompt tokens 来自主机内存，总命中率却只从约 74% 到 77%；prefill 本来就只占一小部分。
+5. **优先级调度没有效果**：请求都已经在同一个 batch 里，顺序不影响每一步的时间。
+6. **async scheduling 在这里几乎不值钱**（关掉后 decode 每次 +0.07 s）。所以 CPU 版 n-gram 必须关掉它，也没有损失。
+7. **`ngram_gpu` 和 CPU 版一样快，但有 7% 的 turn 失败。** 只看延迟表会选错。原因见 [vllm_internals.md](vllm_internals.md) §5。
 
 ## 5. 决定
 
-@@DECISION@@
+单卡、这种负载：**开 CPU 版 n-gram 投机，其他保持默认。**
+
+```bash
+vllm serve Qwen/Qwen3-14B-AWQ --speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}'
+```
+
+@@NATURAL@@
+
+这和本项目更早的结论不同：在 Qwen2.5-3B 上，并发 4 以上时 n-gram 反而慢 6–14%（[inference report](inference_optimization_report.md) §7）。模型、prompt 和输出都不一样，所以不能把一次测量推广到所有负载。规则是用自己的 trace 测。
 
 ## 6. 不能从这里得出的结论
 
@@ -96,4 +124,39 @@ cd backend && .venv/bin/python -m scripts.agent_compare ../out/fcfs ../out/noasy
 
 ## Interview Notes
 
-@@NOTES@@
+### Resume bullet
+
+见 [README](../README.md) 的 “Resume bullets”。
+
+### 60-second explanation
+
+> "Standard LLM benchmarks send independent requests, but an agent turn is a chain of calls, so I recorded real agent turns and replayed them as open-loop traffic against vLLM on a slice of an H200. Every configuration got the same arrivals, so I could compare them pair by pair. The first thing I learned is where the time goes: with a 75 percent prefix cache hit rate, prefill was a third of a second per call and decode was four seconds. That predicted the results. Priority scheduling and KV offloading did nothing I could measure. N-gram speculation cut the median turn from 8.8 to 6.1 seconds with no extra model. EAGLE-3 decoded even faster, but its draft head halved the KV cache, so at higher load requests queued and the gain was gone."
+
+### Deep-dive questions
+
+1. *(L1) TTFT、TPOT 和 turn 延迟有什么区别？*
+   Answer: TTFT 是第一个 token 的等待时间，TPOT 是之后每个 token 的时间，两者描述一次调用。Turn 延迟是学生从提问到看到答案，包含多次调用和工具时间，是用户真正感受到的。
+2. *(L2) 为什么要开环负载？*
+   Answer: 真实用户不会因为服务器慢就少来。闭环里服务器变慢，客户端就自动降速，排队被藏起来。
+3. *(L2) 只有 3 次重复，怎么敢下结论？*
+   Answer: 每个配置收到完全相同的到达和停顿，逐次相减去掉了最大的噪声来源。区间按 3 对数据的 t 分布算，所以很宽；只对不含 0 的下结论。也有代价：比较了 6 个配置、多个指标，偶尔会有假阳性，所以我只看事先选定的主指标 turn p50，而且要求两个负载方向一致。
+4. *(L3) 投机解码在大 batch 时不是会变慢吗？*
+   Answer: 会，当算力成为瓶颈时，被拒绝的草稿是浪费。这里同时运行的请求最多不到 20 个，14B 的 AWQ 模型每一步主要在读权重，多验证 4 个位置很便宜。我在更小的模型上测到过相反的结果。
+5. *(L3) 为什么 offload 命中了 13% 却没有变快？*
+   Answer: 它省的是重算 prefill，而 prefill 每次只有 0.4 s，占总时间不到一成。Amdahl's law：先看时间花在哪，再选优化。
+6. *(L3) 如果负载翻倍，你会怎么做？*
+   Answer: 先加副本，再用前缀路由保住命中率（[router.md](router.md)）。单卡上 0.3/s 已经用满 KV，n-gram 把拐点往后推，但不能取消它。
+
+### Tradeoffs
+
+- 固定输出长度让配置之间可比，但强迫模型在本该停的地方继续写，可能更容易被 n-gram 猜中，所以另外用自然长度复核。
+- 录制的对话让每个配置做同样的工作，但看不到“更快的回答改变用户行为”这类效果。
+
+### Failure modes
+
+- `vllm:prefix_cache_*` 在排队时会重复计数，第一版的命中率因此偏低；现在用 `prompt_tokens_cached`。
+- HTTP 200 的流里也可能带错误事件。客户端如果只看状态码，`ngram_gpu` 的失败就看不到。
+
+### Student TODO
+
+把 `num_speculative_tokens` 改成 2 和 8 各跑一次，先写下你预测的接受率和 decode 时间，再对照结果。
