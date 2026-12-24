@@ -4,7 +4,8 @@ import httpx
 import pytest
 
 from scripts import agent_bench
-from scripts.agent_bench import ReplayConfig, replay, table, tagged
+from scripts.agent_bench import ReplayConfig, combine, replay, table, tagged
+from scripts.vllm_bench import ServerSnapshot
 
 CALL = {"before_s": 0.0, "request": {
     "messages": [{"role": "system", "content": "rules"}, {"role": "user", "content": "hi"}, {"role": "user", "content": "more"}],
@@ -95,3 +96,12 @@ async def test_failed_calls_end_the_turn_and_are_counted() -> None:
     assert result["levels"][0]["errors"] == result["levels"][0]["turns"] > 0
     assert all(len(row["calls"]) == 1 and "500" in row["calls"][0]["error"] for row in raw)
     table(result)  # no numbers, but no crash
+
+
+def test_metrics_of_several_servers_are_combined() -> None:
+    total = combine([
+        ServerSnapshot({"kv_cache_usage": 0.9, "num_running": 3}, {"prefix_cache_hits": 10}, 5),
+        ServerSnapshot({"kv_cache_usage": 0.2, "num_running": 4}, {"prefix_cache_hits": 7}, 4),
+    ])
+    assert total.gauges_max == {"kv_cache_usage": 0.9, "num_running": 7}
+    assert total.counters_delta == {"prefix_cache_hits": 17} and total.samples == 4

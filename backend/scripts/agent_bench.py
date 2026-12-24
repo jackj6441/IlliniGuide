@@ -186,10 +186,24 @@ class ReplayConfig:
     slo_s: float
     label: str
     server_args: str
+    # Behind a router: the vLLM servers themselves, to read their metrics.
+    metrics_urls: list[str] = field(default_factory=list)
+
+
+def combine(snapshots: list[ServerSnapshot]) -> ServerSnapshot:
+    """One view of several servers: add counters and requests, keep the fullest KV cache."""
+    total = ServerSnapshot(samples=min(s.samples for s in snapshots))
+    for snapshot in snapshots:
+        for name, value in snapshot.counters_delta.items():
+            total.counters_delta[name] = total.counters_delta.get(name, 0.0) + value
+        for name, value in snapshot.gauges_max.items():
+            before = total.gauges_max.get(name, 0.0)
+            total.gauges_max[name] = max(before, value) if name == "kv_cache_usage" else before + value
+    return total
 
 
 async def replay_level(
-    client: httpx.AsyncClient, model: str, trace: Trace, config: ReplayConfig, rate: float, repeat: int
+    client: httpx.AsyncClient, watched: list[httpx.AsyncClient], model: str, trace: Trace, config: ReplayConfig, rate: float, repeat: int
 ) -> tuple[list[TurnRecord], ServerSnapshot]:
     # The policy is not part of the seed: compared runs get the same arrivals.
     rng = random.Random(f"{config.seed}-{rate}-{repeat}")
@@ -222,10 +236,10 @@ async def replay_level(
             turns.append(turn)
             await asyncio.sleep(pauses.expovariate(1 / config.think_s) if config.think_s else 0)
 
-    sampler = MetricsSampler(client, 0.5)
-    await sampler.start()
+    samplers = [MetricsSampler(server, 0.5) for server in watched]
+    await asyncio.gather(*(sampler.start() for sampler in samplers))
     await asyncio.gather(*(session(number, at) for number, at in enumerate(arrivals)))
-    return sorted(turns, key=lambda t: t.arrived_s), await sampler.stop()
+    return sorted(turns, key=lambda t: t.arrived_s), combine([await sampler.stop() for sampler in samplers])
 
 
 def summarize(turns: list[TurnRecord], server: ServerSnapshot, config: ReplayConfig, rate: float, repeat: int) -> dict[str, Any]:
@@ -270,16 +284,19 @@ async def replay(trace: Trace, config: ReplayConfig, transport: httpx.AsyncBaseT
     levels, raw = [], []
     async with httpx.AsyncClient(base_url=config.base_url, timeout=600, limits=limits, transport=transport) as client:
         model = await detect_model(client)
+        watched = [httpx.AsyncClient(base_url=url) for url in config.metrics_urls] or [client]
         # Compile, and cache the system prompt and tools, before measuring.
         for number in range(3):
             await send_call(client, model, trace[0]["turns"][0][0], f"warmup-{config.label}-{number}", None)
         for repeat in range(config.repeats):
             for rate in config.session_rates:
-                turns, server = await replay_level(client, model, trace, config, rate, repeat)
+                turns, server = await replay_level(client, watched, model, trace, config, rate, repeat)
                 level = summarize(turns, server, config, rate, repeat)
                 levels.append(level)
                 raw += [{"session_rate": rate, "repeat": repeat} | asdict(t) for t in turns]
                 print(_line(level), file=sys.stderr, flush=True)
+        for server in watched:
+            await server.aclose()
     return {
         "label": config.label, "model": model, "created_at_utc": datetime.now(UTC).isoformat(),
         "git_sha": _git_sha(), "config": asdict(config), "levels": levels,
@@ -342,6 +359,7 @@ def main() -> None:
     rep = commands.add_parser("replay")
     rep.add_argument("trace", type=Path)
     rep.add_argument("--base-url", default="http://localhost:8000")
+    rep.add_argument("--metrics-url", default="", help="comma-separated vLLM servers to read metrics from, when --base-url is a router")
     rep.add_argument("--session-rate", default="0.1", help="comma-separated new sessions per second")
     rep.add_argument("--duration", type=float, default=120)
     rep.add_argument("--ramp", type=float, default=20)
@@ -368,6 +386,7 @@ def main() -> None:
     config = ReplayConfig(
         args.base_url.rstrip("/"), [float(r) for r in args.session_rate.split(",")], args.duration, args.ramp,
         args.think, args.policy, args.repeats, args.seed, args.slo, args.label, args.server_args,
+        [url.rstrip("/") for url in args.metrics_url.split(",") if url],
     )
     result, raw = asyncio.run(replay(_read_trace(args.trace), config))
     print(table(result))
