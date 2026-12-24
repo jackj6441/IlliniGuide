@@ -7,7 +7,6 @@
 | Work | Done when |
 |---|---|
 | vLLM 0.35.0 with as much KV cache memory as 0.19.1 | [vllm_upgrade.md](vllm_upgrade.md), section 4, says whether the engine or its memory accounting makes it slower near capacity |
-| Scheduler plugin on the GPU | The result is next to the prediction in [scheduler_overtaking.md](scheduler_overtaking.md), whatever it is |
 | Router failure test with a cold cache, liveness probe on a real engine | Both are in [router.md](router.md) |
 
 ## Planned
