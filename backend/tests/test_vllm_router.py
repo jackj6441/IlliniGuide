@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 
 import httpx
 import pytest
@@ -647,7 +648,8 @@ async def test_router_pods_share_the_limit_and_take_over_that_of_a_lost_one(monk
 
     async def status(inflight: int) -> int:
         await asyncio.sleep(0.05)  # a few lookups
-        replica.inflight = inflight
+        while replica.inflight < inflight:  # not set directly: the stall clock starts here
+            replica.began(time.monotonic())
         return (await client.post("/v1/chat/completions", json=chat("q"), headers={"x-sheddable": "1"})).status_code
 
     async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
