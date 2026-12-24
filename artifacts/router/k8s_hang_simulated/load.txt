@@ -1,0 +1,8 @@
+[vllm_bench] model=simulated label=k8s-hang
+[vllm_bench] load=  1/s ok=260 err=1 out_tok/s=108 ttft_p50=34ms tpot_p50=49.5ms
+[vllm_bench]   1x ReadTimeout: 
+**k8s-hang** — `simulated`
+
+| load | ok/err | req/s | out tok/s | TTFT p50/p99 ms | TPOT p50/p99 ms | E2E p50/p99 ms | goodput req/s | max KV % | max wait | prefix hit |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1/s | 260/1 | 1.07 | 108 | 34/15729 | 49.5/83.3 | 4990/23112 | 0.56 | – | – | – |
