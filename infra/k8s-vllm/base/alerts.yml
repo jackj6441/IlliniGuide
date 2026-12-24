@@ -4,18 +4,18 @@ groups:
       - alert: VLLMNoReplica
         expr: absent(up{job="vllm"} == 1)
         for: 1m
-        annotations: { summary: "No vLLM replica answers. The gateway serves evidence-only answers." }
+        annotations: { summary: "No vLLM replica answers. The gateway serves evidence-only answers.", runbook: "docs/runbook.md#vllmnoreplica" }
       - alert: VLLMQueueing
         expr: sum(vllm:num_requests_waiting) > 0 and min_over_time(sum(vllm:num_requests_waiting)[2m:15s]) > 0
-        annotations: { summary: "Requests have been waiting for 2 minutes: scaling is too slow or at its maximum." }
+        annotations: { summary: "Requests have been waiting for 2 minutes: scaling is too slow or at its maximum.", runbook: "docs/runbook.md#vllmqueueing" }
       - alert: VLLMPreempting
         expr: sum(rate(vllm:num_preemptions_total[5m])) > 0.05
         for: 5m
-        annotations: { summary: "The KV cache is too small for the load: work is thrown away and redone." }
+        annotations: { summary: "The KV cache is too small for the load: work is thrown away and redone.", runbook: "docs/runbook.md#vllmpreempting" }
       - alert: RouterRetries
         expr: sum(rate(router_retries_total[5m])) > 0.1
         for: 5m
-        annotations: { summary: "Replicas keep failing requests before the first token." }
+        annotations: { summary: "Replicas keep failing requests before the first token.", runbook: "docs/runbook.md#routerretries" }
       - alert: VLLMStalled
         expr: increase(router_stalls_total[10m]) > 0
-        annotations: { summary: "A replica had work but made no token for 20 seconds while /health said 200. Its liveness probe should restart it within 3 minutes." }
+        annotations: { summary: "A replica had work but made no token for 20 seconds while /health said 200. Its liveness probe should restart it within 3 minutes.", runbook: "docs/runbook.md#vllmstalled" }

@@ -1,0 +1,68 @@
+# Runbook
+
+What to do when an alert fires. The serving alerts are in `infra/k8s-vllm/base/alerts.yml`, the two for the 15 s objective in `infra/prometheus/slo.yml`. Nobody is on call for this project and no Alertmanager is configured: the alerts are visible in Prometheus only. The steps for a hung replica, a killed pod and lost metrics were practised in `kind` with simulated engines; the others were not.
+
+**The objective.** 90% of agent turns give an LLM answer within 15 s, over 30 days. A fast fallback to the rules engine still counts as bad.
+
+Set this once:
+
+```bash
+alias k="kubectl -n vllm"
+```
+
+## AgentSLOFastBurn
+
+More than half of the turns are bad now. Students still get answers from the rules engine, so there is time to look first.
+
+1. **Slow or failing?** In Prometheus: `sum by (outcome) (rate(illiniguideserve_agent_turns_total[5m]))`. Mostly `error`: vLLM or the router is unreachable, go to [VLLMNoReplica](#vllmnoreplica). Mostly `rejected`: answers fail the grounding check; ask what changed in the model, the prompt or the vLLM version ([vllm_upgrade.md](vllm_upgrade.md)).
+2. **Slow:** look at one `agent_turn` log line. It lists the milliseconds of every step. Large `llm_ms`: go to [VLLMQueueing](#vllmqueueing). Large `tool_ms`: the database.
+3. **To stop the burn:** set `LLM_BACKEND=evidence_only` and restart the backend. All answers then come from the rules engine.
+
+## AgentSLOSlowBurn
+
+More than a fifth of the turns are bad for hours. Usually the load has grown past what the replicas can hold: one 16 GB slice gives 80 to 85% within 15 s at 0.2 new conversations per second, and far less at 0.3 ([steady_validation.md](../artifacts/router/steady_validation.md)). Add a replica, or lower the number of conversations the gateway admits. Not urgent.
+
+## VLLMNoReplica
+
+No engine answers.
+
+1. `k get pods -l app=vllm` and `k describe pod POD`. `Pending`: no free GPU. `CrashLoopBackOff`: read `k logs POD --previous`.
+2. "No available memory for the cache blocks" after an upgrade: the new version counts more in the memory budget. Raise `--gpu-memory-utilization` or lower `--max-model-len`.
+3. After a bad rollout: `k rollout undo deploy/vllm`.
+
+Loading takes minutes. Watch the startup probe, don't delete pods that are loading.
+
+## VLLMQueueing
+
+Requests have waited for two minutes.
+
+1. `k get hpa`: at its maximum? Then the cluster is too small: raise `maxReplicaCount` in `autoscale.yaml` if there are GPUs.
+2. Below the maximum: is a new pod `Pending` or loading? Then wait.
+3. Queue but low KV usage (`vllm:kv_cache_usage_perc`): the limit is `--max-num-seqs`, not memory.
+4. One replica waits and the others are idle: compare `router_inflight` per replica.
+
+## VLLMPreempting
+
+The KV cache is full and vLLM throws work away and repeats it. More concurrency makes it worse.
+
+1. Compare "GPU KV cache size" in the startup log with the last deployment. Smaller: something in the flags or the version changed.
+2. Lower `--max-num-seqs`, so that requests wait instead of being thrown away, or add a replica.
+3. For later: an FP8 KV cache holds 2.3 times the tokens ([inference report](inference_optimization_report.md)).
+
+## RouterRetries
+
+Replicas fail requests before the first token.
+
+1. `sum by (replica, status) (rate(router_requests_total[5m]))` shows which replica, and `error` (connection) or a 5xx status.
+2. One replica: read its log, then delete the pod. The router stops using it by itself after 3 failures.
+3. All replicas: probably a request they all refuse. The request id in the router log is also in the vLLM log.
+
+## VLLMStalled
+
+A replica had work and made no token for 20 s, while `/health` said 200. **The router has already taken it out**, and the liveness probe should restart it within 3 minutes.
+
+1. `k get pods -l app=vllm`: did the restart count go up? Then only look for the cause: `k logs POD --previous`.
+2. Not restarted after 5 minutes: `k exec POD -- python3 /probe/liveness.py; echo $?`. Save a stack trace first if you can (`py-spy dump`), then `k delete pod POD`.
+3. The same replica again and again: a bad GPU or a request that hangs the engine. Compare the last request ids in the router log.
+
+The alert stays on for 10 minutes after the event.

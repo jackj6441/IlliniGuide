@@ -82,6 +82,14 @@ AGENT_TURNS = Counter(
     ("outcome",),
     registry=REGISTRY,
 )
+# 15 must stay a bucket: infra/prometheus/slo.yml counts the turns below it.
+AGENT_TURN_SECONDS = Histogram(
+    "illiniguideserve_agent_turn_seconds",
+    "Time of one agent turn, all model and tool calls together, by how it ended.",
+    ("outcome",),
+    buckets=LLM_BUCKETS,
+    registry=REGISTRY,
+)
 STREAM_TTFT = Histogram(
     "illiniguideserve_stream_ttft_seconds",
     "Time from stream start until the first non-empty content chunk.",
@@ -128,10 +136,11 @@ def observe_tool_calls(calls: Iterable[ToolCallTrace]) -> None:
             ).observe(duration_seconds)
 
 
-def observe_agent_turn(*, calls: int, outcome: str) -> None:
+def observe_agent_turn(*, calls: int, outcome: str, duration_s: float) -> None:
     """Record one finished agent turn."""
     AGENT_CALLS.observe(calls)
     AGENT_TURNS.labels(outcome=outcome).inc()
+    AGENT_TURN_SECONDS.labels(outcome=outcome).observe(max(0.0, duration_s))
 
 
 def observe_stream_ttft(

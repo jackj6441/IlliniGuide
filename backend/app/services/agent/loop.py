@@ -136,8 +136,9 @@ async def run_agent(
         log_failure("agent", exc)
         collector.add_note(f"agent failed ({type(exc).__name__}); using the rules engine")
     finally:
-        observe_agent_turn(calls=calls, outcome=outcome)
-        log_agent_turn(calls=collector.tool_calls()[before:], outcome=outcome, duration_s=perf_counter() - started)
+        duration = perf_counter() - started
+        observe_agent_turn(calls=calls, outcome=outcome, duration_s=duration)
+        log_agent_turn(calls=collector.tool_calls()[before:], outcome=outcome, duration_s=duration)
     return None
 
 

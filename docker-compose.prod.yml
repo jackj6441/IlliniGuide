@@ -117,6 +117,7 @@ services:
       - --storage.tsdb.retention.time=15d
     volumes:
       - ./infra/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/slo.yml:/etc/prometheus/slo.yml:ro
       - prometheus_data:/prometheus
     ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
     extra_hosts: ["host.docker.internal:host-gateway"]
