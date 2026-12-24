@@ -52,7 +52,7 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 | Application | [architecture](docs/architecture.md), [LLM agent](docs/llm_agent.md), [rules engine](docs/advisor_engine.md), [RAG](docs/rag_design.md), [tools](docs/tool_calling_design.md), [data sources](docs/data_sources.md) |
 | Operation | [Compose and Kubernetes](docs/deployment.md), [AWS](docs/deployment_aws.md), [vLLM on ICRN](docs/vllm_setup.md), [PostgreSQL on ICRN](docs/postgres_icrn_setup.md) |
 | Project | [v2 requirements](docs/prd_v2.md), [v1 evidence](docs/launch_v1_report.md), [roadmap](docs/todo_roadmap.md), [SOP](PROJECT_SOP.md), [agent rules](AGENTS.md) |
-| Interview preparation | [vLLM notes](docs/interview_notes_vllm.md), [job requirements](docs/ai_infra_jd_research.md), [demo script](docs/demo_script.md) |
+| Interview preparation | [vLLM internals, from the source](docs/vllm_internals.md), [vLLM notes](docs/interview_notes_vllm.md), [job requirements](docs/ai_infra_jd_research.md), [demo script](docs/demo_script.md) |
 
 ## Technology Stack
 
