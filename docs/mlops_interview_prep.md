@@ -1756,7 +1756,7 @@ Public code/documents to inspect alongside this handbook:
 - `backend/app/observability/metrics.py`
 - `docs/benchmark_report.md`
 - `docs/rag_design.md`
-- `docs/todo_roadmap.md`
+- `docs/archive/roadmap_2026-07.md`
 - `infra/prometheus/prometheus.yml`
 - `infra/grafana/dashboards/illiniguideserve.json`
 

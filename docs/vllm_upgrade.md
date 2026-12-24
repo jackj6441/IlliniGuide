@@ -11,7 +11,10 @@ I replayed the same recorded agent traffic against vLLM 0.19.1 and 0.35.0 (Qwen3
 - **Different, not worse:** on 60 labelled questions both versions choose the right tool 55 times.
 - By default 0.35.0 no longer enforces argument schemas for `required`; `--tool-strict-level parameter` does.
 
-The comparison is now a gate: `agent_quality compare --min-same-tool 95` exits with 1.
+The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache, on errors, and on decisions that changed unless labelled questions show they are not worse.
+
+- **Method:** 268 recorded LLM calls, greedy, each configuration twice, so that the noise is known first; then paired replays with the same arrivals for latency.
+- **Limits:** one model, one GPU slice, 123 forced tool calls. 60 labelled questions show a large loss of quality, not one of a few percent. The deployment still runs 0.19.1.
 
 ## 1. 为什么升级要测“行为”
 
@@ -88,13 +91,29 @@ KV 给够以后，新版本和旧版本一样快，没有更快。调过参数�
 
 1. 同版本跑两次，量出噪声。
 2. 比较 `server_facts.txt` 里的 KV tokens，而不是沿用旧的显存比例。
-3. 跑行为门槛。不通过时先按 `tool_choice` 拆开看。
-4. 门槛不通过不等于变差，要用有标注的题判断，然后有意识地接受新行为。
+3. 比较行为。差异大时先按 `tool_choice` 拆开看原因（第一条命令）。
+4. **不同不等于变差**，用有标注的题判断。`upgrade_gate`（第二条命令）把 KV、错误、行为和标注题合成一个结论：行为变了而没有标注证据，不放行；标注题没有变差，放行并提醒先读差异。
 5. 回放同样的到达，比较延迟和错误率。
 
 ```bash
-cd backend && .venv/bin/python -m scripts.agent_quality compare old_1.jsonl new_1.jsonl --trace trace.json.gz --min-same-tool 95
+cd backend && .venv/bin/python -m scripts.agent_quality compare old_1.jsonl new_1.jsonl --trace trace.json.gz
 ```
+
+```bash
+cd backend && .venv/bin/python -m scripts.upgrade_gate --old-facts old/server_facts.txt --new-facts new/server_facts.txt --old-answers old_1.jsonl --new-answers new_1.jsonl --cases evaluation/tool_call_cases.v1.json --old-labelled old_cases.jsonl --new-labelled new_cases.jsonl
+```
+
+用已有的数据跑这个 gate（参照都是 0.19.1 第一次运行）：
+
+| 候选 | KV | 行为 | 结论 |
+|---|---|---|---|
+| 0.19.1 再跑一次 | 100% | 工具 100% 相同 | 放行 |
+| 0.35.0，同样参数，没有标注题 | **57%** | **75% 相同，没有证据** | 不放行 |
+| 0.35.0，同样参数，有标注题 | **57%** | 变了但没有变差：丢 2 题，赢 2 题 | 只因为 KV 不放行 |
+| 0.35.0，默认显存比例，有标注题 | **78%** | 同上 | 只因为 KV 不放行 |
+| 0.19.1 + n-gram | **87%** | 工具 100% 相同 | 只因为 KV 不放行 |
+
+最后一行说明 gate 的边界：n-gram 是我**故意**用 KV 换 decode 速度，回放证明划算。KV 检查是提醒，不是判决；回放之后可以用 `--min-kv` 有意识地放宽。
 
 ## Interview Notes
 

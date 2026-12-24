@@ -4,9 +4,11 @@
 |---|---|---|
 | Docker Compose, single host | Implemented | Empty volume to ready in 32 s with images already built; 10/10 smoke checks |
 | Kubernetes manifests | Implemented, tested in a local `kind` cluster only | Rolling update, pod kill and database drills in `artifacts/launch_v1/k8s_drills/` |
-| CI (GitHub Actions) | Partial | Workflow written and its backend job reproduced in a clean container; it has not run on GitHub yet |
+| CI (GitHub Actions) | Implemented | Runs on every pull request: tests with PostgreSQL, the full Compose stack, the Lambda package. Deployment is manual |
 | HTTPS through Caddy (`--profile tls`) | Partial | Pages, streaming and per-client rate limits checked on `https://localhost` with a self-signed certificate; a real domain and certificate have not been tried |
-| Public hosting, HPA, GPU pods | Planned | Need an account, a domain and a GPU cluster |
+| Public hosting | Implemented on AWS Lambda, without an LLM | [deployment_aws.md](deployment_aws.md) |
+| vLLM on Kubernetes with autoscaling | Partial: `kind` with simulated engines | [router.md](router.md) |
+| Autoscaling of the backend itself, GPU pods | Planned | Needs a cluster with a GPU |
 
 ## 1. Docker Compose
 

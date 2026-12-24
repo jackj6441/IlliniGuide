@@ -11,6 +11,8 @@ An agent turn is a chain of LLM calls that resend the same growing conversation.
 - **EAGLE-3** decodes faster, but its draft model halves the KV cache, so requests queue at the higher load.
 - **No detectable effect** (3 repeats): KV offloading, priority for earlier turns, async scheduling.
 - **`ngram_gpu`** is as fast but fails 7% of turns: a known vLLM bug with grammar-constrained tool calls.
+- **Method:** new conversations arrive at random times whether or not the server keeps up; later calls of a turn wait for the earlier ones. Three repeats, each with its own arrivals, compared pair by pair with 95% intervals.
+- **Limits:** one model, one GPU slice, scripted conversations, replays of about two minutes. "No detectable effect" means the interval includes zero, not that there is none.
 - **Checks:** the same configuration run again differs by 0.0 ± 0.1 s; the n-gram gain remains when the model chooses its own output length.
 
 ## 1. 为什么普通压测回答不了这个问题

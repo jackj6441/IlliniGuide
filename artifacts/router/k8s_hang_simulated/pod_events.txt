@@ -1,0 +1,12 @@
+Events:
+  Type     Reason             Age                     From               Message
+  ----     ------             ----                    ----               -------
+  Normal   Scheduled          4m33s                   default-scheduler  Successfully assigned vllm/vllm-7575c6f9f4-bpz5k to illiniguide-vllm-control-plane
+  Warning  Unhealthy          4m13s (x20 over 4m32s)  kubelet            spec.containers{vllm}: Startup probe failed: HTTP probe failed with statuscode: 503
+  Warning  Unhealthy          92s (x3 over 2m13s)     kubelet            spec.containers{vllm}: Liveness probe failed: TimeoutError: timed out
+  Normal   Killing            92s                     kubelet            spec.containers{vllm}: Container vllm failed liveness probe, will be restarted
+  Warning  Unhealthy          82s                     kubelet            spec.containers{vllm}: Readiness probe failed: Get "http://10.244.0.15:8000/health": dial tcp 10.244.0.15:8000: connect: connection refused
+  Normal   Pulled             80s (x2 over 4m33s)     kubelet            spec.containers{vllm}: Container image "illiniguide-router:local" already present on machine and can be accessed by the pod
+  Normal   Created            80s (x2 over 4m33s)     kubelet            spec.containers{vllm}: Container created
+  Normal   Started            80s (x2 over 4m33s)     kubelet            spec.containers{vllm}: Container started
+  Warning  FailedPreStopHook  80s                     kubelet            spec.containers{vllm}: PreStopHook failed

@@ -1,0 +1,13 @@
+router_requests_total{replica="http://10.244.0.14:8000",status="200"} 225.0
+router_requests_total{replica="http://10.244.0.15:8000",status="200"} 39.0
+router_requests_total{replica="http://10.244.0.15:8000",status="stalled"} 7.0
+router_requests_total{replica="http://10.244.0.15:8000",status="cancelled"} 1.0
+router_retries_total{replica="http://10.244.0.11:8000"} 0.0
+router_retries_total{replica="http://10.244.0.14:8000"} 0.0
+router_retries_total{replica="http://10.244.0.15:8000"} 7.0
+router_prompt_blocks_total 7888.0
+router_matched_blocks_total 6456.0
+router_stalls_total{replica="http://10.244.0.11:8000"} 0.0
+router_stalls_total{replica="http://10.244.0.14:8000"} 0.0
+router_stalls_total{replica="http://10.244.0.15:8000"} 1.0
+router_rejections_total 0.0

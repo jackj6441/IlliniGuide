@@ -9,7 +9,10 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 3 points). The step-time model is fitted to one GPU replay; two other replays are predicted within 7%.
 - **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
-- **Kubernetes:** tested in kind with simulated engines: scaling, a killed pod, lost metrics. No GPU node was available.
+- **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
+- **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way.
+- **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
+- **Limits:** the 8-replica gain is simulated only. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
 
 ## 1. 解决什么问题
 
@@ -101,7 +104,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 
 - **命中率和仿真一致**（相差不超过 2 个百分点）。这是多副本仿真里唯一没有被单副本回放检验过的环节，所以很重要。仿真那一列来自第 4 节的 2 副本，模型和负载不同，但命中率主要取决于路由和 trace。
 - **延迟上，这里不能说 prefix 比 least-loaded 好**：p50 差 −0.6 ± 0.8 s，达标率差 0 ± 7 点，只有 prefill 的差（−0.02 ± 0.01 s）是清楚的。两个副本时，仿真预测的差距本来就最小；这台机器也没到拥塞点（没有排队）。
-- round-robin 明显更差：decode 每次多 0.52 ± 0.07 s，因为请求分布不均，而且被重复的 prefill 打断。
+- round-robin 明显更差：decode 每次比 least-loaded 多 0.38 ± 0.08 s，因为请求分布不均，而且被重复的 prefill 打断。
 - 完整的表：[two_real_replicas.md](../artifacts/router/two_real_replicas.md)。
 - 两个引擎抢同一块 GPU，所以这里**没有**测到“加副本能加吞吐”。8 副本 +20 点的结论仍然只来自仿真。
 
@@ -127,6 +130,18 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | 默认（`static`，2 个副本） | 20 秒内从 3 缩到 2（测试用的缩容窗口是 20 秒，正式配置是 10 分钟） |
 | `currentReplicasIfHigher` | 90 秒内一直是 3 |
 
+**引擎卡死但 `/health` 仍是 200：** `scripts/k8s_hang_test.sh OUT`，2 个副本，每秒 1 个请求，第 22 秒让一个模拟引擎卡死。
+
+| 卡死后 | 事件 |
+|---|---|
+| 23 s | 路由器摘除它，7 个还没收到首字节的请求转到另一个副本 |
+| 约 30 s | `VLLMStalled` 告警（同一集群的第一次测试里看到；这一次告警还在上一轮的 10 分钟窗口里） |
+| 约 150 s | liveness 脚本连续 3 次失败，kubelet 重启容器 |
+| 170 s | 新引擎就绪，路由器重新使用它 |
+
+261 个请求失败 1 个：它在卡死时已经在生成，客户端 30 秒后放弃。原始记录在 `artifacts/router/k8s_hang_simulated/`。
+这个测试改掉了一个设计错误：原来冷却 100 秒后只看 `/health` 就放回，而引擎还卡着，又害 8 个请求多等了 20 秒。现在因卡死而摘除的副本要**真的答出一个 token** 才能回来，冷却也从 100 秒缩短到 10 秒。
+
 跑起来才发现的三个错误，只看 YAML 都看不出来：
 
 1. KEDA 在自己的 namespace 里解析不了 `prometheus`，查询一直失败。fallback 让它保持 2 个副本，看起来像正常扩容。改用完整域名，测试脚本现在检查 fallback 状态。
@@ -145,7 +160,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | `maxSurge: 0` | GPU 节点通常没有空位放多余的副本 |
 | preStop sleep 60 s，加 `--shutdown-timeout 80` | DNS 结果最多缓存 30 s，这期间还会有新请求；没有第二个参数，vLLM 收到 SIGTERM 会立刻中止所有请求 |
 | readinessProbe 用 `/ready`，不用 `/health` | 所有检查都失败时路由器仍在尝试；如果这时 Pod 变成 unready，请求就到不了它（监控用的 Service 设了 `publishNotReadyAddresses`，不受影响） |
-| vLLM 的 livenessProbe 用脚本 [liveness.py](../infra/k8s-vllm/base/liveness.py)，不用 `/health` | 引擎进程卡死时 `/health` 仍是 200，路由器只能摘除它，没有人重启它。脚本看 token 计数器；60 秒不动就真的要 1 个 token，答不出才算失败。空闲的引擎答得出，繁忙的引擎计数器在动，所以都不会误杀 |
+| vLLM 的 livenessProbe 用脚本 [liveness.py](../infra/k8s-vllm/base/liveness.py)，不用 `/health` | 引擎进程卡死时 `/health` 仍是 200，路由器只能摘除它，没有人重启它。脚本看 token 计数器；60 秒不动就真的要 1 个 token，答不出才算失败。空闲的引擎答得出，繁忙的引擎计数器在动，所以都不会误杀。从卡死到重启约 2.5 分钟：误杀一次要重新加载模型几分钟，所以宁可慢一点 |
 | 路由器的 livenessProbe 用 HTTP `/live`，不用 TCP | event loop 卡住时，内核仍会接受 TCP 连接 |
 | 扩容查询加上被拒绝的请求 | 所有副本快速失败时在途数是 0，看起来像没有负载 |
 | KEDA fallback 用 `currentReplicasIfHigher` | 默认行为是把副本数**设为** 2：指标丢失时，4 个忙碌的副本会被缩掉一半 |
@@ -162,7 +177,7 @@ cd backend && ROUTER_REPLICAS=http://localhost:8000,http://localhost:8100 .venv/
 cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test_vllm_sim.py tests/test_router_sim.py
 ```
 
-后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 128，记得太多会去追已经被淘汰的 cache。
+后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 142（一块 512 字符，这个负载每 token 约 3.6 字符），记得太多会去追已经被淘汰的 cache。
 
 ## Interview Notes
 
@@ -190,7 +205,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 6. *(L3) 仿真只用一个副本拟合，凭什么相信多副本的结论？*
    Answer: 单副本的延迟在两组没参与拟合的回放上误差不到 7%，命中率也对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
 7. *(L3) 一个引擎卡住了，`/health` 还是 200，但不出 token，怎么办？*
-   Answer: 这叫 gray failure。路由器累计每个副本“有活却没有输出”的时间，满 20 秒判定卡死，移出 100 秒，把还没收到首字节的请求转走。从引擎停下到转走约 23–25 秒，因为检查有间隔；应用的超时是 30 秒，所以卡死时已经等了超过约 5 秒的请求来不及救。有两个容易错的地方，我第一版都错了：（1）客户端超时比判定时间短时，每次断开都会让计时归零，卡死的副本永远不被发现，所以时间要**跨请求累计**；（2）不用流式的长回答本来就没有字节，会误杀健康的副本，所以静默 2 秒后每次检查都读引擎的 `generation_tokens_total`，它在涨就不算卡死（原来 10 秒才读一次，会把很久以前的 token 当成现在的进展，检测最多晚 10 秒）。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本仍在出 token；按请求超时会在过载时引发重试风暴。已经输出一半的流不会转走。
+   Answer: 这叫 gray failure。路由器累计每个副本“有活却没有输出”的时间，满 20 秒判定卡死，把还没收到首字节的请求转走；之后每隔几秒向它要一个 token，答得出才放回。从引擎停下到转走约 23–25 秒，因为检查有间隔；应用的超时是 30 秒，所以卡死时已经等了超过约 5 秒的请求来不及救。有两个容易错的地方，我第一版都错了：（1）客户端超时比判定时间短时，每次断开都会让计时归零，卡死的副本永远不被发现，所以时间要**跨请求累计**；（2）不用流式的长回答本来就没有字节，会误杀健康的副本，所以静默 2 秒后每次检查都读引擎的 `generation_tokens_total`，它在涨就不算卡死（原来 10 秒才读一次，会把很久以前的 token 当成现在的进展，检测最多晚 10 秒）。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本仍在出 token；按请求超时会在过载时引发重试风暴。已经输出一半的流不会转走。
 8. *(L3) 为什么扩容目标是每副本 8 个在途请求？*
    Answer: 取在延迟拐点之前，不是显存极限。显存：30.3k KV tokens，共享的系统提示和工具 1.8k 只存一份，每次调用自己占约 1.6k，最多约 17 个（实测最高 18–19）。延迟：用 Little's law，每秒调用数 × 每次调用的时间：0.2 sessions/s 时 1.17 × 4.45 ≈ 5 个在途，达标率 88%；0.3 时 1.75 × 7.23 ≈ 13 个，只有 56%。拐点在两者之间，所以取 8。新副本要几分钟才能用，等到排队再扩就晚了。这是按默认配置测的，开 n-gram 后每次调用更短，8 偏保守。
 

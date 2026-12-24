@@ -1,3 +1,4 @@
+import asyncio
 import random
 
 import httpx
@@ -146,3 +147,14 @@ def test_a_request_with_a_grammar_goes_before_older_ones() -> None:
 ])
 def test_only_forced_tool_calls_need_a_grammar(body, needed) -> None:
     assert needs_grammar(body) is needed
+
+
+@pytest.mark.anyio
+async def test_a_hung_engine_stays_healthy_and_silent() -> None:
+    app = create_app()
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://sim") as client:
+        await client.post("/sim/hang")
+        assert (await client.get("/health")).status_code == 200
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.3):
+                await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "hi"}], "max_tokens": 1})

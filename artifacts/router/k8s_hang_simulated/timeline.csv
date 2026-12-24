@@ -1,0 +1,80 @@
+seconds,up,ready_pods,restarts_of_the_hung_pod,alert
+0,2,2,,VLLMStalled:firing
+3,2,2,,VLLMStalled:firing
+6,2,2,,VLLMStalled:firing
+9,2,2,,VLLMStalled:firing
+12,2,2,,VLLMStalled:firing
+16,2,2,,VLLMStalled:firing
+19,2,2,,VLLMStalled:firing
+# 22 s: vllm-7575c6f9f4-bpz5k hangs
+22,2,2,0,VLLMStalled:firing
+25,2,2,0,VLLMStalled:firing
+29,2,2,0,VLLMStalled:firing
+32,2,2,0,VLLMStalled:firing
+35,2,2,0,VLLMStalled:firing
+38,2,2,0,VLLMStalled:firing
+41,2,2,0,VLLMStalled:firing
+45,1,2,0,VLLMStalled:firing
+48,1,2,0,VLLMStalled:firing
+51,1,2,0,VLLMStalled:firing
+54,1,2,0,VLLMStalled:firing
+57,1,2,0,VLLMStalled:firing
+61,1,2,0,VLLMStalled:firing
+64,1,2,0,VLLMStalled:firing
+67,1,2,0,VLLMStalled:firing
+70,1,2,0,VLLMStalled:firing
+74,1,2,0,VLLMStalled:firing
+77,1,2,0,VLLMStalled:firing
+80,1,2,0,VLLMStalled:firing
+83,1,2,0,VLLMStalled:firing
+86,1,2,0,VLLMStalled:firing
+90,1,2,0,VLLMStalled:firing
+93,1,2,0,VLLMStalled:firing
+96,1,2,0,VLLMStalled:firing
+99,1,2,0,VLLMStalled:firing
+102,1,2,0,VLLMStalled:firing
+106,1,2,0,VLLMStalled:firing
+109,1,2,0,VLLMStalled:firing
+112,1,2,0,VLLMStalled:firing
+115,1,2,0,VLLMStalled:firing
+118,1,2,0,VLLMStalled:firing
+122,1,2,0,VLLMStalled:firing
+125,1,2,0,VLLMStalled:firing
+128,1,2,0,VLLMStalled:firing
+131,1,2,0,VLLMStalled:firing
+134,1,2,0,VLLMStalled:firing
+138,1,2,0,VLLMStalled:firing
+141,1,2,0,VLLMStalled:firing
+144,1,2,0,VLLMStalled:firing
+147,1,2,0,VLLMStalled:firing
+151,1,2,0,VLLMStalled:firing
+154,1,2,0,VLLMQueueing:firing VLLMStalled:firing
+157,1,2,0,VLLMQueueing:firing VLLMStalled:firing
+160,1,2,0,VLLMQueueing:firing VLLMStalled:firing
+163,1,2,0,VLLMQueueing:firing VLLMStalled:firing
+167,1,2,0,VLLMQueueing:firing VLLMStalled:firing
+170,1,2,0,VLLMQueueing:firing VLLMStalled:firing
+173,1,1,1,VLLMQueueing:firing VLLMStalled:firing
+176,1,1,1,VLLMQueueing:firing VLLMStalled:firing
+179,1,1,1,VLLMQueueing:firing VLLMStalled:firing
+183,1,1,1,VLLMStalled:firing
+186,1,1,1,VLLMStalled:firing
+189,1,1,1,VLLMStalled:firing
+192,2,2,1,VLLMStalled:firing
+195,2,2,1,VLLMStalled:firing
+199,2,2,1,VLLMStalled:firing
+202,2,2,1,VLLMStalled:firing
+205,2,2,1,VLLMStalled:firing
+208,2,2,1,VLLMStalled:firing
+211,2,2,1,VLLMStalled:firing
+215,2,2,1,VLLMStalled:firing
+218,2,2,1,VLLMStalled:firing
+221,2,2,1,VLLMStalled:firing
+224,2,2,1,VLLMStalled:firing
+227,2,2,1,VLLMStalled:firing
+231,2,2,1,VLLMStalled:firing
+234,2,2,1,VLLMStalled:firing
+237,2,2,1,VLLMStalled:firing
+240,2,2,1,VLLMStalled:firing
+243,2,2,1,VLLMStalled:firing
+247,2,2,1,VLLMStalled:firing

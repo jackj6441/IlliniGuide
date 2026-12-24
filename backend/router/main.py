@@ -44,6 +44,9 @@ EJECT_S = 10.0
 # Below the 30 s timeout of our app, so that a request can still move in time.
 STALL_S = 20.0
 STALL_CHECK_S = 1.0
+# To come back, a stalled replica must produce a token in this time. Short: all
+# replicas are checked together, so a slow answer delays the checks of the others.
+ANSWER_S = 2.0
 DISCOVER_S = 1.0
 # A request that was sent may have reached the engine. Try it this often in total;
 # refused connections don't count.
@@ -184,23 +187,33 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
             replica.made_progress(time.monotonic())
         replica.tokens = tokens
 
+    async def one_token(replica: Replica) -> httpx.Response:
+        models = await http.get(f"{replica.url}/v1/models", timeout=2.0)
+        try:
+            model = models.json()["data"][0]["id"]
+        except (ValueError, KeyError, IndexError, TypeError):
+            return models if models.status_code != 200 else httpx.Response(502)
+        body = {"model": model, "messages": [{"role": "user", "content": "1"}], "max_tokens": 1}
+        return await http.post(f"{replica.url}/v1/chat/completions", json=body, timeout=ANSWER_S)
+
     async def check(replica: Replica) -> None:
         # From the first silent check on: a reading that is compared with an old
         # one would count tokens made long ago as progress now.
         if replica.healthy and replica.silent_s(time.monotonic()) > HEALTH_INTERVAL_S:
             await look_for_progress(replica)
         if stalled(replica) and replica.healthy:
-            replica.out_until = time.monotonic() + 5 * STALL_S
+            replica.out_until, replica.must_answer = time.monotonic() + EJECT_S, True
             metrics.stalls.labels(replica.url).inc()
             set_health(replica, False)
-        if stalled(replica) or time.monotonic() < replica.out_until:
+        if time.monotonic() < replica.out_until:
             return
         try:
-            answer = await http.get(f"{replica.url}/health", timeout=2.0)
+            answer = await (one_token(replica) if replica.must_answer else http.get(f"{replica.url}/health", timeout=2.0))
         except httpx.HTTPError as exc:
             check_failed(replica, exc)
             return
         if answer.status_code == 200:
+            replica.must_answer = False
             set_health(replica, True)
         else:
             check_failed(replica)

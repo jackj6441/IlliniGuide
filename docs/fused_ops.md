@@ -2,6 +2,15 @@
 
 状态：**Implemented（测量过，未用于公开网站）**，2026-12-22。vLLM 0.19.1，torch 2.10，H200 MIG 1g.18gb（16 SM），Qwen2.5-3B 离线 block-FP8。原始数据在 `artifacts/fused_ops/`。公开网站没有 GPU，不使用这里的内容。
 
+## English summary
+
+A profile of vLLM showed SwiGLU and the FP8 quantization after it running as two GPU kernels over the same data. I wrote one CUDA kernel for both and a vLLM graph pass that inserts it.
+
+- **Kernel alone:** 2.2–2.4× faster than the two it replaces, with identical results on 4.39 million products.
+- **Whole engine:** prefill time −4%, decode under −1%, because the fused part is a small share of GPU time.
+- **Better value for less work:** a configuration change (CUDA graph sizes in steps of 4) made decode 6% faster at batch 1 and 2.
+- **Limits:** one model (Qwen2.5-3B), one GPU slice, vLLM 0.19.1. The public site has no GPU and does not use it.
+
 ## 1. 结论
 
 | 改动 | 范围 | 结果 | 输出是否改变 |

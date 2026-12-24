@@ -24,6 +24,7 @@ def _trace() -> list[dict]:
 def test_same_input_gives_the_same_result() -> None:
     runs = [simulate(_trace(), "prefix", 2, 0.4, 120, 1, Settings()) for _ in range(2)]
     assert runs[0] == runs[1] and runs[0]["turns"] > 0
+    assert 0 < simulate(_trace(), "prefix", 2, 0.4, 120, 1, Settings(), ramp=50)["turns"] < runs[0]["turns"]
 
 
 @pytest.mark.parametrize("replicas", [4])

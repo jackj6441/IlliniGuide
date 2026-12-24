@@ -41,7 +41,8 @@ spec:
           env:
             - { name: ROUTER_DISCOVER, value: "vllm:8000" }
             - { name: ROUTER_POLICY, value: prefix }
-            # KV tokens of one replica / 128. This is for a 16 GB GPU slice; read
+            # KV tokens of one replica / 142: a block is 512 characters, and this
+            # agent traffic has 3.6 per token. For 26,512 tokens (a 16 GB slice); read
             # "GPU KV cache size" in the vLLM log and change it for yours.
             - { name: ROUTER_CAPACITY_BLOCKS, value: "186" }
           securityContext:

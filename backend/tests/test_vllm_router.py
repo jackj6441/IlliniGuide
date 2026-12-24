@@ -595,3 +595,34 @@ async def test_counters_with_alerts_exist_before_the_first_event(monkeypatch) ->
             await asyncio.sleep(0.01)
         text = (await client.get("/metrics")).text
     assert 'router_stalls_total{replica="http://a"} 0.0' in text and 'router_retries_total{replica="http://a"} 0.0' in text
+
+
+@pytest.mark.anyio
+async def test_a_stalled_replica_comes_back_only_when_it_makes_a_token(monkeypatch) -> None:
+    fast(monkeypatch, EJECT_S=0.02, ANSWER_S=0.02)
+    hung = True
+
+    async def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "m"}]})
+        if request.url.path == "/v1/chat/completions" and hung:
+            await asyncio.wait_for(asyncio.Event().wait(), request.extensions["timeout"]["read"])
+        return httpx.Response(200, stream=Stream([b"{}"]))
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        try:
+            return await server(request)
+        except TimeoutError as exc:
+            raise httpx.ReadTimeout("no token") from exc
+
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(handler), timeout=None))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client, asyncio.timeout(5):
+        assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 503
+        for _ in range(20):  # long after EJECT_S, with /health at 200
+            await asyncio.sleep(0.01)
+            assert not replica.healthy
+        hung = False
+        while not replica.healthy:
+            await asyncio.sleep(0.01)
+        assert not replica.must_answer

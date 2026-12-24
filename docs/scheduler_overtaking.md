@@ -4,7 +4,7 @@ Status: **Partial** — 插件和测试已完成；模拟预测已写下；真�
 
 ## English summary
 
-vLLM admits waiting requests strictly in order. If the first one does not fit into the free KV cache, everyone behind it waits, even a follow-up call that is almost fully cached. I wrote a scheduler plugin (`--scheduler-cls`, about 50 lines, no copied vLLM code) that lets one of the next 8 requests pass; it passes each waiting request at most 8 times. **Before running it on the GPU, the simulator predicted no visible change of median or p95** and at most 2 points more turns within 15 s.
+vLLM 0.19.1 stops admitting at the first waiting request that does not fit into the free KV cache, so everyone behind it waits, even a follow-up call that is almost fully cached. (The order is not strictly first come, first served either: requests that need a grammar are always visited first.) I wrote a scheduler plugin (`--scheduler-cls`, about 50 lines, no copied vLLM code) that lets one of the next 8 requests pass; it passes each waiting request at most 8 times. **Before running it on the GPU, the simulator predicted no visible change of median or p95** and at most 2 points more turns within 15 s.
 
 ## 1. 问题和做法
 
