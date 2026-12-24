@@ -30,20 +30,20 @@ THINK_S = 10.0
 Trace = list[dict[str, Any]]
 
 
-def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, seed: int, settings: Settings) -> dict[str, float]:
+def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings) -> dict[str, float]:
     engines = [Engine(settings) for _ in range(replicas)]
     targets = [Replica(str(n), settings.kv_tokens // BLOCK_TOKENS) for n in range(replicas)]
     # "prefix:1.1" sets the load factor.
     policy, _, value = choice.partition(":")
     picker = Picker(targets, policy, **({"load_factor": float(value)} if value else {}))
-    config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, seed, 15, "", "")
-    arrivals, chosen, run = session_plan(len(trace), config, rate, seed)
+    config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, 0, 15, "", "")
+    arrivals, chosen, run = session_plan(len(trace), config, rate, repeat)
     turns: list[float] = []
     ramp = duration / 6
 
     def session(number: int) -> Generator[tuple[str, Any], float, None]:
         """Yields ("sleep", seconds) and ("call", sequence); gets the time back."""
-        pauses = random.Random(f"{seed}-{number}")
+        pauses = random.Random(f"{config.seed}-{rate}-{repeat}-{number}")  # as in agent_bench
         now = arrivals[number]
         for calls in trace[chosen[number]]["turns"]:
             began = now
@@ -113,7 +113,7 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=600)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--policies", default=",".join(POLICIES))
-    parser.add_argument("--first-seed", type=int, default=0, help="use other seeds for tuning than for the final comparison")
+    parser.add_argument("--first-repeat", type=int, default=0, help="a repeat is a new set of arrivals: tune on others than you report")
     parser.add_argument("--kv-tokens", type=int, default=Settings.kv_tokens)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--step-ms", type=float, default=Settings.step_ms)
@@ -129,7 +129,7 @@ def main() -> None:
             "|---:|---:|---|---:|---:|---:|---:|---:|---:|"]
     with ProcessPoolExecutor(args.workers) as pool:
         jobs = {
-            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, seed, settings) for seed in range(args.first_seed, args.first_seed + args.repeats)]
+            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
             for case in cases
         }
         for (n, rate, policy), futures in jobs.items():
