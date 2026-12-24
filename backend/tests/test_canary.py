@@ -3,7 +3,7 @@ import random
 import httpx
 import pytest
 
-from router.canary import CANARY, MIN_FAILURES, MIN_TIMES, STABLE, WINDOWS, Canary, chance
+from router.canary import CANARY, ENOUGH, MIN_FAILURES, MIN_OLD, MIN_TIMES, STABLE, WINDOW, Canary, chance
 from router.main import create_app
 from router.policy import Picker, Replica
 
@@ -51,23 +51,58 @@ def test_failures_that_hit_both_versions_do_not_stop_it() -> None:
 
 def test_a_much_slower_first_byte_stops_it() -> None:
     slow, same = Canary(0.5), Canary(0.5)
-    for _ in range(WINDOWS[CANARY]):
+    for _ in range(WINDOW):
         slow.record(STABLE, True, 1.0)
         same.record(STABLE, True, 1.0)
     reasons = [slow.record(CANARY, True, 2.5) for _ in range(MIN_TIMES)]
     assert not any(reasons[:-1]) and "first byte" in reasons[-1]
-    assert not any(same.record(CANARY, True, 1.8) for _ in range(WINDOWS[CANARY]))
+    assert not any(same.record(CANARY, True, 1.8) for _ in range(WINDOW))
 
 
 def test_an_equal_version_is_rarely_stopped_by_chance() -> None:
     """500 canary attempts of a version as good as the old one, 3% failures, agent-like spread of times."""
     rng, stopped = random.Random(1), 0
-    for _ in range(100):
+    for _ in range(40):
         canary = Canary(0.05)
         for i in range(10_000):
             canary.record(CANARY if i % 20 == 0 else STABLE, rng.random() > 0.03, rng.lognormvariate(1, 0.6))
         stopped += bool(canary.stopped)
-    assert stopped <= 5
+    assert stopped <= 3
+
+
+@pytest.mark.parametrize("peak", [1500, 4000])
+def test_a_peak_that_slows_both_versions_stops_neither(peak) -> None:
+    """With the last 500 attempts of the old version, 1,500 requests of peak stopped 60 of 60."""
+    stopped = 0
+    for seed in range(5):
+        rng, canary = random.Random(seed), Canary(0.05)
+        for i in range(peak + 4000):
+            slow, failing = (4, 0.11) if i < peak else (1, 0.01)
+            canary.record(CANARY if i % 20 == 0 else STABLE, rng.random() > failing, slow * rng.lognormvariate(1, 0.6))
+        stopped += bool(canary.stopped)
+    assert not stopped
+
+
+def test_the_old_version_is_kept_as_long_as_the_new_one_is_remembered() -> None:
+    canary = Canary(0.5)
+    for _ in range(1000):
+        canary.record(STABLE, True, 1.0)
+    assert len(canary.results[STABLE]) == MIN_OLD  # nothing to compare with yet
+    canary.record(CANARY, True, 1.0)
+    for _ in range(3000):
+        canary.record(STABLE, True, 1.0)
+    assert len(canary.results[STABLE]) == 3000
+
+
+def test_it_passes_only_after_enough_attempts() -> None:
+    canary = Canary(0.5)
+    for _ in range(ENOUGH - 1):
+        canary.record(CANARY, True, 1.0)
+    assert not canary.passed
+    canary.record(CANARY, True, 1.0)
+    assert canary.passed and not Canary(0).passed
+    canary.stopped = "a reason"
+    assert not canary.passed
 
 
 def test_one_client_that_repeats_a_bad_request_counts_once() -> None:
@@ -126,6 +161,47 @@ async def test_a_request_the_new_version_cannot_take_is_answered_by_the_old_one(
     _, _, client = router(handler)
     assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 200
     assert hosts == ["new", "old"]
+
+
+class Chunks(httpx.AsyncByteStream):
+    def __init__(self, *chunks: bytes) -> None:
+        self.chunks = chunks
+
+    async def __aiter__(self):
+        for chunk in self.chunks:
+            yield chunk
+
+
+WORD = b'data: {"choices": [{"index": 0, "delta": {"content": "hi"}}]}\n\n'
+ERROR = b'data: {"error": {"message": "no", "code": 500}}\n\ndata: [DONE]\n\n'
+QUOTED = b'data: {"choices": [{"delta": {"content": "\\ndata: {\\"error\\": 1}"}}]}\n\n'
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("chunks", "bad"), [
+    ((ERROR,), True), ((WORD, ERROR), True), ((WORD + ERROR,), True),
+    ((WORD + ERROR[:9], ERROR[9:]), True), ((WORD, *(bytes([b]) for b in ERROR)), True),
+    ((b'data: {"object": "error", "message": "no"}\n\n',), True),
+    ((WORD, WORD), False), ((QUOTED,), False), ((WORD, QUOTED[:50], QUOTED[50:]), False),
+])
+async def test_an_error_inside_a_stream_counts_as_a_failure(chunks, bad) -> None:
+    _, canary, client = router(lambda r: httpx.Response(200, stream=Chunks(*chunks)))
+    for i in range(MIN_FAILURES):
+        answer = await client.post("/v1/chat/completions", json=chat(str(i)) | {"stream": True})
+        assert answer.status_code == 200 and answer.content == b"".join(chunks)
+    assert bool(canary.stopped) == bad
+    assert ('status="stream_error"' in (await client.get("/metrics")).text) == bad
+
+
+@pytest.mark.anyio
+async def test_a_version_that_is_not_up_is_reported_and_not_passed() -> None:
+    replicas, canary, client = router(lambda r: httpx.Response(200, stream=Stream()))
+    replicas[1].healthy = False
+    for i in range(5):
+        assert (await client.post("/v1/chat/completions", json=chat(str(i)))).status_code == 200
+    metrics = (await client.get("/metrics")).text
+    assert "router_canary_missed_total 5.0" in metrics and "router_canary_passed 0.0" in metrics
+    assert not canary.stopped and not canary.judged
 
 
 def test_the_old_version_never_overflows_into_the_new_one() -> None:

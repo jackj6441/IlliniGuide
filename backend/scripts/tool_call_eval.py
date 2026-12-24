@@ -83,6 +83,17 @@ def wrong_filters(expected: dict[str, Any], used: dict[str, Any]) -> list[str]:
     return wrong
 
 
+def search_in(case: Case, answer: dict[str, Any], guard: bool = True) -> dict[str, Any] | None:
+    """The filters of the first search as the application would use them, or None if
+    the question needs no search or the model made none."""
+    search = next((args for name, args in answer.get("tools") or [] if name == "search_courses"), None)
+    if search is None or "search_courses" not in case["tools"]:
+        return None
+    # The toolbox ignores an "avoid" that nothing in the student's words supports.
+    said = "\n".join([*case["history"], case["question"]])
+    return search | {"avoid": ""} if guard and not asked_to_avoid(search.get("avoid") or "", said) else search
+
+
 def score(cases: list[Case], answers: list[dict[str, Any]], guard: bool = True) -> dict[str, Any]:
     if len(cases) != len(answers):
         raise ValueError("one answer per case is needed")
@@ -92,14 +103,9 @@ def score(cases: list[Case], answers: list[dict[str, Any]], guard: bool = True) 
     for case, answer in zip(cases, answers, strict=True):
         tools = answer.get("tools") or []
         right_tool += bool(tools) and tools[0][0] in case["tools"]
-        search = next((args for name, args in tools if name == "search_courses"), None)
-        if search is None or "search_courses" not in case["tools"]:
+        if (search := search_in(case, answer, guard)) is None:
             continue
         searches += 1
-        # The toolbox ignores an "avoid" that nothing in the student's words supports.
-        said = "\n".join([*case["history"], case["question"]])
-        if guard and not asked_to_avoid(search.get("avoid") or "", said):
-            search = search | {"avoid": ""}
         wrong = wrong_filters(case["args"], search)
         clean += not wrong
         for name in wrong:

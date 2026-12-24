@@ -14,6 +14,9 @@ answer, so an error is passed on.
 ROUTER_CANARY_REPLICAS (or ROUTER_CANARY_DISCOVER) with ROUTER_CANARY_SHARE=0.05
 sends 5% of the agent turns to a new version until router/canary.py stops it.
 The decision is kept in memory: a restarted router tries the canary again.
+"Not stopped" can also mean "never tested", so router_canary_passed turns 1 only
+after enough attempts, and router_canary_missed_total counts the turns that the old
+version answered because the new one was not up.
 
 ROUTER_MAX_INFLIGHT=10 answers 429 when every replica has that many requests, but
 only to requests marked with "X-Sheddable: 1". The app marks the first call of an
@@ -67,6 +70,9 @@ MAX_SENT = 2
 MAX_BODY_BYTES = 4_000_000
 # A long answer without streaming is one silent wait. These counters still move.
 _PROGRESS = re.compile(r"^vllm:(?:generation|prompt)_tokens_total\{.*\} (\S+)$", re.M)
+# How vLLM reports an error once the stream has begun: the status is 200 by then.
+# Text of the model can't look like this, because JSON escapes its line breaks.
+_STREAM_ERROR = re.compile(rb'(?:^|\n)data: ?\{"(?:error"|object": ?"error")')
 # The replica is alive but can't serve this request now; another one may.
 RETRY_STATUS = {502, 503, 504}
 log = logging.getLogger("uvicorn.error")  # the logger that uvicorn always shows
@@ -87,6 +93,8 @@ class Metrics:
             buckets=(0.1, 0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 60), registry=self.registry,
         )
         self.canary = Gauge("router_canary_active", "1 while the new version gets its share.", registry=self.registry)
+        self.passed = Gauge("router_canary_passed", "1 once the new version had enough attempts and was not stopped.", registry=self.registry)
+        self.missed = Counter("router_canary_missed_total", "Requests of the canary share that the old version got: no canary was up.", registry=self.registry)
         self.rollbacks = Counter("router_canary_rollbacks_total", "The new version was stopped.", registry=self.registry)
         self.inflight = Gauge("router_inflight", "Requests in flight.", ("replica",), registry=self.registry)
         self.up = Gauge("router_replica_up", "1 when the replica takes traffic.", ("replica",), registry=self.registry)
@@ -119,16 +127,20 @@ class RelayResponse(StreamingResponse):
         self._status = "cancelled"
 
     async def _chunks(self) -> AsyncIterator[bytes]:
+        # The start of a line may be in one chunk and its end in the next.
+        failed, tail = _STREAM_ERROR.search(self._first) is not None, self._first[-32:]
         try:
             yield self._first
             async for chunk in self._rest:
                 self._replica.made_progress(time.monotonic())
+                failed = failed or _STREAM_ERROR.search(tail + chunk) is not None
+                tail = (tail + chunk)[-32:]
                 yield chunk
         except httpx.HTTPError as exc:
             self._status = "broken_stream"
             self._failed(self._replica, exc)
             raise
-        self._status = str(self._upstream.status_code)
+        self._status = "stream_error" if failed else str(self._upstream.status_code)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
@@ -324,6 +336,7 @@ def create_app(
             reason = canary.record(version, status.isdigit() and int(status) < 400, first_byte_s, conversation)
         elif waited_s is not None:
             reason = canary.record_left(version, waited_s, conversation)
+        metrics.passed.set(canary.passed)
         if reason:
             log.warning(json.dumps({"canary": "rolled back", "reason": reason}))
             metrics.canary.set(0)
@@ -368,6 +381,8 @@ def create_app(
         while sent < MAX_SENT and (replica := picker.pick(chain, tried, try_new and not tried)) is not None:
             if tried:
                 metrics.retries.labels(tried[-1].url).inc()
+            if try_new and not tried and not replica.canary:
+                metrics.missed.inc()
             tried.append(replica)  # a second try goes to the old version
             metrics.blocks.inc(len(chain))
             matched = replica.matched(chain)

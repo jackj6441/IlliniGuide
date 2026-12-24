@@ -10,7 +10,9 @@ GPU performance and must be labelled "simulated".
 
 Settings: SIM_KV_TOKENS, SIM_STEP_MS, SIM_SEQ_MS, SIM_PREFILL_TOK_S,
 SIM_STARTUP_S (weight loading: /health answers 503 until it is over),
-SIM_FAIL_RATE (this share of the requests gets a 500, for failure tests).
+SIM_FAIL_RATE (this share of the requests gets a 500, for failure tests),
+SIM_STREAM_ERROR_RATE (this share of the streams ends with vLLM's error event, after
+status 200), SIM_CRASH_S (the process dies this long after it was ready).
 """
 
 from __future__ import annotations
@@ -246,6 +248,8 @@ def create_app() -> FastAPI:
     engine, work, hung = Engine(Settings.from_env()), asyncio.Event(), asyncio.Event()
     ready_at = monotonic() + float(os.getenv("SIM_STARTUP_S", "0"))
     fail_rate = float(os.getenv("SIM_FAIL_RATE", "0"))
+    stream_error_rate = float(os.getenv("SIM_STREAM_ERROR_RATE", "0"))
+    crash_s = float(os.getenv("SIM_CRASH_S", "0"))
 
     async def run() -> None:
         while not hung.is_set():
@@ -260,6 +264,8 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         task = asyncio.create_task(run())
+        if crash_s:
+            asyncio.get_running_loop().call_later(ready_at - monotonic() + crash_s, os._exit, 1)
         yield
         task.cancel()
 
@@ -318,7 +324,11 @@ def create_app() -> FastAPI:
             return JSONResponse({"model": "simulated", "choices": [{"index": 0, "message": message, "finish_reason": "length"}], "usage": usage()})
 
         async def events() -> AsyncIterator[str]:
+            broken = random.random() < stream_error_rate
             async for _ in tokens():
+                if broken:  # as vLLM does it: an event, then the normal end
+                    yield 'data: {"error": {"message": "simulated failure", "type": "InternalServerError", "param": null, "code": 500}}\n\ndata: [DONE]\n\n'
+                    return
                 yield 'data: {"choices": [{"index": 0, "delta": {"content": "word "}}]}\n\n'
             yield f"data: {json.dumps({'choices': [], 'usage': usage()})}\n\ndata: [DONE]\n\n"
 

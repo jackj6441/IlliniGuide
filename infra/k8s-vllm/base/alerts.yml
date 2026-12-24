@@ -23,6 +23,10 @@ groups:
       - alert: VLLMStalled
         expr: increase(router_stalls_total[10m]) > 0
         annotations: { summary: "A replica had work but made no token for 20 seconds while /health said 200. Its liveness probe should restart it within 3 minutes.", runbook: "docs/runbook.md#vllmstalled" }
+      - alert: CanaryNotServing
+        expr: router_canary_active == 1 and increase(router_canary_missed_total[5m]) > 0
+        for: 5m
+        annotations: { summary: "The new vLLM version is not up, so the old one answers its share. Not rolled back does not mean good here: nothing was tested.", runbook: "docs/runbook.md#canarynotserving" }
       - alert: CanaryRolledBack
         expr: increase(router_canary_rollbacks_total[1h]) > 0
         annotations: { summary: "The router stopped the new vLLM version: it failed more often or answered much later than the old one.", runbook: "docs/runbook.md#canaryrolledback" }
