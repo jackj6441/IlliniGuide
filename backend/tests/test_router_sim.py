@@ -72,3 +72,12 @@ def test_losing_a_router_breaks_what_it_streams_and_the_others_take_over() -> No
     alone, pair = run(lose_router=True), run(lose_router=True, routers=2, sticky=True)
     assert run()["broken"] == 0 < pair["broken"] < alone["broken"]
     assert pair["turns"] == run(routers=2, sticky=True)["turns"]
+
+
+def test_a_lost_routers_share_of_the_limit_goes_to_the_others() -> None:
+    def run(**more) -> dict[str, float]:
+        return simulate(_trace(), "prefix", 2, 1.6, 300, 1, Settings(), max_inflight=6, **more)
+
+    assert run()["shed"] > 0 and run()["shed_after"] > 0
+    pair, lost = run(routers=2, sticky=True), run(routers=2, sticky=True, lose_router=True)
+    assert abs(lost["shed"] - pair["shed"]) < 10

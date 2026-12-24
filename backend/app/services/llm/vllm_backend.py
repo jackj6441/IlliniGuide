@@ -31,6 +31,7 @@ from app.services.llm.client import (
     DEFAULT_TEMPERATURE,
     _validate_generate_kwargs,
 )
+from app.services.llm.router_entry import RouterEntry, conversation_key
 from app.services.llm.schemas import ChatMessage, LLMBusyError, LLMMessage, LLMResponse, ToolCall, sheddable
 from app.services.llm.thinking_filter import ThinkingFilter, strip_thinking
 
@@ -56,13 +57,20 @@ _SHARED_CLIENTS: dict[tuple[int, str, float], httpx.AsyncClient] = {}
 # One breaker per LLM server, shared by all requests in this process.
 _BREAKERS: dict[str, CircuitBreaker] = {}
 
+# One per headless Service: the pods it found and the ones that just failed.
+_ENTRIES: dict[str, RouterEntry] = {}
+
 # Not ReadTimeout: a server that is too slow is usually overloaded, and a retry
 # makes the user wait again while adding a second generation to its queue.
 _RETRIABLE_HTTPX_ERRORS: tuple[type[Exception], ...] = (
     httpx.ConnectError,
     httpx.ConnectTimeout,
     httpx.RemoteProtocolError,
+    httpx.ReadError,
+    httpx.WriteError,
 )
+# Nothing was sent, so nothing can have been answered.
+_NOT_CONNECTED: tuple[type[Exception], ...] = (httpx.ConnectError, httpx.ConnectTimeout)
 
 
 class VLLMBackendError(Exception):
@@ -98,6 +106,8 @@ class VLLMRemoteClient:
     breaker: CircuitBreaker | None = field(default=None, repr=False)
     # Let a reasoning model think before a tool call or an answer. Slower.
     think_in_chat: bool = False
+    # Several router pods: each conversation always enters at the same one.
+    entry: RouterEntry | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.breaker is None:
@@ -189,10 +199,16 @@ class VLLMRemoteClient:
 
         thinking = ThinkingFilter()
         with self._guard():
-            async for delta in self._stream_deltas(payload, on_usage):
-                visible = thinking.feed(delta)
-                if visible:
-                    yield visible
+            for left in range(self.max_retries if self.entry else 0, -1, -1):
+                try:
+                    async for delta in self._stream_deltas(payload, on_usage):
+                        visible = thinking.feed(delta)
+                        if visible:
+                            yield visible
+                    break
+                except _NOT_CONNECTED:  # so before the first delta: try another router pod
+                    if not left:
+                        raise
         rest = thinking.finish()
         if rest:
             yield rest
@@ -201,9 +217,9 @@ class VLLMRemoteClient:
         self, payload: dict[str, Any], on_usage: UsageCallback | None
     ) -> AsyncIterator[str]:
         async with self._client_scope() as client:
-            async with client.stream(
+            async with self._entered(payload) as url, client.stream(
                 "POST",
-                CHAT_COMPLETIONS_PATH,
+                url,
                 json=payload,
                 headers=self._headers(),
             ) as response:
@@ -301,9 +317,20 @@ class VLLMRemoteClient:
 
     async def _post(self, payload: dict[str, Any]) -> httpx.Response:
         async with self._client_scope() as client:
-            return await client.post(
-                CHAT_COMPLETIONS_PATH, json=payload, headers=self._headers()
-            )
+            async with self._entered(payload) as url:
+                return await client.post(url, json=payload, headers=self._headers())
+
+    @asynccontextmanager
+    async def _entered(self, payload: dict[str, Any]) -> AsyncIterator[str]:
+        """The URL to call. A pod that can't be reached is left out for a while,
+        so the next attempt meets another one."""
+        pod = await self.entry.pick(conversation_key(payload["messages"])) if self.entry else None
+        try:
+            yield (pod or "") + CHAT_COMPLETIONS_PATH
+        except _NOT_CONNECTED:
+            if self.entry and pod:
+                self.entry.failed(pod)
+            raise
 
     @asynccontextmanager
     async def _client_scope(self) -> AsyncIterator[httpx.AsyncClient]:
@@ -418,6 +445,10 @@ def _shared_client(base_url: str, timeout_seconds: float) -> httpx.AsyncClient:
         )
         _SHARED_CLIENTS[key] = client
     return client
+
+
+def shared_entry(name: str) -> RouterEntry:
+    return _ENTRIES.setdefault(name, RouterEntry(name))
 
 
 async def close_shared_clients() -> None:

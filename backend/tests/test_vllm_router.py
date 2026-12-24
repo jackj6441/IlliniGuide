@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 
 import httpx
 import pytest
@@ -626,6 +627,37 @@ async def test_a_stalled_replica_comes_back_only_when_it_makes_a_token(monkeypat
         while not replica.healthy:
             await asyncio.sleep(0.01)
         assert not replica.must_answer
+
+
+@pytest.mark.anyio
+async def test_router_pods_share_the_limit_and_take_over_that_of_a_lost_one(monkeypatch) -> None:
+    fast(monkeypatch, STALL_S=60)  # the requests in flight here never end
+    monkeypatch.setenv("ROUTER_MAX_INFLIGHT", "5")
+    monkeypatch.setenv("ROUTER_PEERS", "routers:9000")
+    peers: list[str] | None = ["http://r1", "http://r2"]
+
+    async def discover(_: str) -> list[str]:
+        if peers is None:
+            raise OSError("DNS is down")
+        return peers
+
+    monkeypatch.setattr("router.main.discover", discover)
+    replica = Replica("http://a")
+    handler = httpx.MockTransport(lambda request: httpx.Response(200, stream=Stream([b"{}"])))
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=handler))
+
+    async def status(inflight: int) -> int:
+        await asyncio.sleep(0.05)  # a few lookups
+        while replica.inflight < inflight:  # not set directly: the stall clock starts here
+            replica.began(time.monotonic())
+        return (await client.post("/v1/chat/completions", json=chat("q"), headers={"x-sheddable": "1"})).status_code
+
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        assert (await status(2), await status(3)) == (200, 429)  # half of 5, rounded up
+        peers = None
+        assert await status(3) == 429  # keeps the last count
+        peers = ["http://r1"]
+        assert (await status(4), await status(5)) == (200, 429)
 
 
 @pytest.mark.anyio
