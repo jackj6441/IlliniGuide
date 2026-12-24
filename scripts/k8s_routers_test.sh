@@ -18,20 +18,27 @@ k wait --for=jsonpath='{.status.readyReplicas}'=2 deploy/vllm --timeout=180s > /
 k wait --for=jsonpath='{.status.readyReplicas}'=2 deploy/vllm-router --timeout=180s > /dev/null
 k delete pod load --ignore-not-found > /dev/null
 k run load --image=illiniguide-router:local --restart=Never --command -- \
-  python -m scripts.router_entry_drill --routers vllm-router-pods:9000 --seconds "$SECONDS_OF_LOAD" > /dev/null
+  python -m scripts.router_entry_drill --routers vllm-router-pods:9000 --seconds "$SECONDS_OF_LOAD" --rate 4 > /dev/null
 k wait --for=condition=ready pod/load --timeout=60s > /dev/null
 
-requests() {  # answered requests, one line per router pod
+requests() {  # answered requests and requests in flight, one line per router pod
   for pod in $(k get pod -l app=vllm-router --field-selector=status.phase=Running -o jsonpath='{.items[*].metadata.name}'); do
-    echo "$pod $(k get --raw "/api/v1/namespaces/vllm/pods/$pod:9000/proxy/metrics" | awk '/^router_requests_total\{/ {n += $2} END {print n + 0}')"
+    echo "$pod $(k get --raw "/api/v1/namespaces/vllm/pods/$pod:9000/proxy/metrics" | awk '/^router_requests_total\{/ {n += $2} /^router_inflight\{/ {i += $2} END {print n + 0, i + 0}')"
   done
 }
 sleep "$KILL_AT"
 requests | tee "$OUT/before.txt"
 victim=$(head -1 "$OUT/before.txt" | cut -d' ' -f1)
-echo "$KILL_AT s: kill $victim" | tee "$OUT/events.txt"
-k delete pod "$victim" --grace-period=0 --force > /dev/null 2>&1
+# SIGKILL from the node. Deleting the pod is no crash, even with --force: the router
+# still gets a SIGTERM and a moment to finish its requests.
+node=$(k get pod "$victim" -o jsonpath='{.spec.nodeName}')
+container=$(docker exec "$node" crictl ps -q --name router --label "io.kubernetes.pod.name=$victim")
+pid=$(docker exec "$node" crictl inspect -o go-template --template '{{.info.pid}}' "$container")
+echo "$KILL_AT s: kill -9 $victim (answered, in flight: $(requests | grep "$victim" | cut -d' ' -f2-))" | tee "$OUT/events.txt"
+docker exec "$node" kill -9 "$pid"
 sleep $((UPDATE_AT - KILL_AT))
+restarts=$(k get pod "$victim" -o jsonpath='{.status.containerStatuses[0].restartCount}')
+echo "restarts of the killed router: $restarts" | tee -a "$OUT/events.txt"
 echo "$UPDATE_AT s: rolling update" | tee -a "$OUT/events.txt"
 start=$SECONDS
 k rollout restart deploy/vllm-router > /dev/null
@@ -52,6 +59,7 @@ out = Path(sys.argv[1])
 calls, failed = map(int, re.search(r"calls=(\d+) failed=(\d+)", (out / "load.csv").read_text()).groups())
 before, after = ([int(line.split()[1]) for line in (out / name).read_text().splitlines()] for name in ("before.txt", "after.txt"))
 checks = {
+    "the router was killed": "killed router: 1" in (out / "events.txt").read_text(),
     f"no call failed ({failed} of {calls})": calls > 0 and failed == 0,
     f"both routers were used before ({before})": len(before) == 2 and min(before) > 0,
     f"both new routers are used after the update ({after})": len(after) >= 2 and min(after) > 0,
