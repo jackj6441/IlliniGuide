@@ -13,6 +13,8 @@ set -uo pipefail
 TRACE=$(realpath "$1"); mkdir -p "$2"; OUT=$(realpath "$2"); shift 2
 MODEL="${MODEL:-Qwen/Qwen3-14B-AWQ}"
 VENV="${VENV:-$HOME/IlliniGuide/backend/.venv}"
+# The client can keep its own environment, so VENV may hold another vLLM version.
+BENCH_PYTHON="${BENCH_PYTHON:-$VENV/bin/python}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${PORT:-8000}"
 BASE_FLAGS="${BASE_FLAGS:---max-model-len 12288 --gpu-memory-utilization 0.93}"
@@ -54,10 +56,10 @@ for config in "$@"; do
     echo "$label: server did not start"; grep -E "Error|error" "$dir/server.log" | tail -n 5
     stop; continue
   fi
-  { echo "model: $MODEL"; echo "flags: $BASE_FLAGS $flags"
+  { echo "model: $MODEL"; echo "vllm: $("$VENV/bin/python" -c "import importlib.metadata as m; print(m.version('vllm'))")"; echo "flags: $BASE_FLAGS $flags"
     grep -oE "GPU KV cache size: [0-9,]+ tokens|Model loading took [^,]*|Maximum concurrency.*" "$dir/server.log" | sort -u; } > "$dir/server_facts.txt"
   # shellcheck disable=SC2086
-  (cd "$REPO/backend" && "$VENV/bin/python" -m scripts.agent_bench replay "$TRACE" --base-url "http://localhost:$PORT" \
+  (cd "$REPO/backend" && "$BENCH_PYTHON" -m scripts.agent_bench replay "$TRACE" --base-url "http://localhost:$PORT" \
     --policy "$policy" --label "$label" --server-args "$BASE_FLAGS $flags" --output-dir "$dir" $REPLAY_ARGS) 2>&1 | tee "$dir/run.log"
   [ -f "$dir/summary.json" ] || echo "$label: replay FAILED"
   stop
