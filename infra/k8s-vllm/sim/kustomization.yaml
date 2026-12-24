@@ -30,3 +30,5 @@ patches:
       # Shorter, so that a test sees the scale-down.
       - { op: replace, path: /spec/advanced/horizontalPodAutoscalerConfig/behavior/scaleDown, value: { stabilizationWindowSeconds: 20, policies: [{ type: Pods, value: 2, periodSeconds: 15 }] } }
       - { op: add, path: /spec/pollingInterval, value: 5 }
+images:  # again: the base's own rewrite ran before the patch above
+  - { name: illiniguide-router, newTag: local }

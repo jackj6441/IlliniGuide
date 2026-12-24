@@ -16,6 +16,11 @@ k() { kubectl -n vllm "$@"; }
 kubectl apply -k "$REPO/infra/k8s-vllm/sim" > /dev/null
 k wait --for=condition=available deploy/vllm-router deploy/prometheus deploy/vllm --timeout=180s
 k delete job load --ignore-not-found > /dev/null
+# Start from one replica, or the scale-down of an earlier run mixes with this one.
+for _ in $(seq 60); do
+  [ "$(k get deploy vllm -o jsonpath='{.spec.replicas} {.status.replicas}')" = "1 1" ] && break
+  sleep 3
+done
 k create job load --image=illiniguide-router:local --dry-run=client -o yaml -- \
   python -m scripts.vllm_bench --base-url http://vllm-router:9000 --label k8s-sim --request-rate "$RATE" \
   --duration "$DURATION" --ramp 0 --shared-prefix-words 1500 --input-words 300 --output-tokens 100 \
@@ -30,6 +35,9 @@ while :; do
   inflight=$(k get --raw "/api/v1/namespaces/vllm/services/prometheus:9090/proxy/api/v1/query?query=sum(vllm:num_requests_running)%2Bsum(vllm:num_requests_waiting)" \
     | python3 -c 'import json,sys; r=json.load(sys.stdin)["data"]["result"]; print(r[0]["value"][1] if r else "")')
   echo "$t,${ready:-0},${desired:-0},$inflight" | tee -a "$OUT/timeline.csv"
+  if [ "$(k get scaledobject vllm -o jsonpath='{.status.conditions[?(@.type=="Fallback")].status}')" = True ]; then
+    echo "KEDA can't read its metric and uses the fallback" >&2; exit 1
+  fi
   if [ -z "$killed" ] && [ "$t" -ge "$KILL_AT" ]; then
     killed=$(k get pod -l app=vllm --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
     k delete pod "$killed" --grace-period=0 --force > /dev/null 2>&1; echo "# $t s: killed $killed" | tee -a "$OUT/timeline.csv"

@@ -18,7 +18,9 @@ spec:
     - type: prometheus
       metricType: AverageValue
       metadata:
-        serverAddress: http://prometheus:9090
+        # The full name: KEDA asks from its own namespace. With a short name the
+        # query fails and the fallback looks like a deliberate 2 replicas.
+        serverAddress: http://prometheus.vllm.svc:9090
         # Requests in the engine, not GPU utilization: that one is near 100%
         # with a single request. Waiting requests alone would react only when
         # users already wait.
