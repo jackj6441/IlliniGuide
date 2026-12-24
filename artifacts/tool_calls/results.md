@@ -15,3 +15,12 @@
 Running the first two rows twice gave identical counts. The check was adjusted once after looking at the two filters it had wrongly dropped, so the last row is a development result.
 
 On the 113 first calls of the recorded trace (53 searches): 12 copies of "signal processing" with A, 0 with C and D (other invented topics instead), 9 with E. The check drops 8 of the 12.
+
+**Blind check of the rule** (80 messages written without access to the code, half of them real refusals; `asked_to_avoid` only, no LLM):
+
+| Rule | Real refusals recognised | Other messages left alone | Right |
+|---|---:|---:|---:|
+| any negative word, or the topic is named | 39/40 | 11/40 | 50/80 |
+| a refusal in the clause that names the topic, or the next | 29/40 | 27/40 | 56/80 |
+
+Neither is good enough to hide courses silently, so the tool reports what it left out and only marks courses when unsure. Whether the model then uses the marks well has not been measured.

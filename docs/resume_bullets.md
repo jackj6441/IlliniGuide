@@ -14,7 +14,7 @@ Each number has a document behind it. Keep the words "simulated", "slice" and "k
 ## Agent / AI engineer
 
 - Built a tool-calling course advisor on self-hosted Qwen3-14B with a grounding check and a rules-engine fallback; blind LLM judges scored it 2.71 against 2.44 of 5 for the rules engine on 63 unseen questions.
-- Found in recorded agent requests that the model invents search filters which silently hide courses. Prompt changes did not help, so I added a check against the user's own words, which removed all 5 cases in a 60-case tool-call test without losing a requested filter.
+- Found in recorded agent requests that the model invents search filters which silently hide courses. Prompt changes did not help and a check of the user's own words was right in only 70% of 80 blind cases, so the tool now applies a filter only when the user clearly asked for it and otherwise marks the results, telling the model what it did.
 
 ## Be ready for the follow-up
 
@@ -24,6 +24,6 @@ Each number has a document behind it. Keep the words "simulated", "slice" and "k
 | router | on two real replicas sharing one GPU, latency was the same as least-loaded within the noise (−0.6 ± 0.8 s); the 8-replica gain is only simulated, and shrinks to +3 points at 4 replicas if prefill is twice as fast |
 | FP8 KV | calibration did not matter for speed; time per token rose from 45 to 58 ms |
 | online FP8 | already fixed upstream in 0.21.0 when I found it |
-| filter check | the rule was adjusted after seeing 2 wrong drops, so it is a development-set result; on recorded requests it catches 8 of 12; the requests come from 46 scripted conversations, not real users |
+| filter check | on the 60 cases I developed with, it looks perfect (5 invented filters → 0); on 80 cases written by someone else it is right in 56. That gap is why the tool shows its decision instead of hiding courses. The recorded requests come from 46 scripted conversations, not real users |
 
 **Not to claim:** production traffic, multi-GPU or disaggregated serving, vLLM on a GPU Kubernetes node, an upstream vLLM contribution.

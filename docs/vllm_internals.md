@@ -130,6 +130,9 @@ decode 的每一步形状几乎相同，所以 vLLM 启动时为一组 batch siz
 7. *(L3) 如果让你改 scheduler，会先改什么？*
    Answer: KV 不够时的队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。先用 `--scheduler-cls` 做实验，不改 vLLM。
 
+8. *(L3) n-gram 投机没有草稿模型，为什么 KV cache 还是变小了？*
+   Answer: KV 的大小 = 显存预算 − 权重 − 预跑时的峰值。预跑会用 `max_num_seqs` 个请求走一遍采样器，每个请求一行词表大小的 logits（Qwen3 是 151,936 列）；开投机后还要用更多行再跑一遍 rejection sampler（`_dummy_sampler_run`）。在我的卡上少了 0.58 GiB，也就是 3.8k tokens。默认 `max_num_seqs` 是 256，而这块卡同时最多跑约 20 个请求，所以可以把它调小，换回 KV。
+
 ### Student TODO
 
 在 `Scheduler.schedule()` 里找到 “发生抢占的这一步不接纳新请求” 的那个 `if`，解释如果删掉它，KV 刚好满的时候会出现什么循环。
