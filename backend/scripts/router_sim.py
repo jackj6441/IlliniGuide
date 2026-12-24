@@ -36,7 +36,7 @@ def chars_per_token(trace: Trace) -> float:
     return sum(len(prompt_text(c["request"])) for c in calls) / sum(c["prompt_tokens"] for c in calls)
 
 
-def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings) -> dict[str, float]:
+def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None) -> dict[str, float]:
     engines = [Engine(settings) for _ in range(replicas)]
     # The router guesses with blocks of characters; the engine has its own, finer
     # blocks of tokens. So the simulated router can be wrong, as the real one.
@@ -49,7 +49,7 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, 0, 15, "", "")
     arrivals, chosen, run = session_plan(len(trace), config, rate, repeat)
     turns: list[float] = []
-    ramp = duration / 6
+    ramp = duration / 6 if ramp is None else ramp
 
     def session(number: int) -> Generator[tuple[str, Any], float, None]:
         """Yields ("sleep", seconds) and ("call", sequence); gets the time back."""
@@ -125,6 +125,7 @@ def main() -> None:
     parser.add_argument("--replicas", default="2,4,8")
     parser.add_argument("--rate-per-replica", default="0.2,0.3")
     parser.add_argument("--duration", type=float, default=600)
+    parser.add_argument("--ramp", type=float, help="seconds left out at both ends (default: a sixth)")
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--policies", default=",".join(POLICIES))
     parser.add_argument("--first-repeat", type=int, default=0, help="a repeat is a new set of arrivals: tune on others than you report")
@@ -151,7 +152,7 @@ def main() -> None:
 
     with ProcessPoolExecutor(args.workers) as pool:
         jobs = {
-            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
+            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings, args.ramp) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
             for case in cases
         }
         for (n, rate, policy), futures in jobs.items():
