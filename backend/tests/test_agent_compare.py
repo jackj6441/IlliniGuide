@@ -1,6 +1,9 @@
+import gzip
+import json
+
 import pytest
 
-from scripts.agent_compare import compare
+from scripts.agent_compare import compare, compare_same_turns, read_turns
 
 
 def _run(label: str, p50: list[float], **config) -> dict:
@@ -29,3 +32,18 @@ def test_other_sessions_cannot_be_compared() -> None:
         compare([_run("base", [1.0]), _run("new", [1.0], seed=7)])
     with pytest.raises(ValueError, match="model or trace"):
         compare([_run("base", [1.0]) | {"trace_sha": "a"}, _run("new", [1.0]) | {"trace_sha": "b"}])
+
+
+def _write(directory, turns) -> None:
+    directory.mkdir()
+    with gzip.open(directory / "turns.jsonl.gz", "wt") as fh:
+        for number, arrived, seconds, error in turns:
+            row = {"session_rate": 0.2, "repeat": 0, "session": number, "turn": 0, "arrived_s": arrived, "seconds": seconds, "calls": [{"error": error}]}
+            fh.write(json.dumps(row) + "\n")
+
+
+def test_only_turns_of_both_runs_in_the_window_count_and_a_failure_never_ends(tmp_path) -> None:
+    _write(tmp_path / "a", [(1, 5, 100, None), (2, 60, 10, None), (3, 70, 20, None), (4, 80, 12, None), (5, 90, 99, None)])
+    _write(tmp_path / "b", [(1, 5, 1, None), (2, 60, 8, None), (3, 70, 9, None), (4, 80, 1, "failed")])
+    text = compare_same_turns([(n, read_turns(tmp_path / n, 60, 100)) for n in "ab"], slo_s=15)
+    assert "| 0.2 | b | 3 (4 / 3) | 12.0 → 9.0 | -3.0 | 67 → 67 | +0 |" in text
