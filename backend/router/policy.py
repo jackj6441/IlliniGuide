@@ -47,10 +47,30 @@ class Replica:
     capacity_blocks: int = 4096
     inflight: int = 0
     healthy: bool = True
-    failures: int = 0  # in a row
-    progress: float = 0.0  # when it last sent a byte, or got work while idle
-    out_until: float = 0.0  # stalled: no traffic before this time
+    failures: int = 0  # health checks, in a row
+    request_failures: int = 0  # in a row
+    out_until: float = 0.0  # stalled or failing: no traffic before this time
+    tokens: float | None = None  # the engine's own token counters, when last read
+    _silent: float = 0.0  # seconds with work but no output, before _since
+    _since: float = 0.0
     seen: OrderedDict[bytes, None] = field(default_factory=OrderedDict, repr=False)
+
+    def began(self, now: float) -> None:
+        if not self.inflight:
+            self._since = now
+        self.inflight += 1
+
+    def ended(self, now: float) -> None:
+        self.inflight -= 1
+        if not self.inflight:  # idle time is not silence, but keep what added up
+            self._silent += now - self._since
+
+    def made_progress(self, now: float) -> None:
+        self._silent, self._since = 0.0, now
+
+    def silent_s(self, now: float) -> float:
+        """How long it has had work without showing progress."""
+        return self._silent + now - self._since if self.inflight else 0.0
 
     def matched(self, chain: Sequence[bytes]) -> int:
         """How many leading blocks this replica has probably cached."""

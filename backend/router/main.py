@@ -6,8 +6,10 @@
 In Kubernetes, ROUTER_DISCOVER=vllm:8000 replaces the list: the router looks up
 that headless Service and follows its ready pods.
 
-A request that fails before the first response byte goes to another replica. After
-that byte the client has part of an answer, so an error is passed on.
+A request that fails before the first response byte goes to another replica, but
+only once if the first one may have started it: a prompt that crashes its engine
+must not visit every replica. After the first byte the client has part of an
+answer, so an error is passed on.
 """
 
 from __future__ import annotations
@@ -33,11 +35,21 @@ from router.policy import Picker, Replica, prefix_hashes
 HEALTH_INTERVAL_S = 2.0
 # One slow answer under load must not take a replica out and cost its cache memory.
 MAX_FAILURES = 3
-# An engine can hang while its /health still answers 200. A replica with work that
-# sends no byte at all for this long is stalled. Per replica, not per request: a
-# request that waits in a long queue is slow, but its replica still finishes others.
+# A replica that fails requests stays out this long, whatever its /health says.
+# After that one more failure takes it out again.
+EJECT_S = 10.0
+# An engine can hang while its /health still answers 200. A replica that has work
+# but shows no progress for this long is stalled. The time adds up over requests:
+# clients with a shorter timeout would otherwise reset it each time they give up.
 STALL_S = 60.0
 STALL_CHECK_S = 1.0
+DISCOVER_S = 1.0
+# A request that was sent may have reached the engine. Try it this often in total;
+# refused connections don't count.
+MAX_SENT = 2
+MAX_BODY_BYTES = 4_000_000
+# A long answer without streaming is one silent wait. These counters still move.
+_PROGRESS = re.compile(r"^vllm:(?:generation|prompt)_tokens_total\{.*\} (\S+)$", re.M)
 # The replica is alive but can't serve this request now; another one may.
 RETRY_STATUS = {502, 503, 504}
 log = logging.getLogger("uvicorn.error")  # the logger that uvicorn always shows
@@ -51,7 +63,7 @@ class Metrics:
         self.blocks = Counter("router_prompt_blocks_total", "Full prompt blocks routed.", registry=self.registry)
         self.matched = Counter("router_matched_blocks_total", "Blocks the chosen replica had probably cached.", registry=self.registry)
         self.stalls = Counter("router_stalls_total", "Replica taken out: work, but no output.", ("replica",), registry=self.registry)
-        self.rejected = Counter("router_rejections_total", "Answered 503: every replica failed.", registry=self.registry)
+        self.rejected = Counter("router_rejections_total", "Answered 503: no replica answered.", registry=self.registry)
         self.inflight = Gauge("router_inflight", "Requests in flight.", ("replica",), registry=self.registry)
         self.up = Gauge("router_replica_up", "1 when the replica takes traffic.", ("replica",), registry=self.registry)
 
@@ -86,7 +98,7 @@ class RelayResponse(StreamingResponse):
         try:
             yield self._first
             async for chunk in self._rest:
-                self._replica.progress = time.monotonic()
+                self._replica.made_progress(time.monotonic())
                 yield chunk
         except httpx.HTTPError as exc:
             self._status = "broken_stream"
@@ -132,19 +144,43 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         app.state.ready = app.state.ready or healthy
         if healthy:
             replica.failures = 0
-        metrics.up.labels(replica.url).set(healthy)
-        metrics.inflight.labels(replica.url).set(replica.inflight)  # exists before the first request
+        if replica in picker.replicas:  # one that left must not come back in the metrics
+            metrics.up.labels(replica.url).set(healthy)
+            metrics.inflight.labels(replica.url).set(replica.inflight)  # exists before the first request
 
-    def failed(replica: Replica, error: Exception | None = None) -> None:
+    def check_failed(replica: Replica, error: Exception | None = None) -> None:
         replica.failures += 1
         # A refused connection is certain: nothing listens there.
         if isinstance(error, httpx.ConnectError) or replica.failures >= MAX_FAILURES:
             set_health(replica, False)
 
+    def request_failed(replica: Replica, error: Exception | None = None) -> None:
+        """Counted apart from the checks: a passing /health must not clear these."""
+        if isinstance(error, httpx.ConnectError):
+            set_health(replica, False)
+            return
+        replica.request_failures += 1
+        if replica.request_failures >= MAX_FAILURES:
+            replica.request_failures = MAX_FAILURES - 1
+            replica.out_until = time.monotonic() + EJECT_S
+            set_health(replica, False)
+
     def stalled(replica: Replica) -> bool:
-        return replica.inflight > 0 and time.monotonic() - replica.progress > STALL_S
+        return replica.silent_s(time.monotonic()) > STALL_S
+
+    async def look_for_progress(replica: Replica) -> None:
+        try:
+            answer = await http.get(f"{replica.url}/metrics", timeout=2.0)
+        except httpx.HTTPError:
+            return
+        tokens = sum(float(value) for value in _PROGRESS.findall(answer.text))
+        if replica.tokens is not None and tokens != replica.tokens:
+            replica.made_progress(time.monotonic())
+        replica.tokens = tokens
 
     async def check(replica: Replica) -> None:
+        if replica.healthy and replica.silent_s(time.monotonic()) > STALL_S / 2:
+            await look_for_progress(replica)
         if stalled(replica) and replica.healthy:
             replica.out_until = time.monotonic() + 5 * STALL_S
             metrics.stalls.labels(replica.url).inc()
@@ -154,12 +190,12 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         try:
             answer = await http.get(f"{replica.url}/health", timeout=2.0)
         except httpx.HTTPError as exc:
-            failed(replica, exc)
+            check_failed(replica, exc)
             return
         if answer.status_code == 200:
             set_health(replica, True)
         else:
-            failed(replica)
+            check_failed(replica)
 
     async def start(replica: Replica, raw: bytes, headers: dict[str, str]) -> tuple[httpx.Response, bytes, AsyncIterator[bytes]]:
         """Send, and wait for the first body bytes: vLLM sends the headers of a
@@ -178,8 +214,9 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async def refresh() -> None:
             try:
-                urls = await discover(target)
-            except OSError:  # no ready pod, or DNS is down: keep what works
+                # A lookup that hangs must not stop the health checks below.
+                urls = await asyncio.wait_for(discover(target), DISCOVER_S)
+            except (OSError, TimeoutError):  # no ready pod, or DNS is down: keep what works
                 return
             gone = [r for r in picker.replicas if r.url not in urls]
             picker.update(urls)
@@ -204,7 +241,9 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
     app.state.ready = False
 
     def finish(replica: Replica, status: str) -> None:
-        replica.inflight -= 1
+        replica.ended(time.monotonic())
+        if status.isdigit() and int(status) < 500:
+            replica.request_failures = 0
         metrics.inflight.labels(replica.url).set(replica.inflight)
         metrics.requests.labels(replica.url, status).inc()
         if replica in picker.leaving and not replica.inflight:
@@ -213,7 +252,11 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
 
     @app.post("/v1/chat/completions")
     async def chat(request: Request) -> Response:
-        raw = await request.body()
+        raw = b""
+        async for part in request.stream():
+            raw += part
+            if len(raw) > MAX_BODY_BYTES:
+                return JSONResponse({"error": "the body is too large"}, 413)
         try:
             body = json.loads(raw)
             chain = prefix_hashes(body)
@@ -228,24 +271,24 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
 
     async def route(raw: bytes, chain: list[bytes], headers: dict[str, str], gone: asyncio.Task[None]) -> Response:
         tried: list[Replica] = []
+        sent = 0
         # Text from the client: keep only what an id needs, and not too much.
         request_id = re.sub(r"[^\w.-]", "", headers.get("x-request-id", ""))[:80] or None
-        while (replica := picker.pick(chain, tried)) is not None:
+        while sent < MAX_SENT and (replica := picker.pick(chain, tried)) is not None:
             tried.append(replica)
             metrics.blocks.inc(len(chain))
             matched = replica.matched(chain)
             metrics.matched.inc(matched)
             replica.remember(chain)
-            if not replica.inflight:
-                replica.progress = time.monotonic()
-            replica.inflight += 1
+            replica.began(time.monotonic())
+            sent += 1
             metrics.inflight.labels(replica.url).set(replica.inflight)
             log.info(json.dumps({"request_id": request_id, "replica": replica.url, "attempt": len(tried), "blocks": len(chain), "matched": matched}))
             attempt = asyncio.create_task(start(replica, raw, headers))
             try:
                 while not attempt.done() and not gone.done() and not (stalled(replica) and not replica.healthy):
                     await asyncio.wait({attempt, gone}, timeout=STALL_CHECK_S, return_when=asyncio.FIRST_COMPLETED)
-                if not attempt.done() and not gone.done():  # stalled: safe to retry, no byte was sent
+                if not attempt.done() and not gone.done():  # stalled, and the client has no byte yet
                     attempt.cancel()
                     finish(replica, "stalled")
                     metrics.retries.labels(replica.url).inc()
@@ -255,10 +298,12 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
                     finish(replica, "cancelled")
                     return Response(status_code=499)
                 upstream, first, rest = attempt.result()
-                replica.progress = time.monotonic()
+                replica.made_progress(time.monotonic())
             except httpx.HTTPError as exc:
                 finish(replica, "error")
-                failed(replica, exc)
+                request_failed(replica, exc)
+                if isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
+                    sent -= 1
                 metrics.retries.labels(replica.url).inc()
                 continue
             except BaseException:  # the server is shutting down
@@ -268,9 +313,12 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
             if upstream.status_code in RETRY_STATUS:
                 await upstream.aclose()
                 finish(replica, str(upstream.status_code))
+                request_failed(replica)
                 metrics.retries.labels(replica.url).inc()
                 continue
-            return RelayResponse(upstream, first, rest, replica, finish, failed)
+            if upstream.status_code >= 500:
+                request_failed(replica)
+            return RelayResponse(upstream, first, rest, replica, finish, request_failed)
         metrics.rejected.inc()
         return JSONResponse({"error": "no replica can take the request"}, 503, headers={"Retry-After": "2"})
 
@@ -286,6 +334,11 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
     async def health() -> Response:
         up = [r.url for r in picker.replicas if r.healthy]
         return JSONResponse({"up": up, "total": len(picker.replicas)}, 200 if up else 503)
+
+    @app.get("/live")
+    async def live() -> Response:
+        """For the liveness probe: answers only while the event loop runs."""
+        return Response()
 
     @app.get("/ready")
     async def ready() -> Response:
