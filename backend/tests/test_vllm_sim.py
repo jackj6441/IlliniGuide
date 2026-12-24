@@ -110,3 +110,17 @@ async def test_it_is_not_ready_while_it_loads(monkeypatch) -> None:
     app = create_app()
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://x") as client:
         assert (await client.get("/health")).status_code == 503
+
+
+@pytest.mark.parametrize("limit, order", [(0, []), (1, ["small"])])
+def test_a_small_prompt_may_overtake_one_that_does_not_fit(limit, order) -> None:
+    engine = Engine(Settings(kv_tokens=16 * BLOCK_TOKENS, overtake=limit))
+    engine.add(seq("running", blocks=8, output=50))
+    engine.step()
+    jobs = {"big": seq("big", blocks=12), "small": seq("small", blocks=2), "small2": seq("small2", blocks=2)}
+    for job in jobs.values():
+        engine.add(job)
+    engine.step()
+    assert [name for name, job in jobs.items() if job in engine.running] == order
+    drain(engine)
+    assert all(job.generated == 3 for job in jobs.values())

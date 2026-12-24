@@ -133,11 +133,12 @@ def main() -> None:
     parser.add_argument("--step-ms", type=float, default=Settings.step_ms)
     parser.add_argument("--seq-ms", type=float, default=Settings.seq_ms)
     parser.add_argument("--prefill-tok-s", type=float, default=Settings.prefill_tok_s)
+    parser.add_argument("--overtake", type=int, default=0, help="see Settings.overtake in vllm_sim")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     trace = json.loads(gzip.decompress(args.trace.read_bytes()))
     cases = [(n, float(r), p) for n in map(int, args.replicas.split(",")) for r in args.rate_per_replica.split(",") for p in args.policies.split(",")]
-    settings = Settings(args.kv_tokens, args.step_ms, args.seq_ms, args.prefill_tok_s)
+    settings = Settings(args.kv_tokens, args.step_ms, args.seq_ms, args.prefill_tok_s, args.overtake)
     rows = [f"SIMULATED engines, real routing code. Mean ± 95% interval over {args.repeats} arrival sequences of {args.duration:g} s "
             f"(from repeat {args.first_repeat}); {settings}. The last two columns are differences from {BASELINE} "
             "within the same arrivals.", "",

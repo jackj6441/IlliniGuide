@@ -33,6 +33,7 @@ BLOCK_TOKENS = 32  # vLLM uses 16; larger blocks make the simulation faster
 CHARS_PER_TOKEN = 4  # of plain English; router_sim measures it on the trace
 STEP_BUDGET = 2048  # max_num_batched_tokens
 MAX_SEQS = 256
+WINDOW = 8
 
 
 @dataclass
@@ -43,6 +44,9 @@ class Settings:
     step_ms: float = 30.0
     seq_ms: float = 0.6  # extra per running sequence
     prefill_tok_s: float = 2600.0
+    # The policy of serving/overtake.py: a request that does not fit may be
+    # overtaken this many times by one of the next WINDOW that does. 0 is vLLM.
+    overtake: int = 0
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -50,6 +54,7 @@ class Settings:
             name: kind(os.environ[key]) for name, kind, key in (
                 ("kv_tokens", int, "SIM_KV_TOKENS"), ("step_ms", float, "SIM_STEP_MS"),
                 ("seq_ms", float, "SIM_SEQ_MS"), ("prefill_tok_s", float, "SIM_PREFILL_TOK_S"),
+                ("overtake", int, "SIM_OVERTAKE"),
             ) if key in os.environ
         })
 
@@ -66,6 +71,7 @@ class Sequence:
     private: int = 0  # blocks of its own
     queued_at: float = 0.0
     aborted: bool = False
+    overtaken: int = 0
 
     def __post_init__(self) -> None:
         # Only full blocks of the prompt can be shared.
@@ -182,10 +188,16 @@ class Engine:
                 produced.append(seq)
         # Like vLLM: memory that a preemption just freed is not given away again.
         while not preempted and self.waiting and budget > 0 and len(self.running) < MAX_SEQS:
-            seq = self.waiting[0]
-            if not seq.aborted and not self._admit(seq):
-                break
-            self.waiting.popleft()
+            head = seq = self.waiting[0]
+            if not head.aborted and not self._admit(head):
+                if head.overtaken >= self.settings.overtake:
+                    break
+                others = list(self.waiting)[1:1 + WINDOW]
+                seq = next((s for s in others if not s.aborted and self._admit(s)), None)
+                if seq is None:
+                    break
+                head.overtaken += 1
+            self.waiting.remove(seq)
             if seq.aborted:
                 continue
             self.running.append(seq)
