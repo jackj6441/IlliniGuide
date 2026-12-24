@@ -81,6 +81,7 @@ if port_free "$VLLM_PORT"; then
         --gpu-memory-utilization 0.93 \
         --enable-auto-tool-choice --tool-call-parser hermes \
         --reasoning-parser qwen3 \
+        --speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}' \
         > "$LOGDIR/vllm.log" 2>&1 &
     VLLM_PID=$!
     log "vllm PID $VLLM_PID  logs: $LOGDIR/vllm.log"

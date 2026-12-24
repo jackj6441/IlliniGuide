@@ -96,7 +96,14 @@ compare 每个配置用同一组到达时间和停顿，逐次相减，再求 95
 vllm serve Qwen/Qwen3-14B-AWQ --speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}'
 ```
 
-@@NATURAL@@
+**两项复核**（0.3/s，3 次重复）：
+
+| 复核 | turn p50 | turn p95 | ≤15 s | 说明 |
+|---|---:|---:|---:|---|
+| fcfs 再跑一遍，和第一次比 | −0.1 ± 0.4 s | +1.1 ± 3.3 s | +2 ± 8 点 | 噪声的大小；0.2/s 时 p50 是 0.0 ± 0.1 s |
+| n-gram，让模型自然停下 | −4.3 ± 4.7 s | **−11.1 ± 10.1 s** | **+26 ± 12 点** | 收益不是固定输出长度造成的 |
+
+自然长度时 p50 的区间略微跨过 0，因为两边生成的长度不再相同，噪声更大；达标率和 p95 的改善是清楚的，接受率也没有下降（42%）。
 
 这和本项目更早的结论不同：在 Qwen2.5-3B 上，并发 4 以上时 n-gram 反而慢 6–14%（[inference report](inference_optimization_report.md) §7）。模型、prompt 和输出都不一样，所以不能把一次测量推广到所有负载。规则是用自己的 trace 测。
 

@@ -23,7 +23,7 @@ GPU numbers come from vLLM 0.19.1 on a 16 GB MIG slice (1/7) of an H200.
 
 | Question | Result | Where |
 |---|---|---|
-@@AGENT_ROW@@
+| Which vLLM settings help an agent workload? | Recorded agent turns replayed against 7 configurations: n-gram speculation cut the median turn from 8.8 to 6.1 s (−2.7 ± 1.1) and at higher load raised turns within 15 s from 56% to 76%. EAGLE-3 decoded faster but halved the KV cache; KV offloading and priority scheduling showed no effect | [agent_serving.md](docs/agent_serving.md) |
 | Which routing policy for several replicas? | **Simulated engines**, 8 replicas: turns within 15 s go from 42% (round-robin) and 62% (least-loaded) to 82% (prefix-aware, bounded load). The simulator predicts held-out GPU replays of one replica within 6% | [router.md](docs/router.md) |
 | What to do when the KV cache is full? | Qwen3-8B, 64 streams: calibrated FP8 KV cache removed 82 preemptions, +32% throughput, median time to first token 3.8 → 0.93 s | [inference report](docs/inference_optimization_report.md) |
 | Why did online FP8 produce garbage? | Traced to vLLM overwriting loaded biases (36 of 36 layers), proven with a one-condition patch. Already fixed upstream in 0.21.0 | [§3.2](docs/inference_optimization_report.md) |

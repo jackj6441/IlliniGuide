@@ -29,6 +29,9 @@ spec:
           image: vllm/vllm-openai:v0.19.1
           args: [--model, Qwen/Qwen3-14B-AWQ, --max-model-len, "12288", --gpu-memory-utilization, "0.93",
                  --enable-auto-tool-choice, --tool-call-parser, hermes, --reasoning-parser, qwen3,
+                 # Drafts copied from the prompt: median agent turn 8.8 -> 6.1 s
+                 # (docs/agent_serving.md). Not ngram_gpu: it breaks tool calls.
+                 --speculative-config, '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}',
                  # Request ids and sampling settings, no prompts (those need DEBUG).
                  --enable-log-requests,
                  # Without it SIGTERM aborts running requests at once.

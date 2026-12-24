@@ -42,3 +42,14 @@ Made with `scripts/agent_matrix.sh` and `python -m scripts.agent_compare`.
 **eagle3 against ngram**, paired: 0.2/s turn p50 -0.7 ± 1.4 s, decode -0.46 ± 0.22 s; 0.3/s turn p50 +0.4 ± 4.8 s, queue +1.91 ± 1.45 s.
 
 fcfs has no "prompt cached" value because it ran before that counter was added to the client.
+
+## Checks
+
+Same configuration started again (`fcfs_again` minus `fcfs`): 0.2/s turn p50 +0.0 ± 0.1 s, decode +0.00 ± 0.03 s; 0.3/s turn p50 -0.1 ± 0.4 s, p95 +1.1 ± 3.3 s, SLO +2 ± 8 points, decode +0.08 ± 0.19 s.
+
+Natural output length (`--natural-length`), 0.3/s:
+
+| config | turns | errors | turn p50 s | turn p95 s | SLO points | queue s/call | prefill s/call | decode s/call | prompt cached % | acceptance % | KV tokens used max % |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| fcfs | 156 | 0 | 14.2 | 34.5 | 55 | 0.68 | 0.45 | 6.63 | 73 | – | 99 |
+| ngram | 161 | 0 | 9.9 (-4.3 ± 4.7) | 23.4 (**-11.1 ± 10.1**) | 81 (**+26 ± 12**) | 0.26 (-0.42 ± 1.30) | 0.39 (-0.06 ± 0.15) | 5.07 (-1.56 ± 1.85) | 73 | 42 | 97 |
