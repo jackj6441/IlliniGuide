@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import heapq
+import math
 import random
 from collections.abc import Generator
 from concurrent.futures import ProcessPoolExecutor
@@ -37,7 +38,7 @@ def chars_per_token(trace: Trace) -> float:
     return sum(len(prompt_text(c["request"])) for c in calls) / sum(c["prompt_tokens"] for c in calls)
 
 
-def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None, max_inflight: int = 0, routers: int = 1, sticky: bool = False) -> dict[str, float]:
+def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None, max_inflight: int = 0, routers: int = 1, sticky: bool = False, lose_router: bool = False) -> dict[str, float]:
     engines = [Engine(settings) for _ in range(replicas)]
     # The router guesses with blocks of characters; the engine has its own, finer
     # blocks of tokens. So the simulated router can be wrong, as the real one.
@@ -51,12 +52,21 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     pickers = [Picker(view, "prefix" if other else policy, **({"load_factor": float(value)} if value else {})) for view in views]
     entry = random.Random(f"entry-{rate}-{repeat}")  # a Service picks a pod at random
 
-    def router_for(conversation: bytes) -> int:
-        return int.from_bytes(conversation) % routers if sticky else entry.randrange(routers)
+    # Halfway pod 0 dies. With others left they take over; alone, it comes back at
+    # once with an empty memory. Requests it was streaming are counted as broken.
+    lost_at = duration / 2 if lose_router else math.inf
+    broken = 0
+
+    def router_for(conversation: bytes, now: float) -> int:
+        pod = int.from_bytes(conversation) % routers if sticky else entry.randrange(routers)
+        if now < lost_at or pod or routers == 1:
+            return pod
+        return 1 + int.from_bytes(conversation[:4]) % (routers - 1)
 
     config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, 0, 15, "", "")
     arrivals, chosen, run = session_plan(len(trace), config, rate, repeat)
     turns: list[float] = []
+    after: list[float] = []  # turns that begin in the minute after the loss
     shed = 0
     ramp = duration / 6 if ramp is None else ramp
 
@@ -72,7 +82,7 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             for place, call in enumerate(calls):
                 yield "sleep", call["before_s"]
                 body = call["request"] | {"messages": tagged(call["request"]["messages"], f"{run}-{number}")}
-                if not place and pickers[router_for(Canary.conversation(body))].full(max_inflight):
+                if not place and pickers[router_for(Canary.conversation(body), now)].full(max_inflight):
                     # The app answers with its rules engine at once.
                     shed += ramp <= began < duration - ramp
                     break
@@ -80,6 +90,8 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             else:
                 if ramp <= began < duration - ramp:
                     turns.append(now - began)
+                if duration / 2 <= began < duration / 2 + 60:
+                    after.append(now - began)
             now = yield "sleep", pauses.expovariate(1 / THINK_S)
 
     order, asked = count(), count()
@@ -94,6 +106,11 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
 
     while events:
         now, _, kind, what = heapq.heappop(events)
+        if now >= lost_at and not broken:
+            broken = sum(r.inflight for r in views[0]) or -1
+            if routers == 1:
+                views[0][:] = [Replica(r.url, r.capacity_blocks) for r in views[0]]
+                pickers[0] = Picker(views[0], pickers[0].policy, pickers[0].load_factor)
         if kind != "step":
             try:  # a new generator accepts only None
                 action, value = what.send(now if kind == "resume" else None)
@@ -103,7 +120,7 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
                 push(now + value, "resume", what)
                 continue
             name, conversation, chain, seq = value
-            pod = router_for(conversation)
+            pod = router_for(conversation, now)
             targets, picker = views[pod], pickers[pod]
             chosen_target = targets[other(targets, engines, chain, name, next(asked))] if other else picker.pick(chain)
             assert chosen_target is not None
@@ -132,6 +149,7 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
         "p50": percentile(turns, 50) or 0.0, "p95": percentile(turns, 95) or 0.0,
         # Of all turns: one that is refused gets no answer from the model.
         "slo": 100 * sum(t <= 15 for t in turns) / max(1, len(turns) + shed),
+        "broken": max(0, broken), "after": 100 * sum(t <= 15 for t in after) / max(1, len(after)),
         "hit": 100 * hits / max(1, sum(e.counters["prefix_cache_queries"] for e in engines)),
         "expected": 100 * expected / max(1, sum(e.counters["prefix_cache_queries"] for e in engines)),
         "busiest": max(e.counters["generation_tokens"] for e in engines) * replicas / max(1, sum(e.counters["generation_tokens"] for e in engines)),
