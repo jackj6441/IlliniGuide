@@ -1,10 +1,10 @@
 # 让小请求越过卡住的队首：一个 vLLM scheduler 插件
 
-Status: **Partial** — 插件和测试已完成；模拟预测已写下；真机结果待填。
+Status: **Implemented**（插件、测试、真机实验）；**不部署**，因为没有明显收益。
 
 ## English summary
 
-vLLM 0.19.1 stops admitting at the first waiting request that does not fit into the free KV cache, so everyone behind it waits, even a follow-up call that is almost fully cached. (The order is not strictly first come, first served either: requests that need a grammar are always visited first.) I wrote a scheduler plugin (`--scheduler-cls`, about 50 lines, no copied vLLM code) that lets one of the next 8 requests pass; it passes each waiting request at most 8 times. **Before running it on the GPU, the simulator predicted no visible change of median or p95** and at most 2 points more turns within 15 s.
+vLLM 0.19.1 stops admitting at the first waiting request that does not fit into the free KV cache, so everyone behind it waits, even a follow-up call that is almost fully cached. (The order is not strictly first come, first served either: requests that need a grammar are always visited first.) I wrote a scheduler plugin (`--scheduler-cls`, about 50 lines, no copied vLLM code) that lets one of the next 8 requests pass; it passes each waiting request at most 8 times. **Before running it on the GPU, the simulator predicted no visible change of median or p95** and at most 2 points more turns within 15 s. **On the GPU** it was the same at 0.2 and 0.25 sessions/s; at 0.3, overloaded, 5 ± 4 points more turns finished in time (7 to 12%), while p95 was higher in all three repeats (+17 ± 28 s). I do not deploy it: on the deployed configuration, refusing some new turns gains 47 points at the same arrival rate.
 
 ## 1. 问题和做法
 
@@ -47,4 +47,35 @@ vLLM 0.19.1 stops admitting at the first waiting request that does not fit into 
 
 ## 3. 真机结果
 
-待填。
+默认配置（没有 n-gram，和预测时一样），每档 300 秒到达，3 次重复，与原版逐次相减：
+
+| sessions/s | turn p50 | turn p95 | ≤15 s | 排队 / 调用 |
+|---:|---|---|---|---|
+| 0.2 | 9.9 s，−0.1 ± 0.2 | 18.8 s，+0.1 ± 0.7 | 85%，+0 ± 0 点 | 0 |
+| 0.25 | 14.9 s，−0.1 ± 0.7 | 31.3 s，−0.0 ± 3.3 | 51%，+2 ± 5 点 | 0.60 s，−0.05 ± 0.22 |
+| 0.3 | 33.3 s，−2.5 ± 3.4 | 94.9 s，+17.4 ± 27.6 | 12%，**+5 ± 4 点** | 6.56 s，**−0.44 ± 0.19** |
+
+插件确实在工作：日志里一共越过 451 次。
+
+和预测比（0.3/s，预测是 600 秒，真机是 300 秒，所以只比方向）：
+
+- p50 没有明显变化：**预测对了**。
+- 达标率小幅上升：方向对，真机比预测（+1.8 ± 0.9）大一些，但区间重叠。
+- p95 预测不变；真机三次都变差（76→81、77→104、80→99 秒），虽然区间跨过 0。这符合“把等待转移给别人”：小请求先走，大请求等得更久。
+
+**决定：不部署。** 只有过载时才有差别，而过载时更有效的是少接：在部署的配置上，拒绝一部分新 turn 让达标率多 47 点（[router.md](router.md) 第 8 节）。为 5 个点维护一个依赖 vLLM 内部接口的插件不划算。
+
+## 4. Interview notes
+
+**60 seconds:** "vLLM stops admitting at the first request that doesn't fit in the KV cache, so small follow-up calls wait behind a big prompt. I wrote a scheduler plugin that lets them pass, with a limit so nobody starves. Before I ran it, my simulator said it would hardly matter, because queues only form under overload and reordering adds no throughput. The GPU agreed: no change below overload, five points at overload, and a longer tail. So I didn't ship it, and put the effort into refusing work instead."
+
+1. *(L1) 什么是 head-of-line blocking？*
+   Answer: 队首的请求进不去，后面本来能进的也只能等。
+2. *(L2) 为什么要限制被越过的次数？*
+   Answer: 否则小请求不断到来时，大 prompt 可能永远等不到。计数记在被越过的请求上，满 8 次就不再让人越过它。
+3. *(L3) 你花时间写了插件又不用，学到什么？*
+   Answer: 先仿真再写会更省时间。瓶颈是总吞吐，不是顺序；调度只能重新分配等待。要提高达标率，要么少接，要么让每一步更快。
+
+**Failure modes**：插件继承 `AsyncScheduler`，升级 vLLM 时内部方法可能改名；测试只覆盖规则本身，接口部分要在真引擎上启动一次才知道。
+
+**Student TODO**：把越过上限从 8 改成 2，用仿真预测 p95 会怎么变，再解释为什么。

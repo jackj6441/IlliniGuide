@@ -7,7 +7,6 @@
 | Work | Done when |
 |---|---|
 | vLLM 0.35.0 with as much KV cache memory as 0.19.1 | [vllm_upgrade.md](vllm_upgrade.md), section 4, says whether the engine or its memory accounting makes it slower near capacity |
-| Scheduler plugin on the GPU | The result is next to the prediction in [scheduler_overtaking.md](scheduler_overtaking.md), whatever it is |
 | Router failure test with a cold cache, liveness probe on a real engine | Both are in [router.md](router.md) |
 
 ## Planned
@@ -16,7 +15,6 @@
 |---|---|
 | A limit per user in the router | One noisy client can take all the places that refusing leaves |
 | Two router pods in Kubernetes | The app can already choose a fixed pod per conversation (tested with two local processes); the manifests still run one. See [router.md](router.md), section 4 |
-| Highest load at which each configuration still meets the 15 s objective | The [cost estimate](agent_serving.md) has it for one configuration only |
 | Student or advisor ratings of answers | All quality scores so far come from LLM judges |
 
 ## Not possible with the hardware at hand

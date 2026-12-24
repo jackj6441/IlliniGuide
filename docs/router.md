@@ -460,7 +460,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 7. *(L3) 一个引擎卡住了，`/health` 还是 200，但不出 token，怎么办？*
    Answer: 这叫 gray failure。路由器累计每个副本“有活却没有输出”的时间，满 20 秒判定卡死，把还没收到首字节的请求转走；之后每隔几秒向它要一个 token，答得出才放回。从引擎停下到转走约 23–25 秒，因为检查有间隔；应用的超时是 30 秒，所以卡死时已经等了超过约 5 秒的请求来不及救。有两个容易错的地方，我第一版都错了：（1）客户端超时比判定时间短时，每次断开都会让计时归零，卡死的副本永远不被发现，所以时间要**跨请求累计**；（2）不用流式的长回答本来就没有字节，会误杀健康的副本，所以静默 2 秒后每次检查都读引擎的 `generation_tokens_total`，它在涨就不算卡死（原来 10 秒才读一次，会把很久以前的 token 当成现在的进展，检测最多晚 10 秒）。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本仍在出 token；按请求超时会在过载时引发重试风暴。已经输出一半的流不会转走。
 8. *(L3) 为什么扩容目标是每副本 6 个在途请求？*
-   Answer: 先估算范围。用 Little's law，每秒调用数 × 每次调用的时间，数字来自部署配置的五分钟真机回放：0.2 sessions/s 时 1.17 × 3.2 ≈ 4 个在途，达标率 99%；0.25 时 1.46 × 5.0 ≈ 7 个，77%。所以合理的值在 4 和 7 之间，而我原来设的是 8。然后仿真一个小时的涨落，连同新副本的启动时间：8 在突然的高峰里只有 89% 达标，6 在四种情形里都在 90% 以上，多用约 20% 的 GPU。显存不是限制：每次调用自己占约 1.6k tokens，32.4k 的 cache 放得下约 18 个。
+   Answer: 先估算范围。用 Little's law，每秒调用数 × 每次调用的时间，数字来自部署配置的五分钟真机回放：0.2 sessions/s 时 1.17 × 3.2 ≈ 4 个在途，达标率 99%；0.25 时 1.46 × 5.0 ≈ 7 个，77%。后来补测的 0.225 是约 5 个在途，89%。所以合理的值在 4 和 7 之间，而我原来设的是 8。然后仿真一个小时的涨落，连同新副本的启动时间：8 在突然的高峰里只有 89% 达标，6 在四种情形里都在 90% 以上，多用约 20% 的 GPU。要是负载长时间恰好停在每副本 6 个，真机数据说达标率会略低于 90%；HPA 向上取整，所以平均在途通常低于目标。显存不是限制：每次调用自己占约 1.6k tokens，32.4k 的 cache 放得下约 18 个。
    英文说法: "I sized it from the latency objective, not from memory. Little's law gave me the range, and a simulated hour with replica start-up time showed that 8 misses the objective in a sudden peak while 6 holds it, for about 20% more GPU time."
 
 9. *(L3) How does your canary decide, and how often is it wrong?*

@@ -1,0 +1,10 @@
+config,sessions_per_s,repeat,turns,p50_s,p95_s,within_15s_pct
+ngram_seqs32,0.225,0,83,9.2,17.2,87
+ngram_seqs32,0.225,1,87,9.9,17.0,91
+ngram_seqs32,0.225,2,76,8.3,17.4,91
+default,0.1,0,12,6.5,9.7,100
+default,0.1,1,30,6.5,13.8,97
+default,0.1,2,36,7.7,16.2,89
+default,0.15,0,55,9.0,17.3,89
+default,0.15,1,42,7.6,15.1,93
+default,0.15,2,51,10.4,17.4,78
