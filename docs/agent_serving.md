@@ -2,6 +2,17 @@
 
 Status: Implemented（录制、回放、配对比较的工具，和一块 H200 MIG slice 上的测量）。不在公开网站上使用。
 
+## English summary
+
+An agent turn is a chain of LLM calls that resend the same growing conversation. I recorded 126 real turns of the course advisor (from scripted test conversations) and replayed them open-loop against vLLM 0.19.1 with Qwen3-14B-AWQ on a 16 GB slice of an H200. Every configuration got the same arrivals, so differences are paired.
+
+- **Decode is the bottleneck:** 0.33 s prefill and 4.12 s decode per call, with about 75% of prompt tokens cached.
+- **N-gram speculation wins:** median turn 8.8 → 6.1 s (−2.7 ± 1.1 s) at 0.2 sessions/s; at 0.3, turns within 15 s go from 56% to 76% (+21 ± 5 points).
+- **EAGLE-3** decodes faster, but its draft model halves the KV cache, so requests queue at the higher load.
+- **No detectable effect** (3 repeats): KV offloading, priority for earlier turns, async scheduling.
+- **`ngram_gpu`** is as fast but fails 7% of turns: a known vLLM bug with grammar-constrained tool calls.
+- **Checks:** the same configuration run again differs by 0.0 ± 0.1 s; the n-gram gain remains when the model chooses its own output length.
+
 ## 1. 为什么普通压测回答不了这个问题
 
 普通 LLM 压测发互不相关的请求，看每个请求的首 token 和吞吐。Agent 不是这样：
@@ -133,7 +144,7 @@ cd backend && .venv/bin/python -m scripts.agent_compare ../out/fcfs ../out/noasy
 
 ### Resume bullet
 
-见 [README](../README.md) 的 “Resume bullets”。
+见 [resume_bullets.md](resume_bullets.md)。
 
 ### 60-second explanation
 

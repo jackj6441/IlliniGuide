@@ -260,4 +260,4 @@ Do not add “high-throughput” without the matching saved tokens/sec result. D
 
 ## Resume wording
 
-The current bullets, each tied to an artifact, and the list of things not to claim are in the [README](../README.md#resume-bullets).
+The current bullets, each tied to an artifact, and the list of things not to claim are in the [resume_bullets.md](resume_bullets.md).

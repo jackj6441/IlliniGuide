@@ -2,6 +2,15 @@
 
 Status: Implemented（路由器、测试、kind 部署）；多副本的效果只在**模拟引擎**上测过，见第 4 节；真机双副本见第 5 节
 
+## English summary
+
+A small router in front of several vLLM replicas. It hashes each prompt in 512-character blocks, remembers which blocks it sent where, and prefers the replica with the longest match unless that replica is above 1.05 times its fair share.
+
+- **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 4 points). The step-time model is fitted to one GPU replay; two other replays are predicted within 7%.
+- **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
+- **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
+- **Kubernetes:** tested in kind with simulated engines: scaling, a killed pod, lost metrics. No GPU node was available.
+
 ## 1. 解决什么问题
 
 一个 agent turn 平均调用 LLM 两次以上，每次都重发系统提示、工具定义和整段对话。单个 vLLM 靠 prefix caching 跳过这部分 prefill。
@@ -48,7 +57,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | 2 | 0.2 | 6.9 / 12.6 s / 96% | 6.8 / 12.0 s / 100% |
 | 2 | 0.3 | 11.5 / 21.5 s / 70% | 10.8 / 22.9 s / 63% |
 
-没有参与拟合的回放上，p50 和 p95 的误差都在 6% 以内。
+没有参与拟合的回放上，p50 和 p95 的误差都在 7% 以内，达标率最多差 7 个百分点。这两次没有用来拟合参数，但我在修正模拟器时看过它们，所以不是严格的盲测。
 
 **第一版差得多（最多 45%）。** 外部视角的审查要求我拿命中率对比，才发现原因：我假设 4 个字符是一个 token，而这份 trace 是 3.6 个，所以每个 prompt 尾部有一截永远不会命中，prefill 被高估。同一次审查还指出，模拟器会在发生抢占的同一步接纳新请求，而 vLLM 不会。现在引擎按 32 token 一块缓存，路由器仍按 512 字符一块猜，两者的误差也在仿真里。
 
@@ -155,7 +164,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 
 ### Resume bullet
 
-见 [README](../README.md) 的 “Resume bullets”。要写明 simulated。
+见 [resume_bullets.md](resume_bullets.md)。要写明 simulated。
 
 ### 60-second explanation
 
@@ -175,7 +184,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，并按 session hash 把流量固定到其中一个。
 
 6. *(L3) 仿真只用一个副本拟合，凭什么相信多副本的结论？*
-   Answer: 单副本的延迟在两组没参与拟合的回放上误差不到 6%，命中率也对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
+   Answer: 单副本的延迟在两组没参与拟合的回放上误差不到 7%，命中率也对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
 7. *(L3) 一个引擎卡住了，`/health` 还是 200，但不出 token，怎么办？*
    Answer: 这叫 gray failure。路由器记录每个副本最后一次输出字节的时间：有在途请求但 60 秒没有任何字节，就判定卡死，移出 5 分钟，把还没收到首字节的请求转走。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本一直在完成别的请求；按请求超时会在过载时引发重试风暴。没收到首字节时重试是安全的，只是多花一次 prefill。已经输出一半的流不会转走。
 8. *(L3) 为什么扩容目标是每副本 8 个在途请求？*

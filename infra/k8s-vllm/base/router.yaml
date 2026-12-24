@@ -43,7 +43,7 @@ spec:
             - { name: ROUTER_POLICY, value: prefix }
             # KV tokens of one replica / 128. This is for a 16 GB GPU slice; read
             # "GPU KV cache size" in the vLLM log and change it for yours.
-            - { name: ROUTER_CAPACITY_BLOCKS, value: "236" }
+            - { name: ROUTER_CAPACITY_BLOCKS, value: "207" }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
