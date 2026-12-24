@@ -4,7 +4,7 @@ name: Kubernetes tests
 
 on:
   pull_request:
-    paths: ["infra/k8s-vllm/**", "backend/router/**", "backend/scripts/vllm_sim.py", "backend/Dockerfile.router", "scripts/k8s_*_test.sh", ".github/workflows/kind.yml"]
+    paths: ["infra/k8s-vllm/**", "backend/router/**", "backend/scripts/vllm_sim.py", "backend/Dockerfile.router", "backend/app/services/llm/**", "backend/scripts/router_entry_drill.py", "scripts/k8s_*_test.sh", ".github/workflows/kind.yml"]
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
@@ -22,8 +22,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # hang: a hung engine; vllm: autoscaling and a killed pod; canary: rollouts.
-        test: [hang, vllm, canary]
+        # hang: a hung engine; vllm: autoscaling and a killed pod; canary: rollouts;
+        # routers: two router pods, one killed and a rolling update.
+        test: [hang, vllm, canary, routers]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

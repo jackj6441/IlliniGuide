@@ -11,9 +11,11 @@ import re
 import sys
 from collections.abc import Iterable
 from contextvars import ContextVar
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from app.services.tools.trace import ToolCallTrace
+if TYPE_CHECKING:  # the LLM client logs too, and must not pull in the whole app
+    from app.services.tools.trace import ToolCallTrace
 
 
 REQUEST_ID_HEADER = "X-Request-ID"
