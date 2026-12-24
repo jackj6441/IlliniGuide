@@ -265,7 +265,7 @@
     },
     {
       "id": 10,
-      "title": "vLLM prefix cache hit rate",
+      "title": "vLLM prompt tokens served from the cache",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -274,7 +274,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(vllm:prefix_cache_hits_total[1m]) / rate(vllm:prefix_cache_queries_total[1m])",
+          "expr": "rate(vllm:prompt_tokens_cached_total[1m]) / rate(vllm:prompt_tokens_total[1m])",
           "legendFormat": "{{instance}}"
         }
       ],

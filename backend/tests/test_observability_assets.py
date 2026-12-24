@@ -37,7 +37,7 @@ def test_grafana_dashboard_contains_application_and_vllm_panels() -> None:
 # Names in vLLM 0.19.1 (vllm/v1/metrics/loggers.py).
 VLLM_METRICS = {
     "vllm:num_requests_waiting", "vllm:num_requests_running", "vllm:kv_cache_usage_perc", "vllm:num_preemptions_total",
-    "vllm:prefix_cache_hits_total", "vllm:prefix_cache_queries_total",
+    "vllm:prompt_tokens_cached_total", "vllm:prompt_tokens_total",
     *(f"vllm:request_{part}_time_seconds_{kind}" for part in ("queue", "prefill", "decode") for kind in ("sum", "count")),
 }
 OLD_VLLM_METRICS = {"vllm:gpu_cache_usage_perc"}  # kept in an `or` for older servers
