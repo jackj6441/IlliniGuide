@@ -272,3 +272,7 @@ def test_open_loop_throughput_counts_completions_not_arrivals() -> None:
     summary = summarize_level(late, concurrency=None, duration_s=10, slo_ttft_ms=1000, slo_tpot_ms=1e9, finished=late[:5])
     assert summary["request_throughput_rps"] == 0.5 and summary["output_throughput_tok_s"] == 5
     assert summary["successful"] == 50
+
+
+def test_percentile_below_a_failed_turn_is_a_number() -> None:
+    assert percentile([1.0, 2.0, float("inf")], 50) == 2.0

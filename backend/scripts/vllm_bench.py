@@ -428,6 +428,8 @@ def percentile(values: Sequence[float], pct: float) -> float | None:
     lower = int(rank)
     upper = min(lower + 1, len(ordered) - 1)
     weight = rank - lower
+    if not weight:  # infinity (a failed turn) times 0 is not a number
+        return ordered[lower]
     return ordered[lower] * (1 - weight) + ordered[upper] * weight
 
 

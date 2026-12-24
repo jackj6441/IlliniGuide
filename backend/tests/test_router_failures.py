@@ -15,4 +15,4 @@ def test_the_report_counts_failed_turns_and_the_time_out(tmp_path) -> None:
     with gzip.open(run / "turns.jsonl.gz", "wt") as fh:
         fh.writelines(json.dumps({"arrived_s": t, "seconds": s, "calls": [{"error": e}]}) + "\n" for t, s, e in turns)
 
-    assert "| hang | after | 1 | 4 | 1 | 22 | 110 | 25.0 |" in report(tmp_path)
+    assert "| hang | after | 1 | 4 | 1 | 22 | 110 | 2 | inf | inf | 0 |" in report(tmp_path)

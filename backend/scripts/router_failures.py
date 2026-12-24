@@ -1,7 +1,9 @@
 """Summarise scripts/router_failures.sh: python -m scripts.router_failures OUT_DIR
 
 One row per failure and router version, summed over the seeds. A turn is hit when
-it was running, or arrived, while the first replica was broken or not yet back.
+it was running, or arrived, in the WINDOW_S after the failure. The window is the
+same for both versions: one that ends when the router uses the replica again
+would favour a router that never notices. A failed turn never ends.
 """
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ from typing import Any
 
 from scripts.vllm_bench import percentile
 
+WINDOW_S = 80  # a hang lasts 60 s, a restart about 75 s
+TARGET_S = 15
 BROKEN = "http://localhost:8000"
 
 
@@ -37,9 +41,11 @@ def read_run(directory: Path) -> dict[str, Any]:
     out, back = seconds_out(health, events["fail"])
     # The replay starts a moment after "start", which is good enough for a window.
     begin = events["fail"] - events["start"]
-    end = begin + (back if back is not None else float("inf"))
-    hit = [t for t in turns if t["arrived_s"] + t["seconds"] >= begin and t["arrived_s"] < end]
     failed = [t for t in turns if any(c["error"] for c in t["calls"])]
+    hit = [
+        float("inf") if t in failed else t["seconds"]
+        for t in turns if t["arrived_s"] + t["seconds"] >= begin and t["arrived_s"] < begin + WINDOW_S
+    ]
     return {"out_after": out, "back_after": back, "turns": turns, "failed": failed, "hit": hit}
 
 
@@ -49,15 +55,16 @@ def report(root: Path) -> str:
         if (directory / "turns.jsonl.gz").exists():
             failure, label, _ = directory.name.split("-")
             groups[failure, label].append(read_run(directory))
-    rows = ["| failure | router | runs | turns | failed turns | taken out after s | used again after s | p95 s of answered turns during the failure |",
-            "|---|---|---:|---:|---:|---|---|---:|"]
+    rows = [f"| failure | router | runs | turns | failed turns | taken out after s | used again after s | turns hit | hit: p50 s | hit: p95 s | hit: <= {TARGET_S} s % |",
+            "|---|---|---:|---:|---:|---|---|---:|---:|---:|---:|"]
     show = lambda values: ", ".join("never" if v is None else f"{v:.0f}" for v in values)  # noqa: E731
     for (failure, label), runs in groups.items():
-        answered = [t["seconds"] for r in runs for t in r["hit"] if t not in r["failed"]]
-        p95 = percentile(answered, 95)
+        hit = [seconds for r in runs for seconds in r["hit"]]
+        p50, p95 = percentile(hit, 50), percentile(hit, 95)
+        in_time = 100 * sum(seconds <= TARGET_S for seconds in hit) / max(1, len(hit))
         rows.append(
             f"| {failure} | {label} | {len(runs)} | {sum(len(r['turns']) for r in runs)} | {sum(len(r['failed']) for r in runs)} "
-            f"| {show([r['out_after'] for r in runs])} | {show([r['back_after'] for r in runs])} | {'–' if p95 is None else f'{p95:.1f}'} |"
+            f"| {show([r['out_after'] for r in runs])} | {show([r['back_after'] for r in runs])} | {len(hit)} | {p50 or 0:.1f} | {p95 or 0:.1f} | {in_time:.0f} |"
         )
     return "\n".join(rows)
 
