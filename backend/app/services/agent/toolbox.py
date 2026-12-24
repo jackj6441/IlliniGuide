@@ -29,23 +29,50 @@ _GRADUATE_LEVEL = 500
 _MIN_STUDENTS_FOR_GPA_ORDER = 100
 # "ECE 400-level courses" and "computer science" name no topic.
 _NO_TOPIC = re.compile(r"\b(?:computer science|electrical engineering|computer engineering|ece|cs|(?:upper|lower|\d{3})[- ]?levels?|levels?|undergraduate|graduate|grad|electives?|easy|hard|good|best)\b", re.I)
+# Too common in course texts to stand for a topic someone wants to avoid.
+_GENERIC = frozenset("computer computing computational engineering electrical electronic electronics systems system design processing theory math introduction advanced applied topics science".split())
 _FILLER = frozenset("a an and are about any class classes course courses for good in learn of on or some the to with".split())
 
 
 # Words a student uses to turn something down. The model fills in "avoid" even
 # when nobody asked, whatever the schema says, and that hides courses silently.
 _TURNS_DOWN = re.compile(
-    r"\b(?:no|not|non|never|none|nothing|without|avoid\w*|skip\w*|hat(?:e|es|ed|ing)|dislik\w*|except|besides|less|"
-    r"instead|rather|tired|sick|bored?|boring|over|done with|stay away|other than|anything but|can'?t stand|"
-    r"\w+n['\u2019]t|dont|doesnt|didnt|cant|wont|isnt|wanna avoid)\b|[不别没无]|讨厌|避开|除了|以外|之外|受够",
+    r"\b(?:no|not|non|never|none|nothing|without|avoid\w*|skip\w*|hat(?:e|es|ed|ing)|dislik\w*|except|besides|less|minimum|"
+    r"instead of|rather than|tired|sick|bore[sd]?|boring|too much|kill(?:s|ed)|(?:keep|leave|stay)\b.*\b(?:out|away|off)|"
+    r"other than|anything but|done with|zero interest|can'?t stand|\w+n['\u2019]t|dont|doesnt|didnt|cant|wont|isnt)\b"
+    r"|不|没兴趣|没意思|(?<![特级类区分个])别(?!的)|讨厌|避开|除了|以外|之外|受够|太难|太卷",
     re.I,
 )
+# Negative words that turn nothing down.
+_NOT_TURNED_DOWN = re.compile(
+    r"\b(?:have\s*n['\u2019o]t|haven['\u2019]?t|not|never|didn['\u2019]?t|don['\u2019]?t)\s+(?:yet\s+)?"
+    r"(?:taken?|took|done|finished|completed|know|sure|mind|(?:want to |wanna )?miss)\b"
+    r"|\bnot only\b|\bno (?:idea|clue|problem|experience|background)\b|不知道|不了解|不太懂|不只|不仅|不错|不想错过",
+    re.I,
+)
+_CLAUSE = re.compile(r"[.!?;,\n，。！？；、]+|\b(?:but|though|however|and)\b|但是?|不过|然后", re.I)
+_REFERS_BACK = re.compile(r"\b(?:it|that|this|them|those|these)\b|这|那|它", re.I)
 
 
 def asked_to_avoid(topic: str, said: str) -> bool:
-    """Is there any sign in the student's words that they don't want ``topic``?"""
-    named_it = any(word[:5] in said.lower() for word in re.findall(r"[a-z]{4,}", topic.lower()))
-    return named_it or bool(_TURNS_DOWN.search(said))
+    """Did the student turn ``topic`` down, in the clause that names it or the next?"""
+    words = [word[:5] for word in re.findall(r"[a-z]{4,}", topic.lower()) if word not in _GENERIC] or [topic.lower()]
+    keys = set(find_topics(topic))
+    clauses = [c for c in _CLAUSE.split(said) if c.strip()]
+    named_in = [n for n, c in enumerate(clauses) if any(re.search(rf"\b{re.escape(w)}", c, re.I) for w in words) or keys & set(find_topics(c))]
+    down = [bool(_TURNS_DOWN.search(_NOT_TURNED_DOWN.sub(" ", c))) for c in clauses]
+    if not named_in:  # another name for it, perhaps in Chinese: trust the model if anything was turned down
+        return any(down)
+    # "signal processing? I hate it", "no thanks to ..."
+    return any(down[n] or (n + 1 < len(clauses) and down[n + 1] and _REFERS_BACK.search(clauses[n + 1])) for n in named_in)
+
+
+def _is_about(course: CourseFacts, topic: str) -> bool:
+    words = [w for w in re.findall(r"[a-z]{3,}", topic.lower()) if w not in _FILLER]
+    # Seven letters: "lasers" must find "laser", "robotics" "robotic".
+    stems = [w.rstrip("s")[:7] for w in words if w not in _GENERIC] or [topic.lower()] * bool(words)
+    text = f"{course.title} {course.description}"
+    return any(re.search(rf"\b{re.escape(w)}", text, re.I) for w in stems) or any(topic_score(course, key) for key in find_topics(topic))
 
 
 # Which filter to drop first when a search finds nothing.
@@ -154,9 +181,16 @@ class Toolbox:
 
     def search_courses(self, args: SearchCourses) -> str:
         if args.avoid and self.said is not None and not asked_to_avoid(args.avoid, self.said):
+            unclear = args.avoid
             args = args.model_copy(update={"avoid": ""})
+        else:
+            unclear = ""
         found = self._matches(args)
+        # The check reads words, not intentions, and is wrong about one time in
+        # three. So whatever it decides is said, and the model can correct it.
         lines = []
+        if args.avoid and (hidden := len(self._matches(args.model_copy(update={"avoid": ""}))) - len(found)):
+            lines.append(f"Left out {hidden} courses about {args.avoid}.")
         if not found:
             # An empty result makes a small model fill the gap from memory, so
             # say which filter blocks it and show what is there without it.
@@ -169,14 +203,16 @@ class Toolbox:
             else:
                 return "No course matches. Tell the student so. Don't name courses from memory."
         lines.append(f"{len(found)} courses match" + (f", the first {MAX_RESULTS}:" if len(found) > MAX_RESULTS else ":"))
-        lines += [self._line(course) for course in found[:MAX_RESULTS]]
+        marked = [course for course in found[:MAX_RESULTS] if unclear and _is_about(course, unclear)]
+        lines += [self._line(course) + (f" [about {unclear}]" if course in marked else "") for course in found[:MAX_RESULTS]]
+        if marked:
+            lines.append(f"The student did not clearly turn down {unclear}, so those courses are marked, not left out. Skip them only if the student said so.")
         if (goal := find_goal(args.about)) and goal.note:
             lines.append(f"Note: {goal.note}")
         return "\n".join(lines)
 
     def _matches(self, args: SearchCourses) -> list[CourseFacts]:
         scores = self._relevance(args.about)
-        unwanted = [w[:5] for w in re.findall(r"[a-z]{3,}", args.avoid.lower()) if w not in _FILLER | {"math", "processing", "theory"}]
         left_out = self.catalog.expand(args.exclude) | self.done_set
         found = []
         for course in self.catalog.courses.values():
@@ -195,7 +231,7 @@ class Toolbox:
                 continue
             if args.can_take_now and not self.catalog.is_open(course, self.done_set):
                 continue
-            if any(re.search(rf"\b{w}", f"{course.title} {course.description}", re.I) for w in unwanted):
+            if args.avoid and _is_about(course, args.avoid):
                 continue
             if args.no_math and course.is_math_heavy or args.no_projects and course.has_projects:
                 continue

@@ -94,7 +94,8 @@ def test_search_by_course_id_finds_what_it_opens(box):
 def test_search_leaves_out_an_unwanted_topic(box):
     wanted = {"subject": "ECE", "min_level": 400, "max_level": 400, "min_gpa": 3.3}
     assert "ECE 486" in box.call("search_courses", wanted)
-    assert "signal" not in box.call("search_courses", {**wanted, "avoid": "signals math"}).lower()
+    text = box.call("search_courses", {**wanted, "avoid": "signals math"})
+    assert text.startswith("Left out ") and "signal" not in text.split("\n", 1)[1].lower()
 
 
 def test_an_empty_search_says_which_filter_blocks_it(catalog):
@@ -409,5 +410,5 @@ def test_a_closed_page_is_not_counted_as_an_error(box):
 def test_avoid_needs_a_student_who_turned_something_down(catalog, said, hidden):
     box = Toolbox(catalog, [], said=said)
     text = box.call("search_courses", {"about": "ECE 310", "avoid": "signal"})
-    plain = Toolbox(catalog, []).call("search_courses", {"about": "ECE 310"})
-    assert (text != plain) is hidden
+    # Hidden or not, the model is told, so that it can correct a wrong guess.
+    assert ("Left out" in text) is hidden and ("[about signal]" in text) is not hidden
