@@ -184,15 +184,17 @@ def create_llm_client(
 def _build_vllm_remote_client(model_name: str | None) -> "LLMClient":
     # local import avoids a hard cycle: vllm_backend imports validators from
     # this module, so we import it lazily only when the factory needs it.
-    from app.services.llm.vllm_backend import DEFAULT_TIMEOUT_SECONDS, VLLMRemoteClient
+    from app.services.llm.vllm_backend import DEFAULT_TIMEOUT_SECONDS, VLLMRemoteClient, shared_entry
 
     base_url = os.getenv("VLLM_BASE_URL")
     if not base_url:
         raise ValueError(
             "LLM_BACKEND=vllm_remote requires the VLLM_BASE_URL env var to be set."
         )
+    router_pods = os.getenv("VLLM_ROUTER_PODS")  # host:port of a headless Service
     return VLLMRemoteClient(
         base_url=base_url.rstrip("/"),
+        entry=shared_entry(router_pods) if router_pods else None,
         model_name=model_name or os.getenv("MODEL_NAME") or "vllm-model",
         api_key=os.getenv("VLLM_API_KEY") or None,
         backend_name=BACKEND_VLLM_REMOTE,

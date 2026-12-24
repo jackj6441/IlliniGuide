@@ -139,7 +139,23 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - 直接把 `replicas` 改成 2 比不加还差：每个 Pod 只记得一半的请求，后续调用有一半机会找错副本。
 - 我先试了不共享状态的办法：记忆分不出高下时，按对话的 hash 选副本，让两个 Pod 得出同样的答案。只补回一小部分（66% → 70%），所以没有保留。
 - 按对话固定入口就够了：每个 Pod 只看到一半的负载，但各自分得均匀，加起来也均匀。
-- Status: **Planned**。现在仍是一个 Pod。要做的是让应用把对话的 hash 放进一个 header，入口代理按它选路由器（代理自己算不出来，因为对话在 JSON body 里），坏了再换下一个。
+- Status: 固定入口 **Implemented**（有测试），多 Pod 部署 **Planned**：清单里仍是一个 Pod，没有在 Kubernetes 里跑过两个。
+
+**怎么固定**：由应用自己选 Pod（[router_entry.py](../backend/app/services/llm/router_entry.py)）。它从 headless Service 拿到所有就绪 Pod 的地址，对“到第一个用户问题为止的消息 + Pod 地址”算 hash，取最大的那个（rendezvous hashing）。
+
+| 决定 | 原因 |
+|---|---|
+| 应用选，不加一层代理 | 对话在 JSON body 里，普通代理看不到；多一层代理又多一个会坏的东西 |
+| rendezvous hash，不用 `hash % n` | 少一个 Pod 时，只有它的对话要搬家，其他对话不动 |
+| 连不上就避开 10 秒，重试走另一个 Pod | readiness 探针失败前，DNS 还会列出已经死掉的 Pod |
+| 收到 429 或 5xx **不换** Pod | 那是引擎的问题，换路由器没用，还会丢掉它的记忆 |
+| DNS 查不到就用原来的地址 | 选不了 Pod 只是慢一点，不应该让请求失败 |
+
+验证：本机起两个真实的路由器进程和两个模拟引擎，40 个 turn 进行到一半时 `kill -9` 一个路由器，全部 360 次调用都成功，断掉的由应用重试（[router_entry_drill.py](../backend/scripts/router_entry_drill.py)）。
+
+限制：只有本项目的应用会这样选，其他客户端走普通 Service 仍是随机。金丝雀的失败统计也是每个 Pod 各算各的，发现坏版本需要的总请求数约为两倍。
+
+开两个 Pod 要改三处：`replicas: 2`、`ROUTER_MAX_INFLIGHT: "5"`（原因见第 8 节），以及应用的 `VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000`。
 
 **挂掉一个会怎样**（仿真，部署的引擎，每副本 0.2/s，共 8 副本）：
 
@@ -325,17 +341,20 @@ Status: 路由器和应用 Implemented（有测试）；效果只有**仿真**�
 | 上限 10，扩容目标 8 | 先扩容，新副本加载的几分钟里才拒绝 |
 | 被拒绝的数量也进扩容指标 | 有了上限，在途请求数不再增长，真实需求会被藏起来 |
 
-仿真，每副本 0.2 / 0.3 / 0.45 新会话/秒，600 秒，5 组到达。“达标”= 模型在 15 秒内回答，分母是**所有** turn，被拒绝的算不达标：
+仿真，引擎参数按部署的配置拟合（n-gram、`--max-num-seqs 32`），每副本 0.2 / 0.3 / 0.45 新会话/秒，600 秒，5 组到达。“达标”= 模型在 15 秒内回答，分母是**所有** turn，被拒绝的算不达标：
 
-| 副本 | 每步 | 负载 | 达标：不限 → 限 10 | 拒绝 | 接受的 turn p95：不限 → 限 10 |
-|---:|---|---:|---:|---:|---:|
-| 1 | 30 ms（默认） | 0.2 | 74% → 74% | 7% | 24 → 21 s |
-| 1 | 30 ms | 0.3 | 15% → **56%** | 24% | 125 → 24 s |
-| 1 | 30 ms | 0.45 | 0% → **38%** | 46% | 336 → 25 s |
-| 4 | 30 ms | 0.3 | 18% → **56%** | 19% | 113 → 25 s |
-| 1 | 18 ms（近似 n-gram） | 0.2 | 94% → 93% | 2% | 16 → 15 s |
-| 1 | 18 ms | 0.3 | 48% → **80%** | 12% | 71 → 18 s |
-| 4 | 18 ms | 0.45 | 0% → **56%** | 31% | 309 → 21 s |
+| 副本 | 负载 | 达标：不限 → 限 10 | 拒绝 | 接受的 turn p95：不限 → 限 10 |
+|---:|---:|---:|---:|---:|
+| 1 | 0.2 | 78% → 90% | 4% | 25 → 16 s |
+| 1 | 0.3 | 26% → **75%** | 15% | 92 → 19 s |
+| 1 | 0.45 | 2% → **53%** | 36% | 296 → 21 s |
+| 4 | 0.2 | 95% → 95% | 0% | 15 → 15 s |
+| 4 | 0.3 | 71% → 80% | 6% | 33 → 20 s |
+| 4 | 0.45 | 0% → **51%** | 34% | 299 → 22 s |
+
+单副本不限时，不同到达序列之间差别很大（0.2 和 0.3 两行的区间都是 ±41 点），看方向，不要引用准确的差。完整表格：[shedding_simulated.md](../artifacts/router/shedding_simulated.md)。
+
+**两个路由器 Pod 时上限要减半。** 每个 Pod 只数自己转发的请求，各自限 10，每个副本实际最多 20 个，保护就失效了：4 副本、0.45/s 时达标率从 51% 掉到 5%；各自限 5 又回到 51%。
 
 - 上限在另外 4 组到达上选的：6、8、10、12、14 里，10 在过载时接近最好，正常负载时只多拒绝几个百分点。
 - **不限的那一列偏悲观**：仿真的客户端会一直等，而真实应用等 30 秒就走，等于一种又晚又浪费的“拒绝”。真机回放会用 30 秒超时比较。
@@ -387,7 +406,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 4. *(L3) 负载过高时前缀路由为什么可能有害？*
    Answer: 省下的 prefill 是有限的，排队时间没有上限。仿真里倾斜 16% 就足以让最忙的副本先排队，p50 反而比 least-loaded 慢 16 秒。
 5. *(L3) 路由器挂了怎么办？*
-   Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，并按对话 hash 把流量固定到其中一个；随便分的话，仿真里达标率从 82% 掉到 66%，比一个还差（第 4 节）。丢掉的记忆不是问题，断掉的流才是：仿真里一个 Pod 挂掉会断 31 个请求，两个时是 17 个，之后一分钟的达标率没有变化。
+   Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，由应用按对话 hash 固定选其中一个，连不上时重试另一个；随便分的话，仿真里达标率从 82% 掉到 66%，比一个还差（第 4 节）。丢掉的记忆不是问题，断掉的流才是：仿真里一个 Pod 挂掉会断 31 个请求，两个时是 17 个，之后一分钟的达标率没有变化。
 
 6. *(L3) 仿真只用一个副本拟合，凭什么相信多副本的结论？*
    Answer: 单副本：参数固定后，对 9 次五分钟回放的预测，p50 误差最大 14%，p95 最大 37%（过载时偏悲观），命中率对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
@@ -400,7 +419,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: "After every attempt it asks how likely that many failures would be if the new version were as good as the old one, using the old version's failure rate from the same period. Below 0.03% it stops. My first rule was a fixed margin of five points. I simulated equally good versions and it stopped 96% of them at a 3% failure rate, because checking after every request gives chance many tries. The binomial rule stops 4% of those and still catches a version with 10% failures after about 47 attempts."
 
 10. *(L3) Under overload, why not just let requests queue?*
-   Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. In simulation at one and a half times capacity that takes turns within 15 seconds from 15 to 56 percent. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
+   Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. In simulation at four replicas and 0.45 sessions per second each, where everything would time out, half of all turns still get an answer from the model within 15 seconds. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
 
 11. *(L3) You balance by the number of requests. What if one replica holds three huge prompts?*
    Answer: "Then the count is wrong, and I would see it as queueing on one replica while others are idle. For this traffic it is good enough: prompts are 3.1k tokens at the median and 4.5k at the 95th percentile, and every request shares the first 1.8k. For mixed traffic I would weigh a request by the tokens that are not cached plus the expected output, which is what llm-d's token-load scorer does."
@@ -410,6 +429,9 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: "Roll back first with `kubectl rollout undo`; loading the old model takes minutes, so I keep its replicas until the new version has run for a while. The signal would be the share of answers that fail the grounding check, which is a label on the agent-turn metric. Then I add the failing requests to the labelled set, because the upgrade gate missed them."
 14. *(L3) Loading a replica takes minutes. Isn't scaling on requests in flight too late?*
    Answer: "For a sudden peak, yes. The target of 8 is below the knee on purpose, and refusing new turns covers the minutes until the replica is ready. Course registration is on a calendar, so a scheduled minimum would do more than a predictive model."
+
+15. *(L3) How do you run two routers without a shared store?*
+   Answer: "The client picks the router with rendezvous hashing on the conversation, so each router keeps a complete memory of its own conversations. I considered Redis, but that puts a network call and a new failure in front of every request to protect a memory that is cheap to lose. What did break was the overload limit: each router counts only its own requests, so two routers with a limit of ten allow twenty per replica. In simulation that took the share of good turns from 51 to 5 percent, and halving the limit fixed it."
 
 ### Failure modes
 

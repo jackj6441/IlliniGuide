@@ -11,6 +11,16 @@ spec:
 ---
 apiVersion: v1
 kind: Service
+# The addresses of the ready router pods, for a client that chooses one itself
+# (VLLM_ROUTER_PODS in the app). Only useful with more than one pod.
+metadata: { name: vllm-router-pods }
+spec:
+  clusterIP: None
+  selector: { app: vllm-router }
+  ports: [{ name: http, port: 9000 }]
+---
+apiVersion: v1
+kind: Service
 metadata: { name: vllm-router }
 spec:
   selector: { app: vllm-router }
@@ -21,7 +31,9 @@ kind: Deployment
 metadata: { name: vllm-router }
 spec:
   # One pod, on purpose: the memory of who holds which prefix lives in it. Two
-  # routers would work but see half the traffic each, so they match less.
+  # routers behind the normal Service see half the traffic each and match less.
+  # To run two, let the app choose the pod (VLLM_ROUTER_PODS=vllm-router-pods:9000)
+  # and halve ROUTER_MAX_INFLIGHT: every pod counts only its own requests.
   # A replacement starts with an empty memory and relearns it from traffic.
   replicas: 1
   selector:
