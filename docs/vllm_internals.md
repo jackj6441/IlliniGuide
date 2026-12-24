@@ -37,7 +37,7 @@ API 和引擎分属两个进程，分词和 JSON 处理不会挡住 GPU 循环�
 2. **先排 running。** 每个请求拿到 `min(还差的, 剩余预算)`。decode 只要 1 个，所以已经开始的回答优先。
 3. KV 块不够就**抢占**：FCFS 从 `running` 的末尾取，也就是最晚进来的；priority 策略取 `(priority, arrival_time)` 最大的。
 4. **这一步没有发生抢占，才排 waiting。** 否则刚让出来的块又会被新请求占走。
-5. 队首请求拿不到块就 `break`，后面的不会插队（head-of-line blocking）。
+5. 队首请求拿不到块就 `break`，后面的不会插队（head-of-line blocking）。例外：在等 grammar 编译、远端 KV 或 LoRA 名额的请求会被移到 `skipped_waiting`，后面的可以先走。
 
 **面试说法**："The scheduler has no prefill or decode phase. Each request has a number of computed tokens and a target, and every step spends a token budget to close the gap, running requests first."
 
@@ -49,7 +49,9 @@ API 和引擎分属两个进程，分词和 JSON 处理不会挡住 GPU 循环�
 - 请求结束后 `ref_cnt` 归零的块放进 free 队列，**内容还在**，直到被别人拿去用。所以 “KV 使用率 0%” 时 cache 仍然可能命中。
 - 释放时按**从尾到头**的顺序入队，于是对话末尾先被淘汰，共享的系统提示活得最久。
 
-**本项目里看到的**：agent 每轮之间，请求已经结束，它的块随时可能被淘汰。负载从 0.2 升到 0.35 sessions/s 时，命中率从 75% 掉到 51%。
+**读命中率的陷阱**：`get_computed_blocks()` 每次被调用都会记一次统计，而排在队首、拿不到块的请求**每一步都会再查一次**。所以一旦有排队，`prefix_cache_hits / prefix_cache_queries` 就被这几个请求反复加权，不再是 “多少 prompt 不用算”。`prompt_tokens_cached / prompt_tokens` 每个请求只记一次，应该看它。
+
+**本项目里看到的**：0.3 sessions/s 时前一个比值是 57–60%；同样到达序列的仿真按 “每个请求一次” 计算是 68–70%。我一开始把前者当成 cache 被淘汰的证据，结论下得过头。
 
 ## 3. 抢占：便宜地丢，昂贵地算
 
@@ -92,7 +94,7 @@ decode 的每一步形状几乎相同，所以 vLLM 启动时为一组 batch siz
 | 现象 | 先看 | 可能的原因 |
 |---|---|---|
 | 首 token 慢，`num_requests_waiting` > 0 | KV 使用率 | 接近 100%：KV 不够。不高：步预算或 `max_num_seqs` |
-| 首 token 慢，没有排队 | `request_prefill_time_seconds`、命中率 | prompt 长，或 cache 被淘汰 |
+| 首 token 慢，没有排队 | `request_prefill_time_seconds`、`prompt_tokens_cached` 占比 | prompt 长，或 cache 被淘汰 |
 | 每个 token 变慢 | `num_requests_running` | batch 变大，或长 prefill 插进来 |
 | `num_preemptions_total` 在涨 | KV 使用率 | 工作在被丢掉重算：减少并发或压缩 KV |
 
@@ -100,7 +102,7 @@ decode 的每一步形状几乎相同，所以 vLLM 启动时为一组 batch siz
 
 ### 60-second explanation
 
-> "vLLM runs one loop. Each step, the scheduler has a token budget. It serves running requests first, then admits waiting ones if it can allocate KV blocks. It doesn't distinguish prefill from decode: a request just has computed tokens and a target. Memory is paged into blocks of sixteen tokens, full blocks are hashed with their parent, and freed blocks stay reusable until someone needs the space. If memory runs out, the newest request is preempted and recomputed later. On my agent workload that explains what I measured: at low load most time is decode, and when load rises the cache of paused conversations gets evicted, the hit rate falls, and prefill and queueing come back."
+> "vLLM runs one loop. Each step, the scheduler has a token budget. It serves running requests first, then admits waiting ones if it can allocate KV blocks. It doesn't distinguish prefill from decode: a request just has computed tokens and a target. Memory is paged into blocks of sixteen tokens, full blocks are hashed with their parent, and freed blocks stay reusable until someone needs the space. If memory runs out, the newest request is preempted and recomputed later. On my agent workload that explains what I measured: at low load almost all the time is decode, and past the knee larger batches make every token slower, calls hold their blocks longer, the pool fills up, and queueing appears within a few percent of extra load."
 
 ### Deep-dive questions
 
@@ -115,7 +117,7 @@ decode 的每一步形状几乎相同，所以 vLLM 启动时为一组 batch siz
 5. *(L3) priority 调度能保证高优先级请求的延迟吗？*
    Answer: 不能。它决定进入顺序和抢占对象，但同一批里大家共享每一步的时间。瓶颈在 decode 时，它几乎没有作用；我在 agent 负载上测到的正是这样。
 6. *(L3) 如果让你改 scheduler，会先改什么？*
-   Answer: 队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。先用 `--scheduler-cls` 做实验，不改 vLLM。
+   Answer: KV 不够时的队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。先用 `--scheduler-cls` 做实验，不改 vLLM。
 
 ### Student TODO
 

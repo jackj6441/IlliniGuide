@@ -16,3 +16,6 @@ groups:
         expr: sum(rate(router_retries_total[5m])) > 0.1
         for: 5m
         annotations: { summary: "Replicas keep failing requests before the first token." }
+      - alert: VLLMStalled
+        expr: increase(router_stalls_total[10m]) > 0
+        annotations: { summary: "A replica had work but sent nothing for a minute while /health said 200. Restart it." }

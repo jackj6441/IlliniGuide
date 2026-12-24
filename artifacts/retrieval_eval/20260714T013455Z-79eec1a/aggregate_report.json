@@ -1,0 +1,30 @@
+{
+  "case_set_id": "retrieval_cases.v1",
+  "retrieval_mode": "semantic",
+  "top_k": 3,
+  "counts": {
+    "total_cases": 29,
+    "evidence_expected": 25,
+    "top1_hits": 17,
+    "topk_hits": 17,
+    "unfiltered_evidence_expected": 10,
+    "unfiltered_top1_hits": 2,
+    "unfiltered_topk_hits": 2,
+    "section_type_expected": 11,
+    "section_type_hits": 3,
+    "source_expected": 25,
+    "source_hits": 17,
+    "safety_expected": 4,
+    "safety_hits": 2
+  },
+  "rates": {
+    "recall_at_1": 0.68,
+    "recall_at_3": 0.68,
+    "unfiltered_recall_at_1": 0.2,
+    "unfiltered_recall_at_3": 0.2,
+    "section_correctness": 0.2727272727272727,
+    "source_citation_correctness": 0.68,
+    "unsupported_query_safety_correctness": 0.5
+  },
+  "avg_top_similarity": 0.5402482758620688
+}

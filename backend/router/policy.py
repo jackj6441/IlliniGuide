@@ -48,6 +48,8 @@ class Replica:
     inflight: int = 0
     healthy: bool = True
     failures: int = 0  # in a row
+    progress: float = 0.0  # when it last sent a byte, or got work while idle
+    out_until: float = 0.0  # stalled: no traffic before this time
     seen: OrderedDict[bytes, None] = field(default_factory=OrderedDict, repr=False)
 
     def matched(self, chain: Sequence[bytes]) -> int:

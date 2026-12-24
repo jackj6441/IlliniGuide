@@ -393,3 +393,27 @@ async def test_each_attempt_is_logged_with_a_clean_id(caplog) -> None:
     line = json.loads(caplog.records[-1].message)
     assert line["request_id"] == "req-1x" and line["replica"] == "http://a" and line["attempt"] == 1
     assert "private words" not in caplog.text
+
+
+@pytest.mark.anyio
+async def test_a_hung_engine_that_still_answers_health_checks_loses_its_requests(monkeypatch) -> None:
+    for name, value in (("HEALTH_INTERVAL_S", 0.01), ("STALL_S", 0.1), ("STALL_CHECK_S", 0.01)):
+        monkeypatch.setattr(f"router.main.{name}", value)
+
+    async def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200)
+        if request.url.host == "hung":
+            await asyncio.sleep(60)
+        return httpx.Response(200, stream=Stream([b"{}"]))
+
+    hung, good = Replica("http://hung"), Replica("http://good", inflight=1)  # so that the first pick is the hung one
+    app = create_app(Picker([hung, good], "least_loaded"), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    good.progress = float("inf")
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        async with asyncio.timeout(5):
+            answer = await client.post("/v1/chat/completions", json=chat("hi"))
+        assert answer.status_code == 200 and answer.headers["x-routed-to"] == "http://good"
+        await asyncio.sleep(0.05)  # /health says 200, but it stays out for a while
+        assert not hung.healthy and hung.inflight == 0
+        assert 'router_stalls_total{replica="http://hung"} 1.0' in (await client.get("/metrics")).text

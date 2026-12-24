@@ -18,6 +18,7 @@ import logging
 import os
 import re
 import socket
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
@@ -32,6 +33,11 @@ from router.policy import Picker, Replica, prefix_hashes
 HEALTH_INTERVAL_S = 2.0
 # One slow answer under load must not take a replica out and cost its cache memory.
 MAX_FAILURES = 3
+# An engine can hang while its /health still answers 200. A replica with work that
+# sends no byte at all for this long is stalled. Per replica, not per request: a
+# request that waits in a long queue is slow, but its replica still finishes others.
+STALL_S = 60.0
+STALL_CHECK_S = 1.0
 # The replica is alive but can't serve this request now; another one may.
 RETRY_STATUS = {502, 503, 504}
 log = logging.getLogger("uvicorn.error")  # the logger that uvicorn always shows
@@ -44,6 +50,7 @@ class Metrics:
         self.retries = Counter("router_retries_total", "Requests moved to another replica.", ("replica",), registry=self.registry)
         self.blocks = Counter("router_prompt_blocks_total", "Full prompt blocks routed.", registry=self.registry)
         self.matched = Counter("router_matched_blocks_total", "Blocks the chosen replica had probably cached.", registry=self.registry)
+        self.stalls = Counter("router_stalls_total", "Replica taken out: work, but no output.", ("replica",), registry=self.registry)
         self.rejected = Counter("router_rejections_total", "Answered 503: every replica failed.", registry=self.registry)
         self.inflight = Gauge("router_inflight", "Requests in flight.", ("replica",), registry=self.registry)
         self.up = Gauge("router_replica_up", "1 when the replica takes traffic.", ("replica",), registry=self.registry)
@@ -79,6 +86,7 @@ class RelayResponse(StreamingResponse):
         try:
             yield self._first
             async for chunk in self._rest:
+                self._replica.progress = time.monotonic()
                 yield chunk
         except httpx.HTTPError as exc:
             self._status = "broken_stream"
@@ -133,7 +141,16 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         if isinstance(error, httpx.ConnectError) or replica.failures >= MAX_FAILURES:
             set_health(replica, False)
 
+    def stalled(replica: Replica) -> bool:
+        return replica.inflight > 0 and time.monotonic() - replica.progress > STALL_S
+
     async def check(replica: Replica) -> None:
+        if stalled(replica) and replica.healthy:
+            replica.out_until = time.monotonic() + 5 * STALL_S
+            metrics.stalls.labels(replica.url).inc()
+            set_health(replica, False)
+        if stalled(replica) or time.monotonic() < replica.out_until:
+            return
         try:
             answer = await http.get(f"{replica.url}/health", timeout=2.0)
         except httpx.HTTPError as exc:
@@ -219,17 +236,26 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
             matched = replica.matched(chain)
             metrics.matched.inc(matched)
             replica.remember(chain)
+            if not replica.inflight:
+                replica.progress = time.monotonic()
             replica.inflight += 1
             metrics.inflight.labels(replica.url).set(replica.inflight)
             log.info(json.dumps({"request_id": request_id, "replica": replica.url, "attempt": len(tried), "blocks": len(chain), "matched": matched}))
             attempt = asyncio.create_task(start(replica, raw, headers))
             try:
-                await asyncio.wait({attempt, gone}, return_when=asyncio.FIRST_COMPLETED)
+                while not attempt.done() and not gone.done() and not (stalled(replica) and not replica.healthy):
+                    await asyncio.wait({attempt, gone}, timeout=STALL_CHECK_S, return_when=asyncio.FIRST_COMPLETED)
+                if not attempt.done() and not gone.done():  # stalled: safe to retry, no byte was sent
+                    attempt.cancel()
+                    finish(replica, "stalled")
+                    metrics.retries.labels(replica.url).inc()
+                    continue
                 if not attempt.done():  # nobody waits for the answer: free the GPU
                     attempt.cancel()
                     finish(replica, "cancelled")
                     return Response(status_code=499)
                 upstream, first, rest = attempt.result()
+                replica.progress = time.monotonic()
             except httpx.HTTPError as exc:
                 finish(replica, "error")
                 failed(replica, exc)
