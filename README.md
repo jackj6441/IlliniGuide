@@ -67,7 +67,7 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 
 | Feature | Status | Notes |
 |---|---|---|
-| FastAPI and service layering | Implemented | Thin routes call services; tool work runs off the event loop and gives its database connection back before the model starts. Admission control sheds load with 503. More than 720 backend tests, 5 of them against a real PostgreSQL. |
+| FastAPI and service layering | Implemented | Thin routes call services; tool work runs off the event loop and gives its database connection back before the model starts. Admission control sheds load with 503. More than 750 backend tests, 5 of them against a real PostgreSQL. |
 | Conversation engine (public site) | Implemented | No LLM: a trained intent classifier picks a deterministic function; the browser holds the conversation state. Seven rounds of blind tests by LLM testers scored it from 2.27 to 3.06 out of 5, and a later unseen set scored 2.44, where 5 means as good as ChatGPT with the same data. It is **not** at ChatGPT level. See [docs/advisor_engine.md](docs/advisor_engine.md). |
 | Structured academic tools | Implemented | Course profile, GPA, prerequisites (AND/OR parser), comparison, recommendation over the whole corpus, and document search. |
 | PostgreSQL + pgvector schema | Implemented | Structured course/GPA tables, vector chunks, and evaluation tables are initialized by the database layer. |
@@ -83,13 +83,32 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 | vLLM on Kubernetes | Partial | Manifests, KEDA scaling on requests in flight, alerts. Tested in `kind` with **simulated** engines: scaling up and back, a killed pod (only the 5 requests it was streaming failed, of 266), and lost metrics without a scale-down. No GPU node was available. |
 | Gateway load test | Partial | 50 concurrent streams (DB pool: 15): 0/900 failed, against a fake upstream that measures the gateway only. No new end-to-end run with vLLM. Older notes: streaming p50 TTFT 55 ms at concurrency 10. |
 | Observability | Partial | Application metrics, JSON request and failure logs, and live Prometheus scraping into a provisioned Grafana dashboard were verified. Each agent turn writes one log line with the time of every step, and its request id reaches the vLLM logs. The LLM, router and vLLM panels have not been seen with vLLM data; a test checks that their metric names exist. |
-| Evaluation | Partial | Advising set 36/36 (after correcting labels; first run 26/36). Retrieval Recall@3 on the original labels fell from 20/22 to 16/22 when the corpus grew; new labels give 22/22 but are not blind. Safety 4/4. Generated-answer quality is not evaluated. |
+| Evaluation | Partial | Advising set 36/36 (after correcting labels; first run 26/36). Retrieval Recall@3 on the original labels fell from 20/22 to 16/22 when the corpus grew; new labels give 22/22 but are not blind. Safety 4/4. Generated answers were scored by blind LLM judges, not by students or advisors. |
 | Public site on AWS | Implemented | Lambda, read-only SQLite vectors, int8 ONNX embeddings, `evidence_only` mode. Rate limit and an automatic kill switch, both tested. |
 | Docker | Implemented | `docker-compose.prod.yml`: empty volume to ready in 32 s with built images, then 10/10 smoke checks. |
 | Kubernetes | Implemented (tested in `kind` only) | Under 20 requests/s: rolling update 0/1100 failed, backend pod kill 0/500, database pod delete 43/600 (503 for about 2 s). Scaling the backend itself and GPU scheduling are Planned. |
 | CI | Implemented | Tests with a real PostgreSQL, frontend build, full-stack smoke test, Terraform validation and Lambda package check. Deployment is manual. |
 
 Resume and status claims are evidence-gated. Qwen3-32B, 92% relevance, and “65–70% GPU utilization” are **not** claimed: none has an artifact, and the available GPU slice cannot produce the first or measure the last. See [the roadmap](docs/todo_roadmap.md).
+
+## Resume Bullets
+
+Every number has a document and an artifact behind it. Keep the words "simulated" and "slice": an interviewer will ask.
+
+**LLM serving / ML platform**
+
+- Built an agent-workload benchmark for vLLM that records real multi-call agent turns and replays them as open-loop traffic with paired comparisons; found decode, not prefill, to be the bottleneck and cut median turn latency 31% (8.8 → 6.1 s) with n-gram speculative decoding on a 16 GB H200 slice.
+- Wrote a prefix-aware router for multiple vLLM replicas (bounded load, retry before the first byte, stall detection); raised turns within the 15 s target from 62% to 82% against least-loaded routing on 8 simulated replicas, with cache hit rates within 2 points of two real replicas.
+- Deployed the serving stack on Kubernetes (kind, simulated engines) with KEDA scaling on in-flight requests; fault injection exposed a scale-down during metric loss, fixed and re-tested.
+- Diagnosed garbage output from vLLM's online FP8 quantization to layer biases overwritten during weight loading and proved it with a one-condition patch; calibrated an FP8 KV cache that removed all preemptions at 64 streams (+32% throughput).
+- Wrote a fused SwiGLU + FP8-quantization CUDA kernel and a vLLM graph pass that inserts it: 2.2–2.4× over the separate kernels, 4% less prefill time end to end.
+
+**Agent / AI engineer**
+
+- Built a tool-calling course advisor on self-hosted Qwen3-14B with a grounding check and a rules-engine fallback; blind LLM judges scored it 2.71 against 2.44 of 5 for the rules engine on 63 unseen questions.
+- Found in recorded traffic that the model invents search filters which silently hide courses; prompt changes did not help, so I added a check against the user's own words and removed all 5 cases in a 60-case tool-call test without losing a requested filter.
+
+**Not to claim:** production traffic, multi-GPU or disaggregated serving, GPU scheduling on Kubernetes, an upstream vLLM contribution, or the 8-replica result without the word "simulated".
 
 ## Running the Serving Stack on ICRN (One Command)
 
