@@ -22,6 +22,7 @@ from app.observability.request_log import (
     current_request_id,
     request_id_from,
 )
+from app.observability.tracing import configure_tracing
 from app.services.admission import OverloadedError, admission_from_env
 from app.services.llm.vllm_backend import close_shared_clients
 from app.services.rate_limit import RateLimiter
@@ -39,6 +40,7 @@ _UNLOGGED_ROUTES = frozenset({"/health", "/ready", "/metrics"})
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
+    configure_tracing("illiniguide-gateway")
     validate_runtime_config()
     # Load the embedding model before readiness, not during a user's request.
     await run_in_threadpool(get_default_embedding_client().embed, ["warm up"])

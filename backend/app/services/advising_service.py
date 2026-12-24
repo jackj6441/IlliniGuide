@@ -19,7 +19,8 @@ from app.schemas import (
     RecommendRequest,
     RecommendResponse,
 )
-from app.observability.request_log import log_failure
+from app.observability.request_log import current_request_id, log_failure
+from app.observability.tracing import span as trace_span
 from app.services.advisor import Reply, respond
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext, Selection
@@ -70,7 +71,9 @@ async def _prepare_chat(
     collector = ToolTraceCollector()
     client = llm_client or create_llm_client()
     if _uses_tools(client) and db_session is not None:
-        return await _prepare_agent_chat(request, db_session, client, collector, started_at)
+        with trace_span("agent_turn") as turn:
+            turn.set(request_id=current_request_id.get())
+            return await _prepare_agent_chat(request, db_session, client, collector, started_at)
     reply, question = await run_in_threadpool(_ask_advisor, db_session, request, collector, client)
     if reply is not None:
         plan, results, answer = reply

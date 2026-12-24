@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 from app.observability.metrics import observe_agent_turn
 from app.observability.request_log import log_agent_turn, log_failure
+from app.observability.tracing import annotate
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import TOOL_NAMES, Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, LLMBusyError, ToolCall, sheddable
@@ -142,6 +143,7 @@ async def run_agent(
     finally:
         sheddable.set(False)
         duration = perf_counter() - started
+        annotate(outcome=outcome, llm_calls=calls)
         observe_agent_turn(calls=calls, outcome=outcome, duration_s=duration)
         log_agent_turn(calls=collector.tool_calls()[before:], outcome=outcome, duration_s=duration)
     return None

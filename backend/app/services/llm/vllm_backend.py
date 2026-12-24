@@ -23,6 +23,7 @@ from uuid import uuid4
 import httpx
 
 from app.observability.request_log import current_request_id
+from app.observability.tracing import inject_current
 from app.services.llm.circuit_breaker import CircuitBreaker
 from app.services.llm.client import (
     BACKEND_VLLM_REMOTE,
@@ -331,6 +332,7 @@ class VLLMRemoteClient:
             # vLLM uses the header as its own id, which must be unique: a turn
             # makes several calls. The common beginning still finds them all.
             headers["X-Request-ID"] = f"{request_id}-{uuid4().hex[:6]}"
+        inject_current(headers)
         return headers
 
     def _parse_response(
