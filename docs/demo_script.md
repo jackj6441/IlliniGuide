@@ -35,7 +35,7 @@ If the GPU is not available, say so and show part 3. Never show a mock run as se
 
 ## 60 seconds
 
-> "IlliniGuide is a course advisor I use as a real workload for LLM serving. The model runs on vLLM on a slice of an H200, calls typed tools for every fact, and falls back to a rules engine. I recorded the agent's calls and replay them against serving configurations with identical arrivals. That showed decode is the bottleneck, and n-gram speculation cut the median turn from 8.8 to 6.1 seconds. The same recording showed that a vLLM upgrade changes which tool the model picks, which no latency dashboard would show. In front of several replicas I wrote a router that follows the prefix cache and notices engines that hang while their health check still passes; its latency gain at eight replicas is from simulation, and I say so."
+> "IlliniGuide is a course advisor I use as a real workload for LLM serving. The model runs on vLLM on a slice of an H200, calls typed tools for every fact, and falls back to a rules engine. I recorded the agent's calls and replay them against serving configurations with identical arrivals. That showed decode is the bottleneck, and n-gram speculation cut the median turn from 9.9 to 6.7 seconds. The same recording showed that a vLLM upgrade changes which tool the model picks, which no latency dashboard would show. In front of several replicas I wrote a router that follows the prefix cache and notices engines that hang while their health check still passes; its latency gain at eight replicas is from simulation, and I say so."
 
 ## Do not claim
 

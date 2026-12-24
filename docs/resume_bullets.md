@@ -6,7 +6,7 @@ Each number has a document behind it. Keep the words "simulated", "slice" and "k
 
 If there is room for three:
 
-- Built an open-loop replay benchmark for multi-call agent traffic on vLLM; found decode to be the bottleneck and cut median turn latency 31% (8.8 → 6.1 s) with n-gram speculative decoding on a 16 GB H200 slice.
+- Built an open-loop replay benchmark for multi-call agent traffic on vLLM; found decode to be the bottleneck and cut median turn latency 33% (9.9 → 6.7 s) with n-gram speculative decoding on a 16 GB H200 slice.
 - Built a vLLM upgrade check that replays recorded agent calls; from 0.19 to 0.35 it found a different tool chosen in 26% of forced calls, traced to a changed output constraint, and 43% less KV cache at the same flags.
 - Wrote a prefix-aware vLLM router with retries and hung-engine detection; in simulation (8 replicas) turns within 15 s rose from 62% to 82% over least-loaded routing; failover tested on Kubernetes (kind, simulated engines).
 
@@ -14,7 +14,7 @@ For a kernel or performance role, replace the third with the CUDA bullet below. 
 
 ## LLM serving / ML platform, all
 
-- Built an agent-workload benchmark for vLLM that records multi-call agent turns and replays them as open-loop traffic with paired comparisons; found decode, not prefill, to be the bottleneck and cut median turn latency 31% (8.8 → 6.1 s) with n-gram speculative decoding on a 16 GB H200 slice.
+- Built an agent-workload benchmark for vLLM that records multi-call agent turns and replays them as open-loop traffic with paired comparisons; found decode, not prefill, to be the bottleneck and cut median turn latency 33% (9.9 → 6.7 s) with n-gram speculative decoding on a 16 GB H200 slice.
 - Wrote a prefix-aware router for vLLM replicas (bounded load, retry before the first byte, stall detection); in simulation with 8 replicas it raised turns within a 15 s target from 62% to 82% over least-loaded routing. Checked the simulated cache hit rates against two real replicas (within 2 points).
 - Built an upgrade gate for vLLM that compares KV cache, errors and the agent's decisions on recorded calls; comparing 0.19 with 0.35 showed 43% less KV cache at the same flags and different tool choices in 26% of forced calls, which I traced to a changed output constraint.
 - Added canary rollouts with automatic rollback to the router; simulating equally good versions showed that my first rule stopped 96% of them by chance at 3% failures, so I replaced it with a binomial test (4%) that still stops a version with 10% failures after about 47 attempts.
@@ -32,7 +32,7 @@ For a kernel or performance role, replace the third with the CUDA bullet below. 
 
 | Bullet | What to say unasked |
 |---|---|
-| n-gram | 3 paired repeats, −2.7 ± 1.1 s; one model, one slice; a 3B model on another workload got slower |
+| n-gram | 3 paired five-minute repeats at 0.2 sessions/s, −3.2 ± 0.7 s; at 0.3 the slice is overloaded either way; one model, one slice; a 3B model on another workload got slower |
 | upgrade gate | the new choices are different, not worse: 55 of 60 labelled questions right in both versions. One model, 123 forced calls. The deployment is still on 0.19.1: this was a study, not a finished rollout. 60 questions show a large loss of quality, not one of a few percent |
 | router | on two real replicas sharing one GPU, latency was the same as least-loaded within the noise (−0.6 ± 0.8 s); the 8-replica gain is only simulated, and shrinks to +3 points at 4 replicas if prefill is twice as fast. The real pair ran Qwen3-4B at another load; the simulation is fitted to Qwen3-14B |
 | FP8 KV | calibration did not matter for speed; time per token rose from 45 to 58 ms |

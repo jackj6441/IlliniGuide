@@ -228,6 +228,18 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 
 ## 8. 怎么运行
 
+### Reproduce
+
+The simulated headline (8 replicas, 62% → 82% of turns within 15 s) needs no GPU, no model and about ten seconds. The trace is published as lengths and shared prefixes only, without any text:
+
+```bash
+cd backend && .venv/bin/python -m scripts.router_sim ../artifacts/agent_serving/trace_shape.json --replicas 8 --rate-per-replica 0.2 --first-repeat 200 --policies prefix,least_loaded
+```
+
+它应当打印 82 ± 3 和 62 ± 5。换 `--replicas`、`--prefill-tok-s`、`--kv-tokens` 可以看结论在什么条件下变弱。
+
+### Run it
+
 ```bash
 cd backend && ROUTER_REPLICAS=http://localhost:8000,http://localhost:8100 .venv/bin/uvicorn --factory router.main:create_app --port 9000
 ```

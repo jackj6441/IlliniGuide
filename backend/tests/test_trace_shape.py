@@ -1,9 +1,10 @@
 import json
+from pathlib import Path
 
 from router.policy import prefix_hashes, prompt_text
 from scripts.agent_bench import tagged
 from scripts.router_sim import simulate
-from scripts.trace_shape import expand, shape
+from scripts.trace_shape import expand, load, shape
 from scripts.vllm_sim import Settings
 
 SYSTEM = {"role": "system", "content": "Secret instructions “ü”\n" * 60}
@@ -54,3 +55,10 @@ def test_the_simulation_gives_the_same_result():
     runs = [simulate(t, "prefix", 2, 0.4, 120, 0, Settings(kv_tokens=12000)) for t in (recorded(), expand(shape(recorded())))]
     assert runs[0] == runs[1]
     assert runs[0]["turns"] > 10
+
+
+def test_the_published_shape_can_be_replayed():
+    trace = load(Path(__file__).parents[2] / "artifacts/agent_serving/trace_shape.json")
+    assert sum(len(s["turns"]) for s in trace) == 126
+    hits = {policy: simulate(trace, policy, 4, 0.8, 120, 200, Settings())["hit"] for policy in ("prefix", "least_loaded")}
+    assert hits["prefix"] > hits["least_loaded"] + 3
