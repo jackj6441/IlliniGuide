@@ -25,6 +25,8 @@ spec:
         # single request. Counted by the router, not by the engines: when the
         # engines hang, their metrics vanish, the sum falls to zero, and the
         # autoscaler removes replicas in the middle of an outage.
-        query: sum(router_inflight) + 8 * (sum(rate(router_rejections_total[2m])) or vector(0))
+        # Refused turns are demand too; the limit on requests in flight would hide
+        # it. Each stands for about 8 more: 2 calls of 4 s.
+        query: sum(router_inflight) + 8 * (sum(rate(router_rejections_total[2m]) + rate(router_shed_total[2m])) or vector(0))
         ignoreNullValues: "false"  # no data is a failure (see fallback), not zero load
         threshold: "8"  # per replica

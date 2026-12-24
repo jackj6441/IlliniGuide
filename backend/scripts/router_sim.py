@@ -21,6 +21,7 @@ from typing import Any
 
 from router.policy import BLOCK_CHARS, POLICIES, Picker, Replica, prefix_hashes, prompt_text
 from scripts.agent_bench import ReplayConfig, session_plan, tagged
+from scripts.other_routers import OTHERS
 from scripts.trace_shape import load
 from scripts.vllm_bench import mean_and_ci, percentile
 from scripts.vllm_sim import BLOCK_TOKENS, Engine, Sequence, Settings, needs_grammar
@@ -35,7 +36,7 @@ def chars_per_token(trace: Trace) -> float:
     return sum(len(prompt_text(c["request"])) for c in calls) / sum(c["prompt_tokens"] for c in calls)
 
 
-def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None) -> dict[str, float]:
+def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None, max_inflight: int = 0) -> dict[str, float]:
     engines = [Engine(settings) for _ in range(replicas)]
     # The router guesses with blocks of characters; the engine has its own, finer
     # blocks of tokens. So the simulated router can be wrong, as the real one.
@@ -44,29 +45,37 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     targets = [Replica(str(n), int(settings.kv_tokens * ratio / BLOCK_CHARS)) for n in range(replicas)]
     # "prefix:1.1" sets the load factor.
     policy, _, value = choice.partition(":")
-    picker = Picker(targets, policy, **({"load_factor": float(value)} if value else {}))
+    other = OTHERS.get(policy)
+    picker = Picker(targets, "prefix" if other else policy, **({"load_factor": float(value)} if value else {}))
     config = ReplayConfig("", [rate], duration, 0, THINK_S, "none", 1, 0, 15, "", "")
     arrivals, chosen, run = session_plan(len(trace), config, rate, repeat)
     turns: list[float] = []
+    shed = 0
     ramp = duration / 6 if ramp is None else ramp
 
     def session(number: int) -> Generator[tuple[str, Any], float, None]:
         """Yields ("sleep", seconds) and ("call", sequence); gets the time back."""
         pauses = random.Random(f"{config.seed}-{rate}-{repeat}-{number}")  # as in agent_bench
+        nonlocal shed
         now = arrivals[number]
         for calls in trace[chosen[number]]["turns"]:
             began = now
             if began >= duration:
                 return
-            for call in calls:
+            for place, call in enumerate(calls):
                 yield "sleep", call["before_s"]
                 body = call["request"] | {"messages": tagged(call["request"]["messages"], f"{run}-{number}")}
-                now = yield "call", (prefix_hashes(body), Sequence(prefix_hashes(body, engine_block), call["prompt_tokens"], call["completion_tokens"], grammar=needs_grammar(body)))
-            if ramp <= began < duration - ramp:
-                turns.append(now - began)
+                if not place and picker.full(max_inflight):
+                    # The app answers with its rules engine at once.
+                    shed += ramp <= began < duration - ramp
+                    break
+                now = yield "call", (f"{run}-{number}", prefix_hashes(body), Sequence(prefix_hashes(body, engine_block), call["prompt_tokens"], call["completion_tokens"], grammar=needs_grammar(body)))
+            else:
+                if ramp <= began < duration - ramp:
+                    turns.append(now - began)
             now = yield "sleep", pauses.expovariate(1 / THINK_S)
 
-    order = count()
+    order, asked = count(), count()
     events: list[tuple[float, int, str, Any]] = [(at, next(order), "start", session(n)) for n, at in enumerate(arrivals)]
     heapq.heapify(events)
     busy = [False] * replicas
@@ -86,10 +95,10 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             if action == "sleep":
                 push(now + value, "resume", what)
                 continue
-            chain, seq = value
-            target = picker.pick(chain)
-            assert target is not None
-            n = targets.index(target)
+            name, chain, seq = value
+            chosen_target = targets[other(targets, engines, chain, name, next(asked))] if other else picker.pick(chain)
+            assert chosen_target is not None
+            target, n = chosen_target, targets.index(chosen_target)
             expected += target.matched(chain) * BLOCK_CHARS / ratio
             target.remember(chain)
             target.inflight += 1
@@ -110,8 +119,10 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             push(now + took, "step", what)
     hits = sum(e.counters["prefix_cache_hits"] for e in engines)
     return {
-        "turns": len(turns), "p50": percentile(turns, 50) or 0.0, "p95": percentile(turns, 95) or 0.0,
-        "slo": 100 * sum(t <= 15 for t in turns) / max(1, len(turns)),
+        "turns": len(turns), "shed": 100 * shed / max(1, len(turns) + shed),
+        "p50": percentile(turns, 50) or 0.0, "p95": percentile(turns, 95) or 0.0,
+        # Of all turns: one that is refused gets no answer from the model.
+        "slo": 100 * sum(t <= 15 for t in turns) / max(1, len(turns) + shed),
         "hit": 100 * hits / max(1, sum(e.counters["prefix_cache_queries"] for e in engines)),
         "expected": 100 * expected / max(1, sum(e.counters["prefix_cache_queries"] for e in engines)),
         "busiest": max(e.counters["generation_tokens"] for e in engines) * replicas / max(1, sum(e.counters["generation_tokens"] for e in engines)),
@@ -126,7 +137,7 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=600)
     parser.add_argument("--ramp", type=float, help="seconds left out at both ends (default: a sixth)")
     parser.add_argument("--repeats", type=int, default=5)
-    parser.add_argument("--policies", default=",".join(POLICIES))
+    parser.add_argument("--policies", default=",".join(POLICIES), help=f"also {', '.join(OTHERS)}: see scripts/other_routers.py")
     parser.add_argument("--first-repeat", type=int, default=0, help="a repeat is a new set of arrivals: tune on others than you report")
     parser.add_argument("--kv-tokens", type=int, default=Settings.kv_tokens)
     parser.add_argument("--workers", type=int, default=4)
@@ -134,6 +145,7 @@ def main() -> None:
     parser.add_argument("--seq-ms", type=float, default=Settings.seq_ms)
     parser.add_argument("--prefill-tok-s", type=float, default=Settings.prefill_tok_s)
     parser.add_argument("--overtake", type=int, default=0, help="see Settings.overtake in vllm_sim")
+    parser.add_argument("--max-inflight", type=int, default=0, help="refuse new turns when every replica has this many requests (0: never)")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     trace = load(args.trace)
@@ -142,8 +154,8 @@ def main() -> None:
     rows = [f"SIMULATED engines, real routing code. Mean ± 95% interval over {args.repeats} arrival sequences of {args.duration:g} s "
             f"(from repeat {args.first_repeat}); {settings}. The last two columns are differences from {BASELINE} "
             "within the same arrivals.", "",
-            "| replicas | sessions/s each | policy | turns | turn p50 s | turn p95 s | turns <= 15 s % | prefix hit % | hit % the router expected | busiest / mean load | p50 change s | SLO change, points |",
-            "|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+            "| replicas | sessions/s each | policy | turns | turn p50 s | turn p95 s | turns <= 15 s % | refused % | prefix hit % | hit % the router expected | busiest / mean load | p50 change s | SLO change, points |",
+            "|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
 
     def interval(values: list[float], digits: int, sign: str = "") -> str:
         mean, ci = mean_and_ci(values)
@@ -151,12 +163,12 @@ def main() -> None:
 
     with ProcessPoolExecutor(args.workers) as pool:
         jobs = {
-            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings, args.ramp) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
+            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings, args.ramp, args.max_inflight) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
             for case in cases
         }
         for (n, rate, policy), futures in jobs.items():
             runs = [f.result() for f in futures]
-            cells = [interval([r[key] for r in runs], digits) for key, digits in (("p50", 1), ("p95", 1), ("slo", 0), ("hit", 0), ("expected", 0), ("busiest", 2))]
+            cells = [interval([r[key] for r in runs], digits) for key, digits in (("p50", 1), ("p95", 1), ("slo", 0), ("shed", 0), ("hit", 0), ("expected", 0), ("busiest", 2))]
             base = [f.result() for f in jobs.get((n, rate, BASELINE), futures)]
             cells += [interval([r[key] - b[key] for r, b in zip(runs, base, strict=True)], digits, "+") for key, digits in (("p50", 1), ("slo", 0))]
             rows.append(f"| {n} | {rate:g} | {policy} | {sum(int(r['turns']) for r in runs)} | {' | '.join(cells)} |")

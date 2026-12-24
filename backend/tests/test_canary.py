@@ -19,11 +19,11 @@ def chat(first: str, *later: str) -> dict:
 
 def test_the_share_is_kept_and_a_turn_stays_on_one_version() -> None:
     canary = Canary(0.1)
-    groups = [canary.group(chat(f"question {i}")) for i in range(5000)]
+    groups = [canary.group(canary.conversation(chat(f"question {i}"))) for i in range(5000)]
     assert 0.08 < groups.count(CANARY) / 5000 < 0.12
-    assert all(canary.group(chat(f"question {i}", "more", "and more")) == groups[i] for i in range(200))
-    assert {Canary(0).group(chat(str(i))) for i in range(50)} == {STABLE}
-    assert {Canary(1).group(chat(str(i))) for i in range(50)} == {CANARY}
+    assert all(canary.group(canary.conversation(chat(f"question {i}", "more", "and more"))) == groups[i] for i in range(200))
+    assert {Canary(0).group(Canary.conversation(chat(str(i)))) for i in range(50)} == {STABLE}
+    assert {Canary(1).group(Canary.conversation(chat(str(i)))) for i in range(50)} == {CANARY}
     with pytest.raises(ValueError):
         Canary(1.5)
 
@@ -33,7 +33,7 @@ def test_failures_stop_it_for_good() -> None:
     for _ in range(MIN_FAILURES - 1):
         assert not canary.record(CANARY, False)
     assert "3 of the last 3" in canary.record(CANARY, False)
-    assert canary.group(chat("hi")) == STABLE
+    assert canary.group(canary.conversation(chat("hi"))) == STABLE
     assert canary.record(CANARY, False) == ""  # reported once
 
 
@@ -68,6 +68,24 @@ def test_an_equal_version_is_rarely_stopped_by_chance() -> None:
             canary.record(CANARY if i % 20 == 0 else STABLE, rng.random() > 0.03, rng.lognormvariate(1, 0.6))
         stopped += bool(canary.stopped)
     assert stopped <= 5
+
+
+def test_one_client_that_repeats_a_bad_request_counts_once() -> None:
+    canary = Canary(1)
+    assert not any(canary.record(CANARY, False, None, b"same") for _ in range(50))
+    assert not canary.record(CANARY, False, None, b"second")
+    assert canary.record(CANARY, False, None, b"third")
+
+
+def test_clients_that_give_up_waiting_show_a_slow_version() -> None:
+    canary = Canary(0.5)
+    for _ in range(MIN_TIMES):
+        assert not canary.record_left(CANARY, 30.0)  # nothing to compare with yet
+    for _ in range(MIN_TIMES):
+        canary.record(STABLE, True, 2.0)
+    assert not any(canary.record_left(CANARY, 3.0) for _ in range(100))  # closed pages
+    reasons = [canary.record_left(CANARY, 30.0) for _ in range(MIN_TIMES)]
+    assert not any(reasons[:-1]) and "30.00 s" in reasons[-1]
 
 
 # --- in the router ---------------------------------------------------------

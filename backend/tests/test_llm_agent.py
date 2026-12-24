@@ -426,3 +426,31 @@ def test_avoid_needs_a_student_who_turned_something_down(catalog, said, hidden):
     text = box.call("search_courses", {"about": "ECE 310", "avoid": "signal"})
     # Hidden or not, the model is told, so that it can correct a wrong guess.
     assert ("Left out" in text) is hidden and ("[about signal]" in text) is not hidden
+
+
+def test_a_full_server_is_answered_by_the_engine_at_once(box):
+    marks = []
+
+    def handler(request):
+        marks.append(request.headers.get("x-sheddable"))
+        return httpx.Response(429, json={"error": "full"})
+
+    client = VLLMRemoteClient("http://llm", "m", transport=httpx.MockTransport(handler))
+    count = lambda: REGISTRY.get_sample_value("illiniguideserve_agent_turns_total", {"outcome": "refused"}) or 0  # noqa: E731
+    before = count()
+    answer, _ = ask(client, box)
+    assert answer is None and marks == ["1"]  # one call, no retry
+    assert count() == before + 1
+    assert client.breaker.allow()  # the server works: keep asking it
+
+
+def test_only_the_first_call_of_a_turn_may_be_refused(box):
+    marks = []
+
+    def handler(request):
+        marks.append(request.headers.get("x-sheddable"))
+        message = {"content": "", "tool_calls": [{"id": "1", "function": {"name": "search_courses", "arguments": '{"subject": "ECE"}'}}]}
+        return httpx.Response(200, json={"choices": [{"message": message if len(marks) < 3 else {"content": "Hello!"}}]})
+
+    ask(VLLMRemoteClient("http://llm", "m", transport=httpx.MockTransport(handler)), box)
+    assert marks == ["1", None, None]

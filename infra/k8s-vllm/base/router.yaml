@@ -45,6 +45,9 @@ spec:
             # agent traffic has 3.6 per token. For 26,512 tokens (a 16 GB slice); read
             # "GPU KV cache size" in the vLLM log and change it for yours.
             - { name: ROUTER_CAPACITY_BLOCKS, value: "186" }
+            # Refuse new agent turns above this. Higher than the 8 per replica of
+            # autoscale.yaml: first add a replica, refuse only until it is ready.
+            - { name: ROUTER_MAX_INFLIGHT, value: "10" }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

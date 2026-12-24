@@ -14,6 +14,11 @@ answer, so an error is passed on.
 ROUTER_CANARY_REPLICAS (or ROUTER_CANARY_DISCOVER) with ROUTER_CANARY_SHARE=0.05
 sends 5% of the agent turns to a new version until router/canary.py stops it.
 The decision is kept in memory: a restarted router tries the canary again.
+
+ROUTER_MAX_INFLIGHT=10 answers 429 when every replica has that many requests, but
+only to requests marked with "X-Sheddable: 1". The app marks the first call of an
+agent turn: it then answers with its rules engine at once. Later calls are never
+refused, because that would throw away the work already done for the turn.
 """
 
 from __future__ import annotations
@@ -74,6 +79,7 @@ class Metrics:
         self.matched = Counter("router_matched_blocks_total", "Blocks the chosen replica had probably cached.", registry=self.registry)
         self.stalls = Counter("router_stalls_total", "Replica taken out: work, but no output.", ("replica",), registry=self.registry)
         self.rejected = Counter("router_rejections_total", "Answered 503: no replica answered.", registry=self.registry)
+        self.shed = Counter("router_shed_total", "Answered 429: a new turn while every replica was full.", registry=self.registry)
         self.first_byte = Histogram(
             "router_first_byte_seconds", "From sending a request to the first body byte.", ("version",),
             buckets=(0.1, 0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 60), registry=self.registry,
@@ -146,6 +152,7 @@ def create_app(
     canary_target = os.getenv("ROUTER_CANARY_DISCOVER", "")
     canary = canary or Canary(float(os.getenv("ROUTER_CANARY_SHARE", "0")))
     picker = picker or picker_from_env()
+    max_inflight = int(os.getenv("ROUTER_MAX_INFLIGHT", "0"))
     metrics = Metrics()
     metrics.canary.set(canary.share > 0)
     http = client or httpx.AsyncClient(
@@ -284,13 +291,19 @@ def create_app(
     app = FastAPI(title="vLLM router", lifespan=lifespan)
     app.state.ready = False
 
-    def finish(replica: Replica, status: str, first_byte_s: float | None = None) -> None:
+    def finish(replica: Replica, status: str, conversation: bytes, first_byte_s: float | None = None, waited_s: float | None = None) -> None:
+        """waited_s: how long the client waited before it left without a byte."""
         replica.ended(time.monotonic())
         version = CANARY if replica.canary else STABLE
         if first_byte_s is not None:
             metrics.first_byte.labels(version).observe(first_byte_s)
         # A refused request (4xx) counts: a new version may not know an old option.
-        if status != "cancelled" and (reason := canary.record(version, status.isdigit() and int(status) < 400, first_byte_s)):
+        reason = ""
+        if status != "cancelled":
+            reason = canary.record(version, status.isdigit() and int(status) < 400, first_byte_s, conversation)
+        elif waited_s is not None:
+            reason = canary.record_left(version, waited_s, conversation)
+        if reason:
             log.warning(json.dumps({"canary": "rolled back", "reason": reason}))
             metrics.canary.set(0)
             metrics.rollbacks.inc()
@@ -312,22 +325,28 @@ def create_app(
         try:
             body = json.loads(raw)
             chain = prefix_hashes(body)
-            try_new = canary.group(body) == CANARY
+            conversation = canary.conversation(body)
         except (ValueError, AttributeError, TypeError):
             return JSONResponse({"error": "the body must be a chat completion request"}, 400)
+        if request.headers.get("x-sheddable") == "1" and picker.full(max_inflight):
+            metrics.shed.inc()
+            return JSONResponse({"error": "the model servers are full; no new work now"}, 429, headers={"Retry-After": "5"})
         headers = {k: v for k, v in request.headers.items() if k in ("content-type", "authorization", "x-request-id")}
         gone = asyncio.create_task(client_gone(request))
         try:
-            return await route(raw, chain, headers, gone, try_new)
+            return await route(raw, chain, headers, gone, conversation)
         finally:
             gone.cancel()
 
-    async def route(raw: bytes, chain: list[bytes], headers: dict[str, str], gone: asyncio.Task[None], try_new: bool) -> Response:
+    async def route(raw: bytes, chain: list[bytes], headers: dict[str, str], gone: asyncio.Task[None], conversation: bytes) -> Response:
+        try_new = canary.group(conversation) == CANARY
         tried: list[Replica] = []
         sent = 0
         # Text from the client: keep only what an id needs, and not too much.
         request_id = re.sub(r"[^\w.-]", "", headers.get("x-request-id", ""))[:80] or None
         while sent < MAX_SENT and (replica := picker.pick(chain, tried, try_new and not tried)) is not None:
+            if tried:
+                metrics.retries.labels(tried[-1].url).inc()
             tried.append(replica)  # a second try goes to the old version
             metrics.blocks.inc(len(chain))
             matched = replica.matched(chain)
@@ -352,46 +371,47 @@ def create_app(
                     await asyncio.wait({attempt, gone}, timeout=STALL_CHECK_S, return_when=asyncio.FIRST_COMPLETED)
                 if not attempt.done() and not gone.done():  # stalled, and the client has no byte yet
                     attempt.cancel()
-                    finish(replica, "stalled")
-                    metrics.retries.labels(replica.url).inc()
+                    finish(replica, "stalled", conversation)
                     continue
                 if not attempt.done():  # nobody waits for the answer: free the GPU
                     attempt.cancel()
-                    finish(replica, "cancelled")
+                    finish(replica, "cancelled", conversation, waited_s=time.monotonic() - sent_at)
                     return Response(status_code=499)
                 upstream, first, rest = attempt.result()
                 replica.made_progress(time.monotonic())
             except httpx.HTTPError as exc:
-                finish(replica, "error")
+                finish(replica, "error", conversation)
                 request_failed(replica, exc)
                 if isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
                     sent -= 1
-                metrics.retries.labels(replica.url).inc()
                 continue
             except BaseException:  # the server is shutting down
                 attempt.cancel()
-                finish(replica, "cancelled")
+                finish(replica, "cancelled", conversation)
                 raise
             if upstream.status_code in RETRY_STATUS:
                 await upstream.aclose()
-                finish(replica, str(upstream.status_code))
+                finish(replica, str(upstream.status_code), conversation)
                 request_failed(replica)
-                metrics.retries.labels(replica.url).inc()
                 continue
             if upstream.status_code >= 500:
                 request_failed(replica)
-            done = partial(finish, first_byte_s=time.monotonic() - sent_at)
+            done = partial(finish, conversation=conversation, first_byte_s=time.monotonic() - sent_at)
             return RelayResponse(upstream, first, rest, replica, done, request_failed)
         metrics.rejected.inc()
         return JSONResponse({"error": "no replica can take the request"}, 503, headers={"Retry-After": "2"})
 
     @app.get("/v1/models")
     async def models() -> Response:
-        replica = picker.pick([])
-        if replica is None:
-            return JSONResponse({"error": "no replica is up"}, 503)
-        answer = await http.get(f"{replica.url}/v1/models", timeout=5.0)
-        return Response(answer.content, answer.status_code, media_type="application/json")
+        tried: list[Replica] = []
+        while (replica := picker.pick([], tried)) is not None:
+            tried.append(replica)
+            try:
+                answer = await http.get(f"{replica.url}/v1/models", timeout=2.0)
+            except httpx.HTTPError:  # the health check decides whether it is down
+                continue
+            return Response(answer.content, answer.status_code, media_type="application/json")
+        return JSONResponse({"error": "no replica is up"}, 503)
 
     @app.get("/health")
     async def health() -> Response:

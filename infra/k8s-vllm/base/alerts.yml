@@ -13,9 +13,13 @@ groups:
         for: 5m
         annotations: { summary: "The KV cache is too small for the load: work is thrown away and redone.", runbook: "docs/runbook.md#vllmpreempting" }
       - alert: RouterRetries
-        expr: sum(rate(router_retries_total[5m])) > 0.1
+        expr: sum(rate(router_retries_total[5m])) + (sum(rate(router_rejections_total[5m])) or vector(0)) > 0.1
         for: 5m
         annotations: { summary: "Replicas keep failing requests before the first token.", runbook: "docs/runbook.md#routerretries" }
+      - alert: RouterShedding
+        expr: sum(rate(router_shed_total[10m])) > 0.02
+        for: 10m
+        annotations: { summary: "New agent turns have been refused for 10 minutes: the replicas are full and no new one has helped.", runbook: "docs/runbook.md#routershedding" }
       - alert: VLLMStalled
         expr: increase(router_stalls_total[10m]) > 0
         annotations: { summary: "A replica had work but made no token for 20 seconds while /health said 200. Its liveness probe should restart it within 3 minutes.", runbook: "docs/runbook.md#vllmstalled" }

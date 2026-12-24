@@ -1,6 +1,6 @@
 # 多副本路由：把请求送到已有 KV cache 的副本
 
-Status: Implemented（路由器、测试、kind 部署）；多副本的效果只在**模拟引擎**上测过，见第 4 节；真机双副本见第 5 节
+Status: Implemented（路由器、测试、kind 部署）；多副本和过载保护的效果只在**模拟引擎**上测过，见第 4、8 节；真机双副本见第 5 节
 
 ## English summary
 
@@ -11,6 +11,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
 - **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. With simulated engines a version that fails 30% of its requests was stopped after 13 s and a hung one after 22 s; an equally good one was kept. It cannot see answers that are fast and wrong.
+- **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. In simulation at 1.5 times the load one replica can hold, turns answered by the model within 15 s rise from 15% to 56%.
 - **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way.
 - **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
 - **Limits:** the 8-replica gain is simulated only. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
@@ -194,7 +195,8 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 | 按第一条用户消息的 hash 分流，不按请求随机分 | 一个 agent turn 的几次调用要去同一个版本，否则 prefix cache 用不上，两次调用的行为也可能不一致 |
 | 和**同一时间的旧版本**比，不和固定门槛比 | 负载高或客户端发错请求时两边都会变差，不该怪新版本 |
 | 新版本出错，重试去旧版本；旧版本出错，**不**去新版本 | 新版本不能因为旧版本有麻烦就拿到超过 5% 的流量 |
-| 4xx 也算失败 | 升级时常见的错误是新版本不认识某个旧参数。客户端自己的错误两边一样多，会抵消 |
+| 4xx 也算失败 | 升级时常见的错误是新版本不认识某个旧参数。客户端自己的错误两边都有；同一个对话反复发同一个坏请求只算一次失败（评审发现：同一客户端重试 3–5 次就能误停一个好版本，因为它每次都被分到新版本） |
+| 客户端等不及走了，也算“慢” | 新版本慢到超过客户端的 30 秒超时，就没有任何请求“完成”，第一版对此一无所知。只有等待超过旧版本中位数 2 倍才算，因为人也会随手关掉网页 |
 | 用二项检验，不用“高 5 个百分点” | 见下 |
 
 **第一版规则是错的，算过误报率才知道。** “最近 50 次里至少 3 次失败，而且比旧版本高 5 个百分点”听起来合理。但每次请求后都检查一次，偶然性就有很多次机会：两个**一样好**的版本，失败率 3% 时有 96% 会被误停。现在的规则问的是：如果新版本和旧版本一样好，出现这么多失败的概率是多少？低于 0.03% 才停。
@@ -226,7 +228,46 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 - 决定只在内存里：路由器重启后会再试一次。告警 `CanaryRolledBack` 提醒人把新版本的副本数改成 0。
 - 慢的判断不考虑负载：新版本只有一个副本，比例给太大时会因为排队而变慢。
 
-## 8. 怎么运行
+## 8. 过载保护
+
+Status: 路由器和应用 Implemented（有测试）；效果只有**仿真**，真机回放已排队。
+
+持续过载时，vLLM 不会拒绝任何请求，队伍一直变长，结果是**所有人**都超时。真机五分钟回放里，0.3 新会话/秒时只有 7–16% 的 turn 达标。
+
+```text
+应用：一个 turn 的第一次调用带上 X-Sheddable: 1
+路由器：每个健康副本都已有 10 个在途请求？ -> 429，应用马上用规则引擎回答
+        没有这个标记的请求（turn 的后续调用、其他客户端）-> 永远不拒绝
+```
+
+**初学者解释**：餐厅坐满了，门口就告诉新客人“今天请去隔壁”，而不是让他们进来等两小时。已经点了菜的客人，菜一定会上完。
+
+| 决定 | 原因 |
+|---|---|
+| 只拒绝**新 turn**，不拒绝后续调用 | 做到一半再拒绝，前面的 GPU 时间全浪费了 |
+| 由客户端标记，而不是路由器猜 | 我原来想看最后一条消息是不是 `user`，但录制的 142 次后续调用里有 15 次（自动纠错）也是。没有标记就不拒绝，默认是安全的 |
+| 429，不是 503 | 应用对 5xx 会重试，还会触发熔断；429 说明服务器是好的，只是现在不接新活 |
+| 上限 10，扩容目标 8 | 先扩容，新副本加载的几分钟里才拒绝 |
+| 被拒绝的数量也进扩容指标 | 有了上限，在途请求数不再增长，真实需求会被藏起来 |
+
+仿真，每副本 0.2 / 0.3 / 0.45 新会话/秒，600 秒，5 组到达。“达标”= 模型在 15 秒内回答，分母是**所有** turn，被拒绝的算不达标：
+
+| 副本 | 每步 | 负载 | 达标：不限 → 限 10 | 拒绝 | 接受的 turn p95：不限 → 限 10 |
+|---:|---|---:|---:|---:|---:|
+| 1 | 30 ms（默认） | 0.2 | 74% → 74% | 7% | 24 → 21 s |
+| 1 | 30 ms | 0.3 | 15% → **56%** | 24% | 125 → 24 s |
+| 1 | 30 ms | 0.45 | 0% → **38%** | 46% | 336 → 25 s |
+| 4 | 30 ms | 0.3 | 18% → **56%** | 19% | 113 → 25 s |
+| 1 | 18 ms（近似 n-gram） | 0.2 | 94% → 93% | 2% | 16 → 15 s |
+| 1 | 18 ms | 0.3 | 48% → **80%** | 12% | 71 → 18 s |
+| 4 | 18 ms | 0.45 | 0% → **56%** | 31% | 309 → 21 s |
+
+- 上限在另外 4 组到达上选的：6、8、10、12、14 里，10 在过载时接近最好，正常负载时只多拒绝几个百分点。
+- **不限的那一列偏悲观**：仿真的客户端会一直等，而真实应用等 30 秒就走，等于一种又晚又浪费的“拒绝”。真机回放会用 30 秒超时比较。
+- 它不增加吞吐，只决定让谁得到好的回答。这个目标下，被拒绝仍然算“坏”，所以长期拒绝说明该加副本（告警 `RouterShedding`）。
+- 没有按用户公平分配：一个很吵的客户端可以占满名额。应用前面有每 IP 限流。
+
+## 9. 怎么运行
 
 ### Reproduce
 
@@ -274,7 +315,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，并按 session hash 把流量固定到其中一个。
 
 6. *(L3) 仿真只用一个副本拟合，凭什么相信多副本的结论？*
-   Answer: 单副本的延迟在两组没参与拟合的回放上误差不到 7%，命中率也对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
+   Answer: 单副本：参数固定后，对 9 次五分钟回放的预测，p50 误差最大 14%，p95 最大 37%（过载时偏悲观），命中率对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
 7. *(L3) 一个引擎卡住了，`/health` 还是 200，但不出 token，怎么办？*
    Answer: 这叫 gray failure。路由器累计每个副本“有活却没有输出”的时间，满 20 秒判定卡死，把还没收到首字节的请求转走；之后每隔几秒向它要一个 token，答得出才放回。从引擎停下到转走约 23–25 秒，因为检查有间隔；应用的超时是 30 秒，所以卡死时已经等了超过约 5 秒的请求来不及救。有两个容易错的地方，我第一版都错了：（1）客户端超时比判定时间短时，每次断开都会让计时归零，卡死的副本永远不被发现，所以时间要**跨请求累计**；（2）不用流式的长回答本来就没有字节，会误杀健康的副本，所以静默 2 秒后每次检查都读引擎的 `generation_tokens_total`，它在涨就不算卡死（原来 10 秒才读一次，会把很久以前的 token 当成现在的进展，检测最多晚 10 秒）。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本仍在出 token；按请求超时会在过载时引发重试风暴。已经输出一半的流不会转走。
 8. *(L3) 为什么扩容目标是每副本 8 个在途请求？*
@@ -282,6 +323,9 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 
 9. *(L3) How does your canary decide, and how often is it wrong?*
    Answer: "After every attempt it asks how likely that many failures would be if the new version were as good as the old one, using the old version's failure rate from the same period. Below 0.03% it stops. My first rule was a fixed margin of five points. I simulated equally good versions and it stopped 96% of them at a 3% failure rate, because checking after every request gives chance many tries. The binomial rule stops 4% of those and still catches a version with 10% failures after about 47 attempts."
+
+10. *(L3) Under overload, why not just let requests queue?*
+   Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. In simulation at one and a half times capacity that takes turns within 15 seconds from 15 to 56 percent. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
 
 ### Failure modes
 

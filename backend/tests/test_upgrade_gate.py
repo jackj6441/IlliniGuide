@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from scripts.upgrade_gate import check_decisions, check_kv, kv_tokens, labelled_change, main
+from scripts.upgrade_gate import check_decisions, check_kv, check_labelled_errors, check_speed, kv_tokens, labelled_change, main
 
 
 def call(tool: str) -> dict:
@@ -65,3 +65,21 @@ def test_exit_code(tmp_path, monkeypatch, tokens, code) -> None:
         with pytest.raises(SystemExit) as stop:
             main()
         assert stop.value.code == code
+
+
+def test_labelled_runs_that_fail_everywhere_do_not_pass() -> None:
+    failed = [{"error": "timeout"}] * 3
+    assert not check_labelled_errors(failed, failed).passed
+    assert check_labelled_errors(OLD, OTHER).passed
+
+
+def replay(*medians: float | None, rate: float = 0.2) -> dict:
+    return {"levels": [{"session_rate": rate, "repeat": n, "turn_s": {"p50": value}} for n, value in enumerate(medians)]}
+
+
+def test_a_slower_version_fails() -> None:
+    assert check_speed(replay(10, 12), replay(11, 12), 10).passed
+    assert not check_speed(replay(10, 12), replay(13, 13), 10).passed
+    assert not check_speed(replay(10), replay(None), 10).passed
+    with pytest.raises(ValueError):
+        check_speed(replay(10), replay(10, rate=0.3), 10)
