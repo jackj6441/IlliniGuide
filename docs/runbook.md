@@ -20,7 +20,7 @@ More than half of the turns are bad now. Students still get answers from the rul
 
 ## AgentSLOSlowBurn
 
-More than a fifth of the turns are bad for hours. Usually the load has grown past what the replicas can hold: one 16 GB slice with n-gram speculation gives 99% within 15 s at 0.2 new conversations per second, 71% at 0.25 and 16% at 0.3 ([steady.md](../artifacts/agent_serving/steady.md)). Without n-gram it is 85% at 0.2: check that the flag is still there. Then add a replica. Many `refused` turns: see [RouterShedding](#routershedding). Not urgent.
+More than a fifth of the turns are bad for hours. Usually the load has grown past what the replicas can hold: one 16 GB slice as deployed gives 99% within 15 s at 0.2 new conversations per second, 77% at 0.25 and 28% at 0.3 ([steady.md](../artifacts/agent_serving/steady.md)). Without n-gram it is 85% at 0.2: check that the flag is still there. Then add a replica. Many `refused` turns: see [RouterShedding](#routershedding). Not urgent.
 
 ## VLLMNoReplica
 
@@ -82,5 +82,5 @@ The new version gets no more traffic; students are served by the old one. **Noth
 1. The reason is in the router log: `k logs deploy/vllm-router | grep '"canary"'`.
 2. Make it permanent: `k scale deploy/vllm-canary --replicas=0`.
 3. "attempts failed" with status 400: the new version refuses an option the application sends. Read `k logs deploy/vllm-canary` before you delete it.
-4. "median first byte": compare "GPU KV cache size" in both startup logs. With the same flags 0.35.0 has 43% less than 0.19.1 ([vllm_upgrade.md](vllm_upgrade.md)).
+4. "median first byte": compare "GPU KV cache size" in both startup logs. A new 0.35.0 server has 40% less than 0.19.1; after a restart, with the compile cache warm, 21% less ([vllm_upgrade.md](vllm_upgrade.md)).
 5. With two equally good versions that fail 3% of the requests, about 4 rollouts in 100 are stopped by chance within 500 attempts. If nothing is wrong, try again.

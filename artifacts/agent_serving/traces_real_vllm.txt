@@ -1,0 +1,82 @@
+Real vLLM 0.19.1, Qwen3-14B-AWQ on a 16 GB H200 slice, n-gram speculation, --max-num-seqs 32. Embeddings mocked.
+scripts/trace_turns.sh: the first question alone on a server that just started, then four at once.
+
+gateway: agent_turn                   6.81 s |########################################| outcome=accepted llm_calls=2
+  gateway: advisor                    0.00 s |#                                       |
+  gateway: llm_chat                   4.94 s |#############################           | prompt_tokens=2331 completion_tokens=33
+    vllm-router: route                4.90 s |#############################           | replica=http://localhost:8000 attempt=1 matched=0 blocks=16 status=200
+      vllm: llm_request               4.90 s |#############################           | prompt_tokens=2331 completion_tokens=33
+        queue                         0.48 s |###                                     |
+        prefill                       2.89 s |   #################                    |
+        decode                        1.14 s |                    #######             |
+  gateway: course_details             0.00 s |                             #          |
+  gateway: llm_chat                   1.78 s |                             ########## | prompt_tokens=2775 completion_tokens=64
+    vllm-router: route                1.78 s |                             ########## | replica=http://localhost:8000 attempt=1 matched=16 blocks=19 status=200
+      vllm: llm_request               1.77 s |                             ########## | prompt_tokens=2775 completion_tokens=64
+        queue                         0.00 s |                             #          |
+        prefill                       0.17 s |                             #          |
+        decode                        1.60 s |                              ######### |
+
+gateway: agent_turn                   4.34 s |########################################| outcome=accepted llm_calls=2
+  gateway: advisor                    0.00 s |#                                       |
+  gateway: llm_chat                   2.03 s |###################                     | prompt_tokens=2328 completion_tokens=26
+    vllm-router: route                2.02 s |###################                     | replica=http://localhost:8000 attempt=1 matched=13 blocks=16 status=200
+      vllm: llm_request               2.02 s |###################                     | prompt_tokens=2328 completion_tokens=26
+        queue                         0.00 s |#                                       |
+        prefill                       0.16 s |##                                      |
+        decode                        1.85 s | #################                      |
+  gateway: course_details             0.00 s |                   #                    |
+  gateway: llm_chat                   2.27 s |                   #####################| prompt_tokens=2537 completion_tokens=46
+    vllm-router: route                2.27 s |                   #####################| replica=http://localhost:8000 attempt=1 matched=16 blocks=18 status=200
+      vllm: llm_request               2.27 s |                   #####################| prompt_tokens=2537 completion_tokens=46
+        queue                         0.00 s |                   #                    |
+        prefill                       0.10 s |                   #                    |
+        decode                        2.14 s |                   #################### |
+
+gateway: agent_turn                   6.42 s |########################################| outcome=accepted llm_calls=2
+  gateway: advisor                    0.01 s |#                                       |
+  gateway: llm_chat                   2.27 s |##############                          | prompt_tokens=2490 completion_tokens=33
+    vllm-router: route                2.26 s |##############                          | replica=http://localhost:8000 attempt=1 matched=13 blocks=16 status=200
+      vllm: llm_request               2.26 s |##############                          | prompt_tokens=2490 completion_tokens=33
+        queue                         0.00 s |#                                       |
+        prefill                       0.66 s |####                                    |
+        decode                        1.44 s |    #########                           |
+  gateway: course_details             0.00 s |              #                         |
+  gateway: llm_chat                   4.11 s |              ##########################| prompt_tokens=3032 completion_tokens=113
+    vllm-router: route                4.10 s |              ##########################| replica=http://localhost:8000 attempt=1 matched=16 blocks=20 status=200
+      vllm: llm_request               4.10 s |              ##########################| prompt_tokens=3032 completion_tokens=113
+        queue                         0.00 s |              #                         |
+        prefill                       0.25 s |              ##                        |
+        decode                        3.82 s |               ######################## |
+
+gateway: agent_turn                   6.35 s |########################################| outcome=accepted llm_calls=2
+  gateway: advisor                    0.02 s |#                                       |
+  gateway: llm_chat                   3.32 s |#####################                   | prompt_tokens=3908 completion_tokens=58
+    vllm-router: route                3.31 s |#####################                   | replica=http://localhost:8000 attempt=1 matched=12 blocks=27 status=200
+      vllm: llm_request               3.30 s |#####################                   | prompt_tokens=3908 completion_tokens=58
+        queue                         0.00 s |#                                       |
+        prefill                       1.33 s |########                                |
+        decode                        1.82 s |        ###########                     |
+  gateway: search_courses             0.01 s |                     #                  |
+  gateway: llm_chat                   2.96 s |                     ###################| prompt_tokens=4573 completion_tokens=95
+    vllm-router: route                2.96 s |                     ###################| replica=http://localhost:8000 attempt=1 matched=27 blocks=31 status=200
+      vllm: llm_request               2.96 s |                     ###################| prompt_tokens=4573 completion_tokens=95
+        queue                         0.00 s |                     #                  |
+        prefill                       0.27 s |                     ##                 |
+        decode                        2.67 s |                       #################|
+
+gateway: agent_turn                   7.78 s |########################################| outcome=accepted llm_calls=2
+  gateway: advisor                    0.04 s |#                                       |
+  gateway: llm_chat                   2.86 s |###############                         | prompt_tokens=3374 completion_tokens=45
+    vllm-router: route                2.86 s |###############                         | replica=http://localhost:8000 attempt=1 matched=13 blocks=22 status=200
+      vllm: llm_request               2.85 s |###############                         | prompt_tokens=3374 completion_tokens=45
+        queue                         0.66 s |###                                     |
+        prefill                       0.77 s |   ####                                 |
+        decode                        1.27 s |       #######                          |
+  gateway: search_courses             0.01 s |               #                        |
+  gateway: llm_chat                   4.84 s |               #########################| prompt_tokens=3973 completion_tokens=333
+    vllm-router: route                4.84 s |               #########################| replica=http://localhost:8000 attempt=1 matched=22 blocks=26 status=200
+      vllm: llm_request               4.84 s |               #########################| prompt_tokens=3973 completion_tokens=333
+        queue                         0.00 s |               #                        |
+        prefill                       0.26 s |               #                        |
+        decode                        4.56 s |                ####################### |
