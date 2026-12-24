@@ -120,7 +120,8 @@ def main() -> None:
         return [json.loads(line) for line in path.read_text().splitlines()]
 
     reference = read(args.reference)
-    print(table({path.stem: compare(reference, read(path)) for path in args.candidates}))
+    # The matrix names every file answers_N.jsonl, so the directory is part of the name.
+    print(table({f"{path.parent.name}/{path.stem}": compare(reference, read(path)) for path in args.candidates}))
 
 
 if __name__ == "__main__":
