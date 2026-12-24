@@ -25,6 +25,7 @@ GPU numbers come from vLLM 0.19.1 on a 16 GB MIG slice (1/7) of an H200.
 |---|---|---|
 | Which vLLM settings help an agent workload? | Recorded agent turns replayed against 7 configurations: n-gram speculation cut the median turn from 8.8 to 6.1 s (−2.7 ± 1.1 s, 3 paired repeats) and at higher load raised turns within 15 s from 56% to 76%. EAGLE-3 decoded faster but halved the KV cache; KV offloading and priority scheduling had no detectable effect | [agent_serving.md](docs/agent_serving.md) |
 | Which routing policy for several replicas? | **Simulated engines**, 8 replicas: turns within 15 s go from 42% (round-robin) and 62% (least-loaded) to 82% (prefix-aware, bounded load). **Two real replicas** on one GPU: the cache hit rates match the simulation, but prefix-aware and least-loaded latency cannot be told apart (p50 −0.6 ± 0.8 s) | [router.md](docs/router.md) |
+| Is a new vLLM version safe to deploy? | 0.19.1 → 0.35.0, same flags: 43% less KV cache, and forced tool calls chose a different tool in 26% of cases, traced to a changed output constraint (one switch restores 99% agreement). Quality on 60 labelled questions was the same | [vllm_upgrade.md](docs/vllm_upgrade.md) |
 | What to do when the KV cache is full? | Qwen3-8B, 64 streams: an FP8 KV cache (2.3× the tokens) removed 82 preemptions, +32% throughput, median time to first token 3.8 → 0.93 s; time per token got worse (45 → 58 ms). Calibrating the scales made no speed difference and little quality difference on this model | [inference report](docs/inference_optimization_report.md) |
 | Why did online FP8 produce garbage? | Traced to vLLM overwriting loaded biases (36 of 36 layers), proven with a one-condition patch. Already fixed upstream in 0.21.0 | [§3.2](docs/inference_optimization_report.md) |
 | Can a custom CUDA kernel help? | Fused SwiGLU + FP8 quantization as a vLLM plugin: 2.2–2.4× over the two kernels, but only 4% of prefill end to end | [fused_ops.md](docs/fused_ops.md) |
@@ -48,7 +49,7 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 
 | Topic | Documents |
 |---|---|
-| Serving | [router and Kubernetes](docs/router.md), [agent load study](docs/agent_serving.md), [inference report](docs/inference_optimization_report.md), [fused CUDA operator](docs/fused_ops.md), [serving design](docs/llm_serving_design.md) |
+| Serving | [router and Kubernetes](docs/router.md), [agent load study](docs/agent_serving.md), [vLLM upgrade study](docs/vllm_upgrade.md), [scheduler plugin](docs/scheduler_overtaking.md), [inference report](docs/inference_optimization_report.md), [fused CUDA operator](docs/fused_ops.md), [serving design](docs/llm_serving_design.md) |
 | Application | [architecture](docs/architecture.md), [LLM agent](docs/llm_agent.md), [rules engine](docs/advisor_engine.md), [RAG](docs/rag_design.md), [tools](docs/tool_calling_design.md), [data sources](docs/data_sources.md) |
 | Operation | [Compose and Kubernetes](docs/deployment.md), [AWS](docs/deployment_aws.md), [vLLM on ICRN](docs/vllm_setup.md), [PostgreSQL on ICRN](docs/postgres_icrn_setup.md) |
 | Project | [v2 requirements](docs/prd_v2.md), [v1 evidence](docs/launch_v1_report.md), [roadmap](docs/todo_roadmap.md), [SOP](PROJECT_SOP.md), [agent rules](AGENTS.md) |

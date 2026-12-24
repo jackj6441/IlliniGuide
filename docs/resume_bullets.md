@@ -6,6 +6,7 @@ Each number has a document behind it. Keep the words "simulated", "slice" and "k
 
 - Built an agent-workload benchmark for vLLM that records multi-call agent turns and replays them as open-loop traffic with paired comparisons; found decode, not prefill, to be the bottleneck and cut median turn latency 31% (8.8 → 6.1 s) with n-gram speculative decoding on a 16 GB H200 slice.
 - Wrote a prefix-aware router for vLLM replicas (bounded load, retry before the first byte, stall detection); in simulation with 8 replicas it raised turns within a 15 s target from 62% to 82% over least-loaded routing. Checked the simulated cache hit rates against two real replicas (within 2 points).
+- Built an upgrade gate that replays recorded agent calls against two vLLM versions; before a 0.19 → 0.35 upgrade it caught 43% less KV cache and different tool choices in 26% of forced calls, which I traced to a changed output constraint.
 - Tested router and KEDA autoscaling on Kubernetes (kind, simulated engines) with fault injection; found and fixed a scale-down triggered by lost metrics.
 - Traced garbage output of vLLM's online FP8 quantization to layer biases overwritten during weight loading and proved it with a one-condition patch.
 - Removed KV-cache preemption at 64 concurrent streams with an FP8 KV cache (2.3× capacity, +32% throughput on Qwen3-8B).
@@ -21,6 +22,7 @@ Each number has a document behind it. Keep the words "simulated", "slice" and "k
 | Bullet | What to say unasked |
 |---|---|
 | n-gram | 3 paired repeats, −2.7 ± 1.1 s; one model, one slice; a 3B model on another workload got slower |
+| upgrade gate | the new choices are different, not worse: 55 of 60 labelled questions right in both versions. One model, 123 forced calls |
 | router | on two real replicas sharing one GPU, latency was the same as least-loaded within the noise (−0.6 ± 0.8 s); the 8-replica gain is only simulated, and shrinks to +3 points at 4 replicas if prefill is twice as fast |
 | FP8 KV | calibration did not matter for speed; time per token rose from 45 to 58 ms |
 | online FP8 | already fixed upstream in 0.21.0 when I found it |
