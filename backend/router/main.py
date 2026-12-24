@@ -10,6 +10,10 @@ A request that fails before the first response byte goes to another replica, but
 only once if the first one may have started it: a prompt that crashes its engine
 must not visit every replica. After the first byte the client has part of an
 answer, so an error is passed on.
+
+ROUTER_CANARY_REPLICAS (or ROUTER_CANARY_DISCOVER) with ROUTER_CANARY_SHARE=0.05
+sends 5% of the agent turns to a new version until router/canary.py stops it.
+The decision is kept in memory: a restarted router tries the canary again.
 """
 
 from __future__ import annotations
@@ -23,13 +27,15 @@ import socket
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from prometheus_client import CollectorRegistry, Counter, Gauge, generate_latest
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 from starlette.types import Receive, Scope, Send
 
+from router.canary import CANARY, STABLE, Canary
 from router.policy import Picker, Replica, prefix_hashes
 
 HEALTH_INTERVAL_S = 2.0
@@ -68,6 +74,12 @@ class Metrics:
         self.matched = Counter("router_matched_blocks_total", "Blocks the chosen replica had probably cached.", registry=self.registry)
         self.stalls = Counter("router_stalls_total", "Replica taken out: work, but no output.", ("replica",), registry=self.registry)
         self.rejected = Counter("router_rejections_total", "Answered 503: no replica answered.", registry=self.registry)
+        self.first_byte = Histogram(
+            "router_first_byte_seconds", "From sending a request to the first body byte.", ("version",),
+            buckets=(0.1, 0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 60), registry=self.registry,
+        )
+        self.canary = Gauge("router_canary_active", "1 while the new version gets its share.", registry=self.registry)
+        self.rollbacks = Counter("router_canary_rollbacks_total", "The new version was stopped.", registry=self.registry)
         self.inflight = Gauge("router_inflight", "Requests in flight.", ("replica",), registry=self.registry)
         self.up = Gauge("router_replica_up", "1 when the replica takes traffic.", ("replica",), registry=self.registry)
 
@@ -127,10 +139,15 @@ async def discover(target: str) -> list[str]:
     return sorted({f"http://{address[0]}:{address[1]}" for *_, address in found})
 
 
-def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = None, target: str = "") -> FastAPI:
+def create_app(
+    picker: Picker | None = None, client: httpx.AsyncClient | None = None, target: str = "", canary: Canary | None = None
+) -> FastAPI:
     target = target or os.getenv("ROUTER_DISCOVER", "")
+    canary_target = os.getenv("ROUTER_CANARY_DISCOVER", "")
+    canary = canary or Canary(float(os.getenv("ROUTER_CANARY_SHARE", "0")))
     picker = picker or picker_from_env()
     metrics = Metrics()
+    metrics.canary.set(canary.share > 0)
     http = client or httpx.AsyncClient(
         timeout=httpx.Timeout(None, connect=2.0), limits=httpx.Limits(max_connections=None, max_keepalive_connections=256)
     )
@@ -233,14 +250,20 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        async def lookup(name: str, canary: bool) -> list[str]:
+            if name:
+                try:
+                    # A lookup that hangs must not stop the health checks below.
+                    return await asyncio.wait_for(discover(name), DISCOVER_S)
+                except (OSError, TimeoutError):  # no ready pod, or DNS is down: keep what works
+                    pass
+            return [r.url for r in picker.replicas if r.canary == canary]
+
         async def refresh() -> None:
-            try:
-                # A lookup that hangs must not stop the health checks below.
-                urls = await asyncio.wait_for(discover(target), DISCOVER_S)
-            except (OSError, TimeoutError):  # no ready pod, or DNS is down: keep what works
-                return
-            gone = [r for r in picker.replicas if r.url not in urls]
-            picker.update(urls)
+            before = picker.replicas
+            urls, new = await asyncio.gather(lookup(target, False), lookup(canary_target, True))
+            picker.update(urls, new)
+            gone = [r for r in before if r not in picker.replicas]
             for replica in gone:
                 drop(metrics.up, replica)
                 if not replica.inflight:
@@ -248,7 +271,7 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
 
         async def watch() -> None:
             while True:
-                if target:
+                if target or canary_target:
                     await refresh()
                 await asyncio.gather(*(check(r) for r in picker.replicas))
                 await asyncio.sleep(HEALTH_INTERVAL_S)
@@ -261,8 +284,16 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
     app = FastAPI(title="vLLM router", lifespan=lifespan)
     app.state.ready = False
 
-    def finish(replica: Replica, status: str) -> None:
+    def finish(replica: Replica, status: str, first_byte_s: float | None = None) -> None:
         replica.ended(time.monotonic())
+        version = CANARY if replica.canary else STABLE
+        if first_byte_s is not None:
+            metrics.first_byte.labels(version).observe(first_byte_s)
+        # A refused request (4xx) counts: a new version may not know an old option.
+        if status != "cancelled" and (reason := canary.record(version, status.isdigit() and int(status) < 400, first_byte_s)):
+            log.warning(json.dumps({"canary": "rolled back", "reason": reason}))
+            metrics.canary.set(0)
+            metrics.rollbacks.inc()
         if status.isdigit() and int(status) < 500:
             replica.request_failures = 0
         metrics.inflight.labels(replica.url).set(replica.inflight)
@@ -281,22 +312,23 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
         try:
             body = json.loads(raw)
             chain = prefix_hashes(body)
+            try_new = canary.group(body) == CANARY
         except (ValueError, AttributeError, TypeError):
             return JSONResponse({"error": "the body must be a chat completion request"}, 400)
         headers = {k: v for k, v in request.headers.items() if k in ("content-type", "authorization", "x-request-id")}
         gone = asyncio.create_task(client_gone(request))
         try:
-            return await route(raw, chain, headers, gone)
+            return await route(raw, chain, headers, gone, try_new)
         finally:
             gone.cancel()
 
-    async def route(raw: bytes, chain: list[bytes], headers: dict[str, str], gone: asyncio.Task[None]) -> Response:
+    async def route(raw: bytes, chain: list[bytes], headers: dict[str, str], gone: asyncio.Task[None], try_new: bool) -> Response:
         tried: list[Replica] = []
         sent = 0
         # Text from the client: keep only what an id needs, and not too much.
         request_id = re.sub(r"[^\w.-]", "", headers.get("x-request-id", ""))[:80] or None
-        while sent < MAX_SENT and (replica := picker.pick(chain, tried)) is not None:
-            tried.append(replica)
+        while sent < MAX_SENT and (replica := picker.pick(chain, tried, try_new and not tried)) is not None:
+            tried.append(replica)  # a second try goes to the old version
             metrics.blocks.inc(len(chain))
             matched = replica.matched(chain)
             metrics.matched.inc(matched)
@@ -348,7 +380,8 @@ def create_app(picker: Picker | None = None, client: httpx.AsyncClient | None = 
                 continue
             if upstream.status_code >= 500:
                 request_failed(replica)
-            return RelayResponse(upstream, first, rest, replica, finish, request_failed)
+            done = partial(finish, first_byte_s=time.monotonic() - sent_at)
+            return RelayResponse(upstream, first, rest, replica, done, request_failed)
         metrics.rejected.inc()
         return JSONResponse({"error": "no replica can take the request"}, 503, headers={"Retry-After": "2"})
 
@@ -388,7 +421,8 @@ def picker_from_env() -> Picker:
     urls = [u.strip().rstrip("/") for u in os.getenv("ROUTER_REPLICAS", "").split(",") if u.strip()]
     if not urls and not os.getenv("ROUTER_DISCOVER"):
         raise RuntimeError("set ROUTER_REPLICAS or ROUTER_DISCOVER")
+    new = [u.strip().rstrip("/") for u in os.getenv("ROUTER_CANARY_REPLICAS", "").split(",") if u.strip()]
     capacity = int(os.getenv("ROUTER_CAPACITY_BLOCKS", "4096"))
     return Picker(
-        [Replica(url, capacity) for url in urls], os.getenv("ROUTER_POLICY", "prefix"), float(os.getenv("ROUTER_LOAD_FACTOR", "1.05")), capacity
+        [Replica(url, capacity, canary=url in new) for url in (*urls, *new)], os.getenv("ROUTER_POLICY", "prefix"), float(os.getenv("ROUTER_LOAD_FACTOR", "1.05")), capacity
     )

@@ -1,0 +1,8 @@
+# One set of vLLM servers. Used by ../base, and once more by ../canary.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vllm
+resources: [vllm.yaml]
+configMapGenerator:
+  - name: vllm-liveness
+    files: [liveness.py]

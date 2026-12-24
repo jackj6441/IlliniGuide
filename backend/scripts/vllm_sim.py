@@ -9,7 +9,8 @@ the step time is a formula, so results show what a *policy* does. They are not
 GPU performance and must be labelled "simulated".
 
 Settings: SIM_KV_TOKENS, SIM_STEP_MS, SIM_SEQ_MS, SIM_PREFILL_TOK_S,
-SIM_STARTUP_S (weight loading: /health answers 503 until it is over).
+SIM_STARTUP_S (weight loading: /health answers 503 until it is over),
+SIM_FAIL_RATE (this share of the requests gets a 500, for failure tests).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import random
 from collections import OrderedDict, deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -243,6 +245,7 @@ def needs_grammar(body: dict[str, Any]) -> bool:
 def create_app() -> FastAPI:
     engine, work, hung = Engine(Settings.from_env()), asyncio.Event(), asyncio.Event()
     ready_at = monotonic() + float(os.getenv("SIM_STARTUP_S", "0"))
+    fail_rate = float(os.getenv("SIM_FAIL_RATE", "0"))
 
     async def run() -> None:
         while not hung.is_set():
@@ -289,6 +292,8 @@ def create_app() -> FastAPI:
     async def chat(body: dict[str, Any]) -> Response:
         if monotonic() < ready_at:
             return JSONResponse({"error": "loading"}, 503)
+        if random.random() < fail_rate:
+            return JSONResponse({"error": "simulated failure"}, 500)
         length = len(prompt_text(body)) // CHARS_PER_TOKEN + 1
         chain = prefix_hashes(body, BLOCK_TOKENS * CHARS_PER_TOKEN)
         seq = Sequence(chain, length, int(body.get("max_tokens") or 64), grammar=needs_grammar(body))

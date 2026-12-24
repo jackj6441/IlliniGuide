@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).parents[2] / "infra/k8s-vllm/base/liveness.py"
+SCRIPT = Path(__file__).parents[2] / "infra/k8s-vllm/engine/liveness.py"
 
 
 @pytest.fixture
