@@ -1,19 +1,17 @@
 """Compare routing policies on SIMULATED replicas, in virtual time.
 
-    python -m scripts.router_sim trace.json.gz --replicas 2,4,8
+    python -m scripts.router_sim ../artifacts/agent_serving/trace_shape.json --replicas 2,4,8
 
-Uses the router's real policy code and a recorded agent trace; only the engines
-are simulated (scripts/vllm_sim.py). Every policy gets the same sessions. It
-answers "which policy, and does that change with the number of replicas?", not
-"how fast is the GPU?".
+Uses the router's real policy code and a recorded agent trace, or its published
+shape (scripts/trace_shape.py); only the engines are simulated (scripts/vllm_sim.py).
+Every policy gets the same sessions. It answers "which policy, and does that change
+with the number of replicas?", not "how fast is the GPU?".
 """
 
 from __future__ import annotations
 
 import argparse
-import gzip
 import heapq
-import json
 import random
 from collections.abc import Generator
 from concurrent.futures import ProcessPoolExecutor
@@ -23,6 +21,7 @@ from typing import Any
 
 from router.policy import BLOCK_CHARS, POLICIES, Picker, Replica, prefix_hashes, prompt_text
 from scripts.agent_bench import ReplayConfig, session_plan, tagged
+from scripts.trace_shape import load
 from scripts.vllm_bench import mean_and_ci, percentile
 from scripts.vllm_sim import BLOCK_TOKENS, Engine, Sequence, Settings, needs_grammar
 
@@ -137,7 +136,7 @@ def main() -> None:
     parser.add_argument("--overtake", type=int, default=0, help="see Settings.overtake in vllm_sim")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    trace = json.loads(gzip.decompress(args.trace.read_bytes()))
+    trace = load(args.trace)
     cases = [(n, float(r), p) for n in map(int, args.replicas.split(",")) for r in args.rate_per_replica.split(",") for p in args.policies.split(",")]
     settings = Settings(args.kv_tokens, args.step_ms, args.seq_ms, args.prefill_tok_s, args.overtake)
     rows = [f"SIMULATED engines, real routing code. Mean ± 95% interval over {args.repeats} arrival sequences of {args.duration:g} s "
