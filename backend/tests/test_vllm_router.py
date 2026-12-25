@@ -629,6 +629,56 @@ async def test_a_stalled_replica_comes_back_only_when_it_makes_a_token(monkeypat
         assert not replica.must_answer
 
 
+def failing(kind: str) -> httpx.Response:
+    if kind == "500":
+        return httpx.Response(500, stream=Stream([b"{}"]))
+    return httpx.Response(200, stream=Stream([b'data: {"error": {"message": "x", "code": 500}}\n\ndata: [DONE]\n\n']))
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["500", "stream error"])
+async def test_a_failing_replica_is_tested_with_our_own_request_first(monkeypatch, kind) -> None:
+    fast(monkeypatch, EJECT_S=0.02)
+    broken, users, keys = True, [], set()
+    monkeypatch.setenv("VLLM_API_KEY", "k")
+
+    def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            keys.add(request.headers.get("authorization"))
+            return httpx.Response(200, json={"data": [{"id": "m"}]})
+        if request.url.path != "/v1/chat/completions":
+            return httpx.Response(200)
+        if json.loads(request.content).get("max_tokens") != 1:
+            users.append(request.url.host)
+        if request.url.host == "a" and broken:
+            return failing(kind)
+        return httpx.Response(200, stream=Stream([b"data: {}\n\n"]))
+
+    bad, good = Replica("http://a"), Replica("http://b")
+    app = create_app(Picker([bad, good], "least_loaded"), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client, asyncio.timeout(5):
+        for _ in range(40):  # many times EJECT_S, with /health at 200
+            await client.post("/v1/chat/completions", json=chat("hi"))
+            await asyncio.sleep(0.005)
+        assert users.count("a") == 3 and not bad.healthy
+        broken = False
+        while not bad.healthy:
+            await asyncio.sleep(0.01)
+    assert keys == {"Bearer k"}
+
+
+@pytest.mark.anyio
+async def test_without_the_api_key_health_decides(monkeypatch) -> None:
+    fast(monkeypatch, EJECT_S=0.02)
+    monkeypatch.delenv("VLLM_API_KEY", raising=False)
+    replica = Replica("http://a", healthy=False, must_answer=True)
+    server = httpx.MockTransport(lambda request: httpx.Response(200 if request.url.path == "/health" else 401))
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=server))
+    async with app.router.lifespan_context(app), asyncio.timeout(5):
+        while not replica.healthy:
+            await asyncio.sleep(0.01)
+
+
 @pytest.mark.anyio
 async def test_router_pods_share_the_limit_and_take_over_that_of_a_lost_one(monkeypatch) -> None:
     fast(monkeypatch, STALL_S=60)  # the requests in flight here never end
