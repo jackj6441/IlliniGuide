@@ -72,8 +72,11 @@ async def measure(name: str, replicas: int, rates: list[float], seconds: float, 
         if name in OWN:
             router = start(uvicorn("router.main:create_app", ROUTER), ROUTER_REPLICAS=",".join(engines), ROUTER_POLICY=name, ROUTER_CAPACITY_BLOCKS="228")
         else:
-            router = start(["vllm-router", "--host", "127.0.0.1", "--port", str(ROUTER), "--worker-urls", *engines, "--log-level", "warn", *OFFICIAL[name]])
+            router = start(["vllm-router", "--host", "127.0.0.1", "--port", str(ROUTER), "--worker-urls", *engines, "--log-level", "warning", *OFFICIAL[name]])
         processes.append(router)
+        await asyncio.sleep(3)
+        if router.poll() is not None:
+            raise RuntimeError(f"{name} stopped at once")
         await up(f"http://127.0.0.1:{ROUTER}/v1/models")
         config = ReplayConfig(
             base_url=f"http://127.0.0.1:{ROUTER}", session_rates=[rate * replicas for rate in rates], duration_s=seconds, ramp_s=0 if hang_at else seconds / 6,
@@ -97,7 +100,10 @@ async def measure(name: str, replicas: int, rates: list[float], seconds: float, 
         await hanging
         async with httpx.AsyncClient() as client:
             texts = [(await client.get(f"{url}/metrics")).text for url in engines]
+            own = await client.get(f"http://127.0.0.1:{ROUTER if name in OWN else 29000}/metrics")
         prompts = [sum(float(line.split()[-1]) for line in text.splitlines() if line.startswith("vllm:prompt_tokens_total")) for text in texts]
+        # Why the router chose as it did: kept in the file, not in the table.
+        summary["router_metrics"] = [line for line in own.text.splitlines() if not line.startswith("#") and "_bucket" not in line]
         summary["prompt_share_pct"] = sorted((round(100 * p / sum(prompts)) for p in prompts), reverse=True)
         if hang_at is not None:
             failed = [t for t in turns if any(c["error"] for c in t["calls"])]
