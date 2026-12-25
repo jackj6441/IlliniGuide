@@ -140,13 +140,20 @@ class Picker:
         for replica in self.replicas:  # an address can be used again by another pod
             replica.canary = replica.url in canary
 
-    def full(self, max_inflight: int) -> bool:
-        """Every replica that takes traffic has this many requests. 0 means no limit."""
+    def full(self, max_inflight: int, canary: bool = False) -> bool:
+        """Every replica that would take this request has this many. 0 means no limit."""
         stable = [r for r in self.replicas if not r.canary]
+        ready = [r for r in stable if r.healthy]
+        if not max_inflight:
+            return False
+        if canary:  # as in pick(): the new version if it is up, else the old one
+            ready = [r for r in self.replicas if r.canary and r.healthy] or ready
+        if ready:
+            return all(r.inflight >= max_inflight for r in ready)
         # With none healthy, pick() uses them all. Without the limit the queue would
         # then grow until no replica can pass a check: a short fault would never end.
-        ready = [r for r in stable if r.healthy] or stable
-        return bool(max_inflight and ready) and all(r.inflight >= max_inflight for r in ready)
+        # "Any", because a dead one stays at zero requests for ever.
+        return any(r.inflight >= max_inflight for r in stable)
 
     def pick(self, chain: Sequence[bytes], exclude: Sequence[Replica] = (), canary: bool = False) -> Replica | None:
         """The replica to use, or None when all were tried. A canary request may

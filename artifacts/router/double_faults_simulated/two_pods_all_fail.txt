@@ -1,0 +1,7 @@
+SCENARIO {"pods": 2, "kinds": ["ok", "ok"], "rate": 5, "dur": 120, "bursts": [[30, 8, [0, 1]]]}
+t inflight up: 0:0/0UU 10:10/9UU 20:11/10UU 30:11/7UU 40:9/9.. 50:10/11UU 60:8/10UU 70:8/9UU 80:8/8UU 90:10/8UU 100:10/9UU 110:10/10UU 120:9/10UU
+  0-30s: 176 turns {'shed': 108, 'in15': 61, 'late': 1, 'failed': 6}
+  30-60s: 161 turns {'failed': 45, 'shed': 66, 'in15': 46, 'late': 4}
+  60-90s: 141 turns {'shed': 85, 'in15': 56}
+  90-120s: 165 turns {'shed': 93, 'in15': 70, 'late': 2}
+  seconds up per replica [106, 104] of 120 max inflight 12 end state [(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)] canary ['', '']

@@ -34,6 +34,7 @@ import os
 import re
 import socket
 import time
+from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from functools import partial
@@ -68,6 +69,8 @@ DISCOVER_S = 1.0
 # A request that was sent may have reached the engine. Try it this often in total;
 # refused connections don't count.
 MAX_SENT = 2
+# Remember this many requests that failed, to tell a bad request from a bad replica.
+MAX_SUSPECTS = 1000
 MAX_BODY_BYTES = 4_000_000
 # httpcore looks at every idle connection, with a system call each, whenever a request
 # starts or ends. With 256 of them that took 40% of the time at 120 requests/s, and the
@@ -80,8 +83,9 @@ _PROGRESS = re.compile(r"^vllm:(?:generation|prompt)_tokens_total\{.*\} (\S+)$",
 _STREAM_ERROR = re.compile(rb'(?:^|\n)data: ?\{"(?:error"|object": ?"error")')
 # A broken request says nothing about the replica, also when vLLM notices it late.
 _CLIENT_ERROR = re.compile(rb'"code": ?4\d\d')
-# The replica is alive but can't serve this request now; another one may.
-RETRY_STATUS = {502, 503, 504}
+# Another replica may serve it. 500 too: that is what vLLM answers when its engine
+# process has died (EngineDeadError).
+RETRY_STATUS = {500, 502, 503, 504}
 log = logging.getLogger("uvicorn.error")  # the logger that uvicorn always shows
 
 
@@ -237,11 +241,21 @@ def create_app(
         if isinstance(error, httpx.ConnectError) or replica.failures >= MAX_FAILURES:
             set_health(replica, False)
 
-    def request_failed(replica: Replica, error: Exception | None = None) -> None:
+    # Where a request failed first; None once it failed on a second replica too.
+    suspects: OrderedDict[int, Replica | None] = OrderedDict()
+
+    def request_failed(replica: Replica, error: Exception | None = None, request: int = 0) -> None:
         """Counted apart from the checks: a passing /health must not clear these."""
         if isinstance(error, httpx.ConnectError):
             set_health(replica, False)
             return
+        # One bad request that its client repeats must not take out every replica. Two
+        # broken replicas can't hide behind this: each is the first for some requests.
+        if suspects.setdefault(request, replica) is not replica:
+            suspects[request] = None
+            return
+        if len(suspects) > MAX_SUSPECTS:
+            suspects.popitem(last=False)
         replica.request_failures += 1
         if replica.request_failures >= MAX_FAILURES:
             replica.request_failures = MAX_FAILURES - 1
@@ -359,7 +373,7 @@ def create_app(
 
     def finish(
         replica: Replica, status: str, conversation: bytes, span: Span,
-        first_byte_s: float | None = None, waited_s: float | None = None, last_resort: bool = False,
+        first_byte_s: float | None = None, waited_s: float | None = None, last_resort: bool = False, request: int = 0,
     ) -> None:
         """waited_s: how long the client waited before it left without a byte.
         last_resort: it was sent while the replica was out, because all were."""
@@ -383,6 +397,7 @@ def create_app(
             metrics.canary.set(0)
             metrics.rollbacks.inc()
         if status.isdigit() and int(status) < 500:
+            suspects.pop(request, None)
             replica.request_failures = 0
             if last_resort and int(status) < 400:
                 # A whole answer proves more than our own test request, which a busy
@@ -407,7 +422,7 @@ def create_app(
             conversation = canary.conversation(body)
         except (ValueError, AttributeError, TypeError):
             return JSONResponse({"error": "the body must be a chat completion request"}, 400)
-        if request.headers.get("x-sheddable") == "1" and picker.full(math.ceil(max_inflight / peers)):
+        if request.headers.get("x-sheddable") == "1" and picker.full(math.ceil(max_inflight / peers), canary.group(conversation) == CANARY):
             metrics.shed.inc()
             return JSONResponse({"error": "the model servers are full; no new work now"}, 429, headers={"Retry-After": "5"})
         headers = {k: v for k, v in request.headers.items() if k in ("content-type", "authorization", "x-request-id", "traceparent", "tracestate")}
@@ -419,6 +434,7 @@ def create_app(
 
     async def route(raw: bytes, chain: list[bytes], headers: dict[str, str], gone: asyncio.Task[None], conversation: bytes) -> Response:
         try_new = canary.group(conversation) == CANARY
+        request, answer = hash(raw), None
         tried: list[Replica] = []
         sent = 0
         # Text from the client: keep only what an id needs, and not too much.
@@ -469,7 +485,7 @@ def create_app(
                 replica.made_progress(time.monotonic())
             except httpx.HTTPError as exc:
                 finish(replica, "error", conversation, span)
-                request_failed(replica, exc)
+                request_failed(replica, exc, request)
                 if isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
                     sent -= 1
                 continue
@@ -482,12 +498,16 @@ def create_app(
             if upstream.status_code in RETRY_STATUS:
                 await upstream.aclose()
                 finish(replica, str(upstream.status_code), conversation, span)
-                request_failed(replica)
+                request_failed(replica, request=request)
+                if upstream.status_code == 500:  # its reason, in case the next one fails too
+                    answer = Response(first, 500, media_type=upstream.headers.get("content-type"), headers={"x-routed-to": replica.url})
                 continue
             if upstream.status_code >= 500:
-                request_failed(replica)
-            done = partial(finish, conversation=conversation, span=span, first_byte_s=time.monotonic() - sent_at, last_resort=last_resort)
-            return RelayResponse(upstream, first, rest, replica, done, request_failed)
+                request_failed(replica, request=request)
+            done = partial(finish, conversation=conversation, span=span, first_byte_s=time.monotonic() - sent_at, last_resort=last_resort, request=request)
+            return RelayResponse(upstream, first, rest, replica, done, partial(request_failed, request=request))
+        if answer:
+            return answer
         metrics.rejected.inc()
         return JSONResponse({"error": "no replica can take the request"}, 503, headers={"Retry-After": "2"})
 

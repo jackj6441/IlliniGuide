@@ -39,6 +39,18 @@ about eight times the 16 GB slice. The rows below the first six per trace change
 | toolagent | 700,000 | 10,000 | prefix:1.05 | 1.50 ± 0.09 | – | 10.4 at 1.25x | 44% |
 | toolagent | 700,000 | 10,000 | llmd | 1.88 ± 0.10 | +25 ± 5% | 9.7 at 1.25x | 46% |
 | toolagent | 700,000 | 10,000 | work:3000 | 2.03 ± 0.01 | +36 ± 8% | 6.1 at 1.25x | 47% |
+| conversation | 700,000 | 40,000 | prefix:1.05 | 6.97 ± 0.40 | – | 5.1 at 6x | 19% |
+| conversation | 700,000 | 40,000 | llmd | 7.19 ± 0.17 | +3 ± 4% | 3.7 at 6x | 19% |
+| conversation | 700,000 | 40,000 | work:3000 | 7.21 ± 0.15 | +4 ± 5% | 2.7 at 6x | 19% |
+| toolagent | 700,000 | 40,000 | prefix:1.05 | 7.35 ± 0.18 | – | 5.8 at 7x | 45% |
+| toolagent | 700,000 | 40,000 | llmd | 7.58 ± 0.38 | +3 ± 3% | 4.1 at 7x | 46% |
+| toolagent | 700,000 | 40,000 | work:3000 | 7.47 ± 0.43 | +2 ± 3% | 2.8 at 7x | 45% |
+
+**What the result depends on** (a reviewer's points, checked):
+
+- The assumed prefill speed. At 40,000 tokens/s, added after the other rows, `work` and `prefix` carry the same load within the noise; only the p99 of the first token still differs.
+- The goal of 90%. With 80% in time `work` carries 4 and 2% more, with 95% 32 and 15% more.
+- Staying below capacity. Past it `work` is worse. In time at 4.5 times the recorded rate: 33% (`prefix`), 23% (`llmd`), 21% (`work`) for conversation, and 61, 68 and 46% for toolagent. No run here refuses requests, which is what should happen at such a load.
 
 Settings were chosen on part 0 only (four to six values per policy; `llmd` has its defaults). The prediction and
 what changed after it: [prediction.md](prediction.md). All four predictions held.
