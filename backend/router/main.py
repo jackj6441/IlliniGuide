@@ -125,27 +125,35 @@ class RelayResponse(StreamingResponse):
         self._first, self._rest = first, rest
         self._upstream, self._replica, self._finish, self._failed = upstream, replica, finish, failed
         self._status = "cancelled"
+        self._waiting_since: float | None = None  # for the replica, not for a slow client
 
     async def _chunks(self) -> AsyncIterator[bytes]:
         # The start of a line may be in one chunk and its end in the next.
-        failed, tail = _STREAM_ERROR.search(self._first) is not None, self._first[-32:]
+        tail, chunk, failed = b"", self._first, False
         try:
-            yield self._first
-            async for chunk in self._rest:
-                self._replica.made_progress(time.monotonic())
-                failed = failed or _STREAM_ERROR.search(tail + chunk) is not None
+            while chunk is not None:
+                if not failed and _STREAM_ERROR.search(tail + chunk):
+                    failed, self._status = True, "stream_error"  # now: the client may leave at once
                 tail = (tail + chunk)[-32:]
                 yield chunk
+                self._waiting_since = time.monotonic()
+                chunk = await anext(self._rest, None)
+                self._waiting_since = None
+                if chunk is not None:
+                    self._replica.made_progress(time.monotonic())
         except httpx.HTTPError as exc:
             self._status = "broken_stream"
             self._failed(self._replica, exc)
             raise
-        self._status = "stream_error" if failed else str(self._upstream.status_code)
+        if not failed:
+            self._status = str(self._upstream.status_code)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
             await super().__call__(scope, receive, send)
         finally:
+            if self._status == "cancelled" and self._waiting_since and time.monotonic() - self._waiting_since > STALL_S:
+                self._status = "stalled"  # the client left because nothing came any more
             # Count first: closing may itself be cancelled. The close ends the
             # connection, which tells vLLM to stop generating.
             self._finish(self._replica, self._status)
@@ -381,8 +389,9 @@ def create_app(
         while sent < MAX_SENT and (replica := picker.pick(chain, tried, try_new and not tried)) is not None:
             if tried:
                 metrics.retries.labels(tried[-1].url).inc()
-            if try_new and not tried and not replica.canary:
-                metrics.missed.inc()
+            if try_new and not tried:
+                canary.up = replica.canary
+                metrics.missed.inc(not canary.up)
             tried.append(replica)  # a second try goes to the old version
             metrics.blocks.inc(len(chain))
             matched = replica.matched(chain)

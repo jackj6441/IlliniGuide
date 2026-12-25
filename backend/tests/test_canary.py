@@ -1,10 +1,11 @@
+import asyncio
 import random
 
 import httpx
 import pytest
 
 from router.canary import CANARY, ENOUGH, MIN_FAILURES, MIN_OLD, MIN_TIMES, STABLE, WINDOW, Canary, chance
-from router.main import create_app
+from router.main import RelayResponse, create_app
 from router.policy import Picker, Replica
 
 
@@ -89,6 +90,16 @@ def test_a_peak_that_slows_both_versions_stops_neither(peak) -> None:
             canary.record(CANARY if i % 20 == 0 else STABLE, rng.random() > failing, slow * rng.lognormvariate(1, 0.6))
         stopped += bool(canary.stopped)
     assert not stopped
+
+
+def test_a_gap_without_the_new_version_does_not_count() -> None:
+    """Peak, then the canary is down while the load falls, then it comes back."""
+    rng, canary = random.Random(1), Canary(0.05)
+    for i in range(8000):
+        slow, group = 4 if i < 2000 else 1, CANARY if i % 20 == 0 else STABLE
+        if group == CANARY:
+            canary.up = not 2000 <= i < 4000
+        assert not canary.record(group if canary.up else STABLE, True, slow * rng.lognormvariate(1, 0.6))
 
 
 def test_the_old_version_is_kept_as_long_as_the_new_one_is_remembered() -> None:
@@ -209,7 +220,41 @@ async def test_a_version_that_is_not_up_is_reported_and_not_passed() -> None:
         assert (await client.post("/v1/chat/completions", json=chat(str(i)))).status_code == 200
     metrics = (await client.get("/metrics")).text
     assert "router_canary_missed_total 5.0" in metrics and "router_canary_passed 0.0" in metrics
-    assert not canary.stopped and not canary.judged
+    assert not canary.stopped and not canary.judged and not canary.results[STABLE]
+    replicas[1].healthy = True
+    await client.post("/v1/chat/completions", json=chat("again"))
+    assert canary.up and canary.judged == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("chunk", "silent_s", "status"), [(ERROR, 0, "stream_error"), (WORD, 30, "stalled"), (WORD, 1, "cancelled")])
+async def test_a_client_that_leaves_does_not_hide_a_failure(monkeypatch, chunk, silent_s, status) -> None:
+    """It leaves when the error arrives, or when nothing comes any more."""
+    seen, left, now = [], asyncio.Event(), [1000.0]
+    monkeypatch.setattr("router.main.time.monotonic", lambda: now[0])
+
+    async def endless():
+        now[0] += silent_s
+        left.set()
+        await asyncio.sleep(60)
+        yield b""
+
+    async def send(message):
+        pass
+
+    async def receive():
+        await left.wait()
+        return {"type": "http.disconnect"}
+
+    class Upstream:
+        status_code, headers = 200, {"content-type": "text/event-stream"}
+
+        async def aclose(self) -> None:
+            pass
+
+    response = RelayResponse(Upstream(), chunk, endless(), Replica("new"), lambda _, status: seen.append(status), lambda *_: None)
+    await response({"type": "http", "asgi": {"spec_version": "2.0"}}, receive, send)
+    assert seen == [status]
 
 
 def test_the_old_version_never_overflows_into_the_new_one() -> None:
