@@ -88,7 +88,7 @@ The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache,
 
 **原因二：算法变了（来自源码和日志，没有单独做对照）。** 热启动仍少 21%，约 1.03 GiB。0.19.1 要的是 0.93（14.9 GiB），`nvidia-smi` 里进程实际占了 15.7 GiB，因为 CUDA graph 等不在预算里。0.35.0 把它们算进去，并另外留出约 1 GiB 余量。给 0.35.0 指定同样大小的 KV 再比一次，**还没有测**。
 
-**我先前写错过两次**，留在这里，因为面试时更值得讲：
+**我先前写错过两次**，留在这里，因为比结论更有用：
 
 1. 第一版说差别全是新算法造成的，还说“不指定显存比例就好了”。其实那一次恰好是第二次启动，缓存是热的。当时每个配置只启动过一次，顺序和配置混在一起了。
 2. 然后我以为是另一个还没合并的 PR（67155），照它改了代码，毫无效果。日志里的一行 “saved AOT compiled function” 说明走的是另一条编译路径，那段代码根本没执行。
@@ -136,43 +136,3 @@ cd backend && .venv/bin/python -m scripts.upgrade_gate --old-facts old/server_fa
 最后一行说明 gate 的边界：n-gram 是我**故意**用 KV 换 decode 速度，回放证明划算。KV 检查是提醒，不是判决；回放之后可以用 `--min-kv` 有意识地放宽。
 
 这些 0.35.0 的数据都来自冷启动，默认显存比例那一行除外（它恰好是热的）。所以 57% 和 78% 的差别不是显存比例造成的，见第 4 节。gate 现在会在新版本刚编译过时提示再启动一次。
-
-## Interview Notes
-
-### Resume bullet
-
-见 [resume_bullets.md](resume_bullets.md)。
-
-### 60-second explanation
-
-> "Before upgrading vLLM by sixteen minor versions I replayed our recorded agent traffic against both. The same flags gave 40 percent less KV cache on the first start but only 21 percent less on the second. The first start compiles inside the memory profiling window, so on this small GPU vLLM reserves the compiler's memory for the life of the process. The fix was merged hours after the release; I applied it to prove the cause. The more interesting part was behaviour. I compare decisions, not just speed, and run the old version twice to know the noise. The old one agreed with itself completely, but the new one picked a different tool in a quarter of the forced tool calls. I split the result by tool choice, saw that only 'required' was affected, read both versions, and found that the constraint had changed from a JSON array to the model's native tool-call format. One environment variable switched it back and the difference disappeared. On labelled questions the new behaviour was equally good, so it is not a bug, but it is a change nobody would have seen in a dashboard."
-
-### Deep-dive questions
-
-1. *(L1) structured output 是怎么保证格式的？*
-   Answer: 每一步根据语法状态算出允许的 token，把其他 token 的 logit 设成负无穷再采样。模型没有变，只是选择变少了。
-2. *(L2) 约束不是只管格式吗，为什么会改变选哪个工具？*
-   Answer: 工具名是在格式之后生成的，它的概率以前面所有 token 为条件。前缀从 `[{"name": "` 换成 `<tool_call>\n{"name": "`，条件就变了。两个工具概率接近时，贪心解码会翻转。
-3. *(L2) 为什么先把同一个版本跑两次？*
-   Answer: 贪心解码在浮点上不是完全确定的。没有噪声基线，就不知道 10% 的文本差异是正常还是退步。
-4. *(L3) 怎么证明原因是约束方式，而不是新的 kernel 或 tokenizer？*
-   Answer: 只改一个变量：同样的 0.35.0、同样的权重和参数，只关掉 structural tag，`required` 的一致率从 74% 回到 99%，而文本的差异不变。如果是 kernel，文本和工具应该一起变。
-5. *(L3) 你会怎么在线上做这种升级？*
-   Answer: 离线过门槛，再把 5% 的 turn 导到新版本。路由器用二项检验和同一时间的旧版本比失败率，也比首字节时间，变差就自动停。它看不见“很快但错”，所以离线门槛不能省；最后滚动更新。路由器按 prefix 亲和，新旧副本的 cache 不能共用，所以切换期间命中率会下降。灰度只用模拟引擎演练过，没有真实流量。
-
-6. *(L3) 新副本比老副本慢，配置完全一样，怎么查？*
-   Answer: 先比启动日志里的 `GPU KV cache size`。0.35.0 上，全新的 Pod 冷编译，KV 少 24%，忙的时候先排队；重启后又好了，所以很容易误判成“偶发”。只有编译峰值高于前向峰值时才会这样，大卡上默认参数多半看不到。修法：编译缓存放进持久卷或镜像，或者直接用 `--kv-cache-memory` 指定大小，再对 KV 偏小的副本告警。
-7. *(L3) 怎么证明是编译造成的，而不是“第一次启动总是不一样”？*
-   Answer: 三步。交替启动冷和热各 3 次，结果完全重复；日志里 vLLM 给临时显存留了 1.48 对 0.64 GiB，加上余量，和少掉的 0.94 GiB KV 对得上；最后只打上“编译后清零峰值”的补丁，冷启动就和热启动一样。
-
-8. *(L3) 0.35.0 在接近满载时更慢，是因为 KV 少，还是引擎本身慢？*
-   Answer: "I can't separate the two yet, and I say so. The pattern fits the smaller cache: at low load the versions are close, and near capacity the new one starts to queue and preempt first. Between a cold and a warm start of the same version, only the cache differs, and the smaller one was slower on average, though three repeats are too few to be sure. To settle it I would give 0.35.0 the same KV size with `--kv-cache-memory-bytes` and replay the same arrivals. If the gap closes, it was the memory."
-
-### Failure modes
-
-- 只比较文本相似度会漏掉它：总体文本 91% 相同，看起来很好。
-- 比较工具如果只用文件名当标签，同名的结果会互相覆盖。我因此差点只看到一行。
-
-### Student TODO
-
-给一个工具的 schema 加上 `strict: true`，预测 0.35.0 上哪些调用会改变，再用 `agent_quality compare` 验证。

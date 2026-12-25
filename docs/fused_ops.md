@@ -126,24 +126,3 @@ IG_FUSED_OPS=1 VLLM_DISABLE_COMPILE_CACHE=1 python kernels/bench_engine.py on --
 ```
 
 pass 的测试不需要 GPU：`python -m pytest kernels/test_fuse.py`。
-
-## 8. Interview notes
-
-### Resume bullet
-
-> Wrote a CUDA kernel and a vLLM compiler-pass plugin that fuse SwiGLU with FP8 block quantization on Hopper: 2.2–2.4× faster than the two kernels it replaces and 4% less prefill time end to end, with output equality checked over all 4.4M possible products.
-
-### 60-second explanation
-
-> "I profiled vLLM serving a block-FP8 model and saw that in every MLP the activation wrote a tensor to memory only for the next kernel to read it back and quantize it. I wrote one CUDA kernel that does both in registers, and a graph pass that swaps it in through vLLM's plugin interface. The kernel is over twice as fast, but it's a small slice of the total, so end to end it saves about four percent of prefill. The interesting part was correctness. My first version matched bit for bit on random data, yet greedy answers changed. Triton uses approximate exp and division instructions, and four products out of 4.4 million rounded differently. I matched the instructions and replaced the random test with an exhaustive one."
-
-### Questions
-
-1. *(L1) What is operator fusion?* Running several operations in one kernel so that intermediate results stay in registers instead of going through GPU memory.
-2. *(L1) Why does FP8 quantization need a scale?* FP8 E4M3 only reaches 448 and has 3 mantissa bits. Dividing each group of 128 by max/448 makes its values use the full range.
-3. *(L2) Why is a 2× faster kernel only about 4% end to end?* Amdahl's law. The two kernels are a small share of GPU time, and the GEMMs dominate.
-4. *(L2) Why does it barely help decode?* A decode step processes one row per request, so the time goes into reading weights for the GEMMs, not into activations.
-5. *(L3) Your kernel used a more accurate exp. Why was that a bug?* The goal was to replace an operator without changing the model's behaviour. A different result, even a more accurate one, invalidates earlier quality measurements.
-6. *(L3) How would you get this into vLLM?* Generalize the existing AMD pass to the NVIDIA operator, put the kernel in the stable-ABI library, and test equality against the unfused graph. The plugin shows that the pattern matches and what it gains.
-
-**Student TODO**：在 `test_fuse.py` 里加一个反例：gate 和 up 来自两个不同的张量时不应该融合。先预测 `_match_swiglu` 的哪一行会拒绝它，再运行。

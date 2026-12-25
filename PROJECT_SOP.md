@@ -1796,36 +1796,6 @@ Show:
 
 ---
 
-## 21. Resume Bullets Draft
-
-Use after project is implemented.
-
-### AI Infra version
-
-```text
-Built IlliniGuide Serve, a self-hosted LLM/RAG serving platform for UIUC ECE/CS advising workloads using FastAPI, React, vLLM, PostgreSQL/pgvector, and Prometheus/Grafana.
-```
-
-```text
-Implemented a hybrid RAG pipeline combining metadata-filtered vector search, structured course/GPA tools, citation grounding, and advisor-style LLM responses.
-```
-
-```text
-Designed tool orchestration for course QA, course comparison, GPA lookup, prerequisite checking, and direction-based course recommendation, separating LLM reasoning from deterministic structured computation.
-```
-
-```text
-Benchmarked LLM serving performance under concurrent academic advising queries, tracking p50/p95/p99 latency, retrieval latency, generation latency, token throughput, and error rate.
-```
-
-### Stronger later version
-
-```text
-Deployed the platform on Kubernetes with readiness probes, rolling updates, autoscaling experiments, and failure-injection tests for vLLM/backend/vector DB recovery.
-```
-
----
-
 ## 22. Codex Implementation Instructions
 
 When using Codex, follow this order.
@@ -1997,41 +1967,3 @@ This project is successful if it can demonstrate:
 ```
 
 ---
-
-## 25. Key Interview Framing
-
-Do not say:
-
-```text
-I built a course chatbot.
-```
-
-Say:
-
-```text
-I built a self-hosted LLM/RAG serving platform for academic advising workloads. The main focus was not only answer generation, but building a reliable serving pipeline with vLLM, structured tool orchestration, vector retrieval, citation grounding, observability, and benchmark evaluation.
-```
-
-Do not say:
-
-```text
-The LLM recommends courses.
-```
-
-Say:
-
-```text
-The LLM acts as a planner and explanation layer. Course facts, GPA statistics, prerequisite checks, and recommendation scores are computed by structured tools, and the final response is grounded with citations.
-```
-
-Do not say:
-
-```text
-I used RAG.
-```
-
-Say:
-
-```text
-I built a hybrid retrieval pipeline using course metadata filters, pgvector embeddings, structured course tables, and citation-aware response generation.
-```

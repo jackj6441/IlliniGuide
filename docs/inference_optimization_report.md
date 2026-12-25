@@ -280,58 +280,6 @@ A closed-loop benchmark at concurrency *C* is what a gateway with `CHAT_MAX_INFL
 
 **Caveats.** At 8 streams the level contains only 32 requests in four bursts, so "100%" is weak evidence: with 0 misses in 32, the true miss rate can still be about 9% (95% bound), and closed-loop load hides bursts. Treat 8 as a starting value. The limit is per engine replica and assumes one LLM call per chat request with this prompt/output shape (~1.2k in, 256 out). IlliniGuide requests that end at a tool or fallback never reach vLLM, so the gateway limit is conservative for them. The gateway's own overhead is not in this measurement.
 
-## 9. Interview notes
-
-### Resume bullet (every number has an artifact)
-
-> Benchmarked and optimized self-hosted vLLM serving on a 16 GB H200 MIG slice: built a load harness (TTFT/TPOT/goodput, KV/queue/preemption telemetry) plus a quality gate that caught vLLM's online FP8 path emitting garbage. Traced it to the loader overwriting layer biases, proved it with a one-line patch, and shipped an offline block-FP8 converter: 1.33× decode speed and 1.16× 64-stream throughput with answers close to BF16 (similarity 0.76). Prefix caching for the shared system prompt raised throughput 5.3×; n-gram speculation helped only at batch 1 (+34%).
-
-### 60-second explanation
-
-> “I treated the inference engine as the system under test. On a 16-gig H200 slice memory is the binding constraint, so I measured how precision, caching and scheduling change throughput and latency on an identical workload. My first FP8 run looked great, 1.46× faster, but I also ran every precision change through a quality gate on real RAG prompts, and that FP8 path was producing garbage. A throughput benchmark can't see that. I ruled out the GEMM kernel and CUDA graphs, then read the loader: it quantized the weights correctly but overwrote the already loaded biases with uninitialized memory. A one-condition patch proved it. For serving I wrote an offline block-wise FP8 converter in the same format Qwen3-FP8 uses. That version stays close to BF16 answers, 0.76 similarity, and gives 1.33× decode speed at batch 1 and 1.16× throughput at 64 streams, because decode is memory-bandwidth bound and FP8 halves the bytes per step. Prefix caching mattered even more: with a 2,600-token shared prompt, turning it on gave 5.3× throughput. And a small roofline model predicts decode latency within 10–17% for dense kernels, and it misses AWQ by 49%. I suspect AWQ's kernel there, but I have not profiled it.”
-
-### Deep-dive questions
-
-**Level 1 — foundations**
-
-1. *Why is decode memory-bound but prefill compute-bound?*  
-   Prefill processes all prompt tokens in one pass (matrix–matrix, high arithmetic intensity). Decode generates one token per sequence per step (matrix–vector at small batch): it must read every weight for very little math, so HBM bandwidth sets the speed. Evidence: TPOT tracked weight bytes (13.7 → 10.3 ms when FP8 cut them ~45%).
-2. *What does KV cache store, and how big is it?*  
-   Per token, per layer, the attention keys and values: `2 × layers × kv_heads × head_dim × bytes`. Qwen2.5-3B: 36 KiB (2 KV heads); Qwen3-8B: 144 KiB (8 KV heads, same 36 layers).
-3. *What is continuous batching?*  
-   The scheduler adds and removes sequences at every decode step instead of waiting for a whole batch to finish. Evidence: 1 → 64 streams raised BF16 throughput 26.6× while TPOT grew only 2.3×.
-
-**Level 2 — normal interview**
-
-4. *How did you know the FP8 speedup was real?*  
-   The first time, it wasn't: the speed harness uses `ignore_eos` on synthetic text, so it counts tokens, not content. A separate gate compares greedy answers on 50 production RAG prompts against BF16 and checks that the answer names the course the question asked about. Online FP8 scored 0.025 similarity and 0% named, so it was rejected. Offline block FP8 scored 0.76 and 100%. The name check only catches garbage; it does not prove an answer is right.
-5. *How did you find the cause?*  
-   Changed one variable at a time with a 4-prompt check: swap the GEMM kernel (CUTLASS → torch), disable CUDA graphs and compile (`--enforce-eager`), load a pre-quantized checkpoint. Only the online path failed, whatever kernel consumed its output, so the fault is in the online weight quantization. The workaround is to quantize offline into a checkpoint format vLLM loads correctly. Then I read the loader. Biases are loaded normally, but when the last weight shard arrives the layer is "materialized" and every tensor is replaced with uninitialized memory. All 36 layers had wrong biases; a one-condition patch gave correct text.
-6. *When does FP8 KV cache help, and what does calibration buy?*  
-   It buys capacity, not speed, so it helps only when KV is the bottleneck. On Qwen3-8B at 64 streams it took the pool from 30,880 to 70,944 tokens, removed 82 preemptions, cut TTFT p50 from 3.8 to 0.93 s, and raised throughput 32%. On the 3B run, which used ≤ 25% of the pool, it changed nothing. Calibrated scales recovered part of the quality loss on Qwen2.5 (0.52 → 0.61 similarity to BF16) and almost none on Qwen3. FP8 is floating point, so a scale mostly fixes underflow and overflow, and Qwen3's per-head Q/K norm already keeps values in range.
-7. *What happens when the KV cache is full?*  
-   vLLM preempts running sequences (frees their blocks and recomputes them later) and queues new ones. Qwen3-8B at 64 streams: 100% KV, 82 preemptions, TTFT p50 3.8 s. Calibrated FP8 KV removed all of them; after that, TPOT (58 ms) became the limit, so the next lever is admission control, not more memory.
-
-**Level 3 — tradeoffs, failure, scaling**
-
-8. *How would you pick the gateway's concurrency limit?*  
-   From a goodput sweep, not peak throughput (§8.1). For Qwen3-8B-FP8 I swept 4–64: TPOT only breaks after 48, but the TTFT tail breaks first, because new prefills queue behind decode on 16 SMs. p99 passes 1 s at 12. The highest level with ≥ 95% SLO attainment is 8, so `CHAT_MAX_INFLIGHT=8` per replica, and the gateway sheds the rest with 503 + Retry-After. Peak goodput sits at 40 but fails 29% of users, which is a product decision, not an engineering default.
-9. *Your roofline fit used a point from the broken FP8 run. Why is that OK?*  
-   With `ignore_eos` the broken run read the same FP8 bytes through the same kernel; wrong values don't change the bytes moved. It is valid for timing and invalid as a deliverable. The fit is still only two points, so the test is prediction on configurations not used to fit it: block-FP8 3B +10%, Qwen3-8B +17%, with AWQ (+49%) the explained outlier.
-10. *Would these conclusions hold on a full H200?*  
-   Directionally for decode (still bandwidth-bound), but not the magnitudes. 8× the SMs makes prefill much cheaper, so prefix caching's gain would shrink. 141 GB removes the memory pressure that made quantization mandatory here. The harness, gate and scripts run unchanged; only the numbers need re-measuring.
-
-### Failure modes seen during this work
-
-- **A fast wrong answer.** Online FP8 produced the best throughput of the whole study and unusable text. The speed harness cannot detect this by design; only the quality gate did. Every precision or kernel change now needs a gate result before its speed counts.
-- **Bot challenge on a data source.** `catalog.illinois.edu` started returning an empty HTTP 202 to automated requests, so workload building silently produced zero courses and the next script ran on nothing. Fix: switched to the public Course Explorer API and made both scripts abort when the workload cannot be built.
-- **Editing a running bash script** breaks it (bash reads scripts incrementally), so follow-up experiments live in separate scripts rather than being appended to a running one.
-- **Defaults that move.** vLLM 0.19 turns on prefix caching and chunked prefill by default, and silently disables async scheduling under n-gram speculation. Every run records its flags and capacity lines, so these show up in the artifact.
-
-### Student TODO (small, recommended)
-
-Predict before you run: does online FP8 on vLLM 0.19.1 work for Qwen3-1.7B, and for Qwen2.5-0.5B? Write down why, then check with `python -m scripts.fp8_online_repro model --model <name>`. Hint: look for `bias` in the checkpoint's tensor names.
-
 ## 10. Reproduce
 
 On an ICRN H200 slice, with the backend venv that has vLLM installed:

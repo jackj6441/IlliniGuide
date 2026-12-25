@@ -70,10 +70,6 @@ Reranking remains Planned. It should be considered only after the basic evaluati
 - The `0.35` low-confidence threshold is a conservative warning, not a proven optimum. It should be calibrated against the frozen evaluation set before being treated as a quality boundary.
 - A reranker may improve top-k precision, but it adds another inference step and therefore increases latency and operational complexity.
 
-## Interview Explanation
-
-> “I separated structured facts from unstructured retrieval. Prerequisites and GPA come from deterministic tools, while course descriptions are split by section, embedded with MiniLM, stored in pgvector, and retrieved with course-aware filters. The implementation is complete at the code level, but I describe retrieval quality as partial until a frozen live evaluation report is published.”
-
 ## Review Questions
 
 1. Why use section-based chunks instead of blindly splitting by token count?

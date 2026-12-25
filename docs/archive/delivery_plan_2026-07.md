@@ -130,12 +130,6 @@ The arrows represent **evidence dependencies**, not necessarily code-preparation
 
 3. **Evaluation gate:** Coordinator runs the frozen cases against the verified embedding corpus, then publishes raw per-query and aggregate results.
 
-### Resume/status gate
-
-- “150+ department courses” requires the Corpus Agent's **live** manifest; chunks do not count as courses.
-- “92% relevance” is forbidden unless it is replaced with the exact observed metric, numerator/denominator, question-set version, and raw evaluation artifact.
-- The coordinator must state whether the score measures retrieval evidence, citations, or generated answers—they are not interchangeable.
-
 ## 6. Wave 2 — Observability, benchmark artifacts, and Qwen3 gate
 
 **Objective:** bind user-facing request outcomes, vLLM server behavior, and GPU behavior to the same reproducible benchmark run.
@@ -181,16 +175,6 @@ This is a coordinator-approved execution step after a reproducible Qwen2.5-7B FP
 4. Capture a real Qwen3 streaming payload before changing response parsing; current code may not consume reasoning-specific delta fields.
 5. Run the identical matrix for 7B and 32B; retain OOMs, queue thresholds, quality observations, and failure data.
 6. If the larger model has no demonstrated advising-workload benefit, restore the 7B baseline rather than claiming an upgrade.
-
-### Resume/status gate
-
-| Claim | Coordinator must review |
-|---|---|
-| “served Qwen3-32B BF16” | launch config, startup log, `/v1/models`, smoke response, and model-specific run manifest |
-| “10+ concurrent requests” | raw request files for every claimed concurrency; write exact maximum verified concurrency |
-| “high-throughput / X tok/s” | token source, run-clock interval, vLLM telemetry, model/configuration, raw data |
-| “65–70% GPU utilization” | same-run GPU CSV, aggregation window, prompt-identical baseline comparison |
-| p95 latency / error rate | counted-request denominator and cold-versus-warm separation |
 
 ## 7. Wave 3 — Docker Compose verification
 
@@ -253,7 +237,3 @@ Kubernetes is **Implemented** only after rollout and recovery evidence—not whe
 | 2 preparation | App Metrics + Telemetry + Benchmark/Model | Freeze metric and manifest contract | Merge metrics -> telemetry -> benchmark writer; run 7B matrix -> 32B gate |
 | 3 | Compose only | Protect Docker WIP ownership | Clean Compose verification |
 | 4 | Kubernetes only | Verify namespace/permissions | Apply -> rollout -> pod-recovery test |
-
-## 11. Interview explanation
-
-> “I used multi-agent development as a dependency-aware delivery process, not as parallel code generation. Independent agents owned isolated modules, while the coordinator serialized shared live resources—the course database, H200 GPU, benchmark artifact schema, and status documentation. That let us move quickly without mixing unverified targets into the project narrative.”
