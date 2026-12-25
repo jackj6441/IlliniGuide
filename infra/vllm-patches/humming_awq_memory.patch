@@ -1,0 +1,21 @@
+From https://github.com/vllm-project/vllm/pull/68304 (open on 2026-12-25; not written by this project).
+vLLM 0.35.0 keeps the packed AWQ weight next to the converted one, so --quantization humming needs twice the memory.
+
+diff --git a/vllm/model_executor/layers/quantization/humming.py b/vllm/model_executor/layers/quantization/humming.py
+index 7d9deba6ff87..cef5dab0fc99 100644
+--- a/vllm/model_executor/layers/quantization/humming.py
++++ b/vllm/model_executor/layers/quantization/humming.py
+@@ -543,6 +543,13 @@ def process_weights_after_loading(self, layer: torch.nn.Module) -> None:
+                 param_dtype=layer.param_dtype,
+             )
+             tensors.update(input_tensors)
++            placeholder = layer._parameters.get("weight")
++            if (
++                placeholder is not None
++                and placeholder.ndim == 0
++                and "weight" in tensors
++            ):
++                del layer._parameters["weight"]
+             replace_layer_parameters(layer, tensors, list(layer._parameters))
+             del tensors
+ 
