@@ -19,7 +19,7 @@ import hashlib
 import json
 from collections import deque
 from dataclasses import dataclass, field
-from math import comb
+from math import comb, exp, lgamma
 from statistics import median
 from typing import Any
 
@@ -29,11 +29,11 @@ MIN_OLD = 100  # of the old version, even if they are older than that
 MAX_OLD = 20_000  # memory limit; at a share of 0.5% this is still the same time span
 ENOUGH = 300  # attempts after which a version that was not stopped has passed
 MIN_FAILURES = 3
-# Stop when this many failures would be this unlikely for the old version. A fixed
+# Stop when this many failures would be this unlikely for an equally good version. A fixed
 # margin ("5 points worse") stopped 96% of equally good versions within 500 attempts
 # at 3% failures: the check runs after every attempt, so chance gets many tries.
 MAX_CHANCE = 0.0003
-MIN_FAILURE_RATE = 0.01  # assumed for the old version when it shows fewer
+MIN_FAILURE_RATE = 0.01  # so many are never a reason to stop
 MIN_TIMES = 20
 MAX_SLOWDOWN = 2.0  # of the median time to the first byte
 MIN_EXTRA_S = 0.2  # and at least this much: 10 ms instead of 4 ms stopped a good version in kind
@@ -54,6 +54,24 @@ def _much_slower(new_s: float, old_s: float) -> bool:
 def chance(failed: int, attempts: int, rate: float) -> float:
     """Probability of at least this many failures (binomial tail)."""
     return 1 - sum(comb(attempts, k) * rate**k * (1 - rate) ** (attempts - k) for k in range(failed))
+
+
+def chance_if_equal(failed: int, attempts: int, old_failed: int, old_attempts: int) -> float:
+    """Probability that at least this many of all the failures fall on the new version
+    when both are equally good (Fisher's exact test, one-sided).
+
+    Unlike ``chance`` it knows that the rate of the old version is measured too. With
+    half of the traffic on each version that rate comes from about 100 attempts, and
+    taking it as exact stopped 29% of equally good versions at 7% failures."""
+    def ln_comb(n: int, k: int) -> float:
+        return lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1)
+
+    failures = failed + old_failed
+    ways = ln_comb(attempts + old_attempts, failures)
+    return sum(
+        exp(ln_comb(attempts, k) + ln_comb(old_attempts, failures - k) - ways)
+        for k in range(max(failed, failures - old_attempts), min(attempts, failures) + 1)
+    )
 
 
 @dataclass
@@ -127,9 +145,13 @@ class Canary:
     def _problem(self) -> str:
         new, old = self.results[CANARY], self.results[STABLE]
         failed = sum(not ok for ok, *_ in new)
-        old_rate = sum(not ok for ok, *_ in old) / len(old) if failed >= MIN_FAILURES and old else 0.0
-        if failed >= MIN_FAILURES and chance(failed, len(new), max(old_rate, MIN_FAILURE_RATE)) < MAX_CHANCE:
-            return f"{failed} of the last {len(new)} attempts failed, {100 * old_rate:.0f}% on the old version"
+        if failed >= MIN_FAILURES and chance(failed, len(new), MIN_FAILURE_RATE) < MAX_CHANCE:
+            old_failed = sum(not ok for ok, *_ in old)
+            # Right after the start the old version has shown little. Until then assume the
+            # normal rate for the rest: three failures out of three must stop a rollout.
+            unseen = max(0, MIN_OLD - len(old))
+            if chance_if_equal(failed, len(new), old_failed + round(unseen * MIN_FAILURE_RATE), len(old) + unseen) < MAX_CHANCE:
+                return f"{failed} of the last {len(new)} attempts failed, {100 * old_failed / max(1, len(old)):.0f}% on the old version"
         new_times, old_times = self._times(CANARY), self._times(STABLE)
         if min(len(new_times), len(old_times)) >= MIN_TIMES and _much_slower(median(new_times), median(old_times)):
             return f"median first byte after {median(new_times):.2f} s, {median(old_times):.2f} s on the old version"
