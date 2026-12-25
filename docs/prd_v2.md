@@ -51,21 +51,3 @@
 第一版修复还引入过一个错误：“Can I take X without Y?” 的回答以 “No” 开头，意思正好相反。现在用不带 yes/no 的陈述句，并有测试。
 
 仍有不足：先修判断不处理“同时修读”和成绩要求；推荐页面依赖人工整理的方向标签。
-
-## 4. 岗位技能对照
-
-来源：[ai_infra_jd_research.md](ai_infra_jd_research.md)，55 份 JD。样本是手工挑选的，只能看趋势。
-
-| 技能（要求 / 加分） | 项目中的证据 | 缺口 |
-|---|---|---|
-| Python（32/2） | 后端、评测、vLLM 插件 | 无 |
-| Distributed systems（26/2） | 准入控制、K8s 滚动更新与故障测试 | **大**：没有多节点或多 GPU |
-| C/C++（26/1） | CUDA C++ kernel | 中：规模小 |
-| Inference / serving（23/10） | vLLM 量化、KV cache、调度实验 | 小 |
-| Profiling（23/5） | kernel 级 profile 决定优化目标 | 小 |
-| Go / Rust（18/6） | 无 | **大** |
-| Kubernetes（18/5） | 仅在 `kind` 中测试 | 中：没有 GPU 调度 |
-| CUDA / kernels（12/12） | 融合 kernel | 中：没有写过 GEMM / attention |
-| Open source（0/26） | 无 | **大**，也是出现最多的加分项 |
-
-建议的下一步：先把融合 pass 整理成 vLLM 上游 PR（同时补开源和 C++），再考虑用 Go 写一个小型推理网关。

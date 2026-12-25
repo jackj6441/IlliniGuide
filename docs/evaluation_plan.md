@@ -101,8 +101,8 @@ its course count/source URLs match the active DB corpus, and creates
 `artifacts/retrieval_eval/<run-id>/` with raw per-query results, aggregate
 rates, and a manifest. `sentence_transformer` is required by default; the
 development-only `--allow-unlinked-corpus` or a different `--require-backend`
-setting must never support a resume claim. Review these artifacts before adding
-any percentage to a report or resume. The current local baseline is recorded
+setting must never support a claim. Review these artifacts before adding
+any percentage to a report. The current local baseline is recorded
 in `docs/benchmark_report.md`; it is retrieval evidence only and does not
 support an answer-relevance claim. No live ICRN evaluation has been run.
 
@@ -117,10 +117,3 @@ support an answer-relevance claim. No live ICRN evaluation has been run.
   can be right while its citation source or chunk section is wrong.
 - Report numerator/denominator and metric name, for example: “evidence
   Recall@3 on `retrieval_cases.v1`,” never the vague phrase “answer relevance.”
-
-## Interview explanation
-
-> “I froze retrieval labels before running the model and separated evidence
-> Recall, citation metadata correctness, section correctness, and unsupported
-> query safety. That prevents a strong course-ID Recall number from hiding a
-> wrong source or overconfident out-of-scope retrieval.”

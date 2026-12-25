@@ -10,7 +10,7 @@ An agent turn is a chain of LLM calls that resend the same growing conversation.
 - **N-gram speculation wins:** in five-minute replays at 0.2 sessions/s the median turn falls from 9.9 to 6.7 s (−3.2 ± 0.7 s) and turns within 15 s rise from 85% to 99% (+14 ± 11 points). At 0.3 sessions/s the slice is overloaded with or without it (7% and 16% within 15 s).
 - **Cost:** about $0.39 per 1,000 turns at full load, if a whole H200 rents for $5 an hour and the slice counts as a seventh. Throughput is measured, the price is an assumption, and idle hours multiply it.
 - **One flag, 22% more KV cache:** vLLM reserves memory for `--max-num-seqs` sampled requests at startup, 256 by default. With 32 the cache grew from 26.5k to 32.4k tokens; turns within 15 s rose by 9 ± 4 points at 0.25 sessions/s and did not change at 0.2.
-- **EAGLE-3** decodes faster, but its draft model halves the KV cache, so requests queue at the higher load.
+- **EAGLE-3** decodes faster, but its draft model halves the KV cache. Against tuned n-gram it wins 0.8 ± 0.6 s on the median at 0.2 sessions/s and loses clearly at 0.3 (3% of turns within 15 s against 28%).
 - **No detectable effect** (3 repeats): KV offloading, priority for earlier turns, async scheduling.
 - **`ngram_gpu`** is as fast but fails 7% of turns: a known vLLM bug with grammar-constrained tool calls.
 - **Method:** new conversations arrive at random times whether or not the server keeps up; later calls of a turn wait for the earlier ones. Three repeats, each with its own arrivals, compared pair by pair with 95% intervals.
@@ -101,6 +101,7 @@ compare 每个配置用同一组到达时间和停顿，逐次相减，再求 95
 1. **有用的都在减少 decode 时间，因为瓶颈就在那里。** 默认配置下每次调用 prefill 0.33 s、decode 4.12 s。n-gram 投机把 decode 降到 2.71 s，prefill 几乎没变。
 2. **为什么 n-gram 适合 agent**：回答会重复 prompt 里的内容（课程编号、课名、工具返回的数字），直接从 prompt 里抄草稿，接受率 39%，不需要第二个模型。它也不是免费的：vLLM 启动时按 `max_num_seqs`（默认 256）预跑采样器来估算显存，开投机还要多跑一遍 rejection sampler，所以 KV 少了 0.58 GiB（30.3k → 26.5k tokens）。
 3. **EAGLE-3 说明显存就是并发。** 它接受率更高（47%），decode 最短，低负载时 p50 最低（和 n-gram 的差 −0.7 ± 1.4 s，不确定）。但草稿模型占的显存让 KV 减半，到 0.3/s 时每次调用多排队 1.91 ± 1.45 s，把 decode 省下的时间还掉一大部分，相对默认配置仍有收益，但不再比 n-gram 好。在 KV 充足的整卡上，结论可能相反。
+   两边都加 `--max-num-seqs 32`、跑五分钟以后更清楚（KV 15,520 对 32,368 tokens）：0.2/s 时 EAGLE-3 的 p50 快 **0.8 ± 0.6 s**；0.3/s 时每次调用多排队 **11.6 ± 5.7 s**，达标率 3% 对 28%。所以部署用 n-gram。数据：[steady.md](../artifacts/agent_serving/steady.md) 最后一节。
 4. **KV offload 起作用了，但没有东西可救。** 0.3/s 时 13% 的 prompt tokens 来自主机内存，总命中率却只从约 74% 到 77%；prefill 本来就只占一小部分。
 5. **优先级调度没有效果**：请求都已经在同一个 batch 里，顺序不影响每一步的时间。
 6. **async scheduling 在这里几乎不值钱**（关掉后 decode 每次 +0.07 s）。所以 CPU 版 n-gram 必须关掉它，也没有损失。
@@ -201,45 +202,3 @@ cd backend && .venv/bin/python -m scripts.agent_compare ../out/fcfs ../out/noasy
 ```
 
 每次调用在引擎里的时间来自 vLLM 的 `/metrics`；应用端每个 turn 写一行 JSON（`agent_turn`），列出每一步的毫秒数，`request_id` 会一直传到 vLLM 的日志。
-
-## Interview Notes
-
-### Resume bullet
-
-见 [resume_bullets.md](resume_bullets.md)。
-
-### 60-second explanation
-
-> "Standard LLM benchmarks send independent requests, but an agent turn is a chain of calls, so I recorded real agent turns and replayed the sessions as open-loop arrivals against vLLM on a slice of an H200. Every configuration got the same arrivals, so I could compare them pair by pair. The first thing I learned is where the time goes: with a 75 percent prefix cache hit rate, prefill was a third of a second per call and decode was four seconds. That predicted the results. Priority scheduling and KV offloading did nothing I could measure. N-gram speculation cut the median turn from 9.9 to 6.7 seconds with no extra model. EAGLE-3 decoded even faster, but its draft head halved the KV cache, so at higher load requests queued and it was no better than n-gram."
-
-### Deep-dive questions
-
-1. *(L1) TTFT、TPOT 和 turn 延迟有什么区别？*
-   Answer: TTFT 是第一个 token 的等待时间，TPOT 是之后每个 token 的时间，两者描述一次调用。Turn 延迟是学生从提问到看到答案，包含多次调用和工具时间，是用户真正感受到的。
-2. *(L2) 你的负载真的是开环吗？到稳态了吗？*
-   Answer: 会话到达是开环：真实用户不会因为服务器慢就少来。会话内部是闭环，因为人要先看到答案。所以慢的配置会让后面的问题来得更晚，两次回放测到的 turn 不完全相同；我用 `agent_compare --same-turns` 只比较两边都有的 turn。稳态是审查时发现的问题：一个会话约 50 秒，而最早的回放只预热 20 秒，延迟偏乐观（0.3/s 的 p50 是 13.7 s，去掉前 50 秒后是 15.7 s）。n-gram 的收益没有消失，从 −3.9 变成 −4.6 s（[same_turns.md](../artifacts/agent_serving/same_turns.md)；§4 的 −3.8 包含只有一边有的 turn，所以差 0.1）。后来又跑了五分钟的回放：0.2/s 的结论更稳（−3.2 ± 0.7 s），而 0.3/s 其实是长期过载，两分钟看不出来（§5）。
-3. *(L2) 只有 3 次重复，怎么敢下结论？*
-   Answer: 每个配置收到完全相同的到达和停顿，逐次相减去掉了最大的噪声来源。区间按 3 对数据的 t 分布算，所以很宽；只对不含 0 的下结论。也有代价：比较了 6 个配置、多个指标，偶尔会有假阳性，所以我只看事先选定的主指标 turn p50，而且要求两个负载方向一致。
-4. *(L3) 投机解码在大 batch 时不是会变慢吗？*
-   Answer: 会，当算力成为瓶颈时，被拒绝的草稿是浪费。这里同时运行的请求最多不到 20 个，14B 的 AWQ 模型每一步主要在读权重，多验证 4 个位置很便宜。我在更小的模型上测到过相反的结果。
-5. *(L3) 为什么 offload 命中了 13% 却没有变快？*
-   Answer: 它省的是重算 prefill，而 prefill 每次只有 0.4 s，占总时间不到一成。Amdahl's law：先看时间花在哪，再选优化。
-6. *(L3) 如果负载翻倍，你会怎么做？*
-   Answer: 先加副本，再用前缀路由保住命中率（[router.md](router.md)）。单卡上 0.3/s 已经用满 KV，n-gram 把拐点往后推，但不能取消它。
-
-7. *(L3) 第二个 turn 的哪些 token 命中 cache？为什么不把历史做成只追加？*
-   Answer: 只有系统提示和工具定义，约 1.8k。我只把资料和草稿附在当前问题上，下一轮去掉。只追加可以让上一轮全部命中，但旧的资料和工具结果会一直留在 prompt 里：占更多 KV、更容易超出上下文，也可能让模型引用过期的资料。这里 prefill 每次只有 0.33 s、decode 超过 4 s，所以省 prefill 不值得。如果 prompt 有几万 token，结论会反过来。
-
-### Tradeoffs
-
-- 固定输出长度让配置之间可比，但强迫模型在本该停的地方继续写，可能更容易被 n-gram 猜中，所以另外用自然长度复核。
-- 录制的对话让每个配置做同样的工作，但看不到“更快的回答改变用户行为”这类效果。
-
-### Failure modes
-
-- `vllm:prefix_cache_*` 在排队时会重复计数，第一版的命中率因此偏低；现在用 `prompt_tokens_cached`。
-- HTTP 200 的流里也可能带错误事件。客户端如果只看状态码，`ngram_gpu` 的失败就看不到。
-
-### Student TODO
-
-把 `num_speculative_tokens` 改成 2 和 8 各跑一次，先写下你预测的接受率和 decode 时间，再对照结果。

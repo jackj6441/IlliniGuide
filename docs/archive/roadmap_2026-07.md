@@ -45,18 +45,6 @@ Next, in order:
 | Kubernetes | Planned | `infra/k8s/` has no manifests or recovery evidence. |
 | Evaluation | Partial | The frozen 34-case evaluation runs against local Docker/PostgreSQL; the production router evaluates 22 RAG evidence cases plus four safety cases. Current semantic Recall@3 is 20/22 (90.9%), unfiltered discovery is 8/10 (80.0%), and unsupported safety is 4/4. See `docs/benchmark_report.md`. |
 
-## Resume claim gates
-
-These are targets, not current accomplishments.
-
-| Desired claim | Current truth | Required evidence before writing it |
-|---|---|---|
-| “served Qwen3-32B (BF16)” | The verified serving model is Qwen2.5-7B-Instruct FP16. | Exact launch configuration, `/v1/models` output, smoke test, model-specific benchmark JSON/CSV, and a commit/docs update. |
-| “10+ concurrent requests” | Exactly 10 concurrent requests have been benchmarked. | At least one saved, reproducible run at the claimed concurrency; report the exact value, not `+` unless several higher levels pass. |
-| “indexes 150+ department courses” | A local source-tagged snapshot contains 367 distinct ECE/CS course records and 1,057 persisted MiniLM chunks. | Keep the source inventory and embedding manifest with the demo evidence, and state that this is a local catalog snapshot rather than an ICRN production corpus. |
-| “92% answer relevance” | No labeled evaluation or recorded result supports this number. | Frozen question set, relevance rubric, independent labels, evaluation script output, denominator, and a versioned report. |
-| “65–70% GPU utilization” | `--gpu-memory-utilization 0.85` is only a vLLM VRAM allocation cap, not GPU compute utilization. | Time-series sampling during a named load run, sampling method, aggregation window, raw CSV, and comparison baseline. |
-
 ## Phase 0 — Reconcile project documentation
 
 **Status:** Implemented
@@ -78,10 +66,6 @@ These are targets, not current accomplishments.
 
 - [x] A reviewer can read README, architecture, RAG, serving, and demo docs without finding contradictory feature status.
 - [x] Every retained historical resume number in these docs links to its command shape and evidence limitation; unmeasured targets remain explicitly labeled.
-
-### Interview takeaway
-
-> “I separate implemented code from operational proof. For serving systems, a benchmark or dashboard claim is not complete until its raw artifact is reproducible.”
 
 ## Phase 1 — Expand and validate the RAG corpus
 
@@ -131,14 +115,6 @@ python -m scripts.eval_retrieval
 - [x] Compare pgvector retrieval with the keyword fallback using the same questions.
 - [x] Write `docs/evaluation_plan.md` and a first `docs/benchmark_report.md` after results exist.
 
-### Resume gate
-
-After 1A, the resume may say “indexed 150+ department courses.” After 1C, it may state only the exact observed **retrieval** metric with its policy and denominator; it may not call that metric “answer relevance” or round it up to 92%.
-
-### Interview takeaway
-
-> “Structured course facts such as prerequisites and GPA use deterministic tools; unstructured descriptions use cited pgvector retrieval. I evaluate retrieval quality separately from generation quality.”
-
 ## Phase 2 — Finish observability and GPU telemetry
 
 **Status:** Partial — application metrics endpoint and basic request/tool instrumentation are implemented; vLLM/GPU telemetry and dashboarding remain planned.
@@ -171,10 +147,6 @@ After 1A, the resume may say “indexed 150+ department courses.” After 1C, it
 - **GPU memory usage** = allocated/used VRAM; report separately from compute utilization.
 - **Error rate** = failed counted requests / all counted requests, including timeouts and malformed streams.
 - **Tokens/sec** = define whether it is aggregate generation throughput or per-request output throughput; never mix the two.
-
-### Resume gate
-
-The phrase “observed 65–70% GPU utilization” is allowed only if the raw samples come from the same named load test, the aggregation (for example, mean over the steady-state window) is stated, and the comparison baseline uses identical prompt/output distributions.
 
 ## Phase 3 — Reproducible benchmark and model-migration gate
 
@@ -211,14 +183,6 @@ The phrase “observed 65–70% GPU utilization” is allowed only if the raw sa
 - [ ] Verify backend handling of Qwen3 reasoning/non-thinking response behavior before using it for advising output.
 - [ ] Run the full matrix in 3A for Qwen3-32B and compare it with the 7B baseline using the same prompts and load profile.
 - [ ] Record failures, OOM behavior, queueing threshold, and quality tradeoff. Revert to the 7B baseline if the larger model has no demonstrated workload benefit.
-
-### Resume gate
-
-Only after 3B succeeds can the model phrase become:
-
-> “Served Qwen3-32B (BF16) on a single H200 via vLLM …”
-
-Do not add “high-throughput” without the matching saved tokens/sec result. Do not claim “10+ concurrent requests” when only concurrency 10 passed; write the maximum verified concurrency exactly.
 
 ## Phase 4 — Docker Compose reproducibility
 
@@ -259,7 +223,3 @@ Do not add “high-throughput” without the matching saved tokens/sec result. D
 6. `feat: evaluate Qwen3-32B serving configuration on H200`
 7. `chore: verify Docker Compose from a clean environment`
 8. `feat: add baseline Kubernetes manifests and recovery checks`
-
-## Resume wording
-
-The current bullets, each tied to an artifact, and the list of things not to claim are in the [resume_bullets.md](../resume_bullets.md).
