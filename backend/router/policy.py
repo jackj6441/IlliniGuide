@@ -53,18 +53,28 @@ class Replica:
     out_until: float = 0.0  # stalled or failing: no traffic before this time
     must_answer: bool = False  # stalled or failing: /health is not enough to come back
     tokens: float | None = None  # the engine's own token counters, when last read
+    _waiting: int = 0  # requests that wait for the replica, not for a slow client
     _silent: float = 0.0  # seconds with work but no output, before _since
     _since: float = 0.0
     seen: OrderedDict[bytes, None] = field(default_factory=OrderedDict, repr=False)
 
     def began(self, now: float) -> None:
-        if not self.inflight:
-            self._since = now
         self.inflight += 1
+        self.wait(now)
 
     def ended(self, now: float) -> None:
         self.inflight -= 1
-        if not self.inflight:  # idle time is not silence, but keep what added up
+        self.pause(now)
+
+    def wait(self, now: float) -> None:
+        if not self._waiting:
+            self._since = now
+        self._waiting += 1
+
+    def pause(self, now: float) -> None:
+        """The client reads slowly. The replica may have finished long ago."""
+        self._waiting -= 1
+        if not self._waiting:  # idle time is not silence, but keep what added up
             self._silent += now - self._since
 
     def made_progress(self, now: float) -> None:
@@ -72,7 +82,7 @@ class Replica:
 
     def silent_s(self, now: float) -> float:
         """How long it has had work without showing progress."""
-        return self._silent + now - self._since if self.inflight else 0.0
+        return self._silent + now - self._since if self._waiting else 0.0
 
     def matched(self, chain: Sequence[bytes]) -> int:
         """How many leading blocks this replica has probably cached."""
@@ -127,7 +137,10 @@ class Picker:
 
     def full(self, max_inflight: int) -> bool:
         """Every replica that takes traffic has this many requests. 0 means no limit."""
-        ready = [r for r in self.replicas if r.healthy and not r.canary]
+        stable = [r for r in self.replicas if not r.canary]
+        # With none healthy, pick() uses them all. Without the limit the queue would
+        # then grow until no replica can pass a check: a short fault would never end.
+        ready = [r for r in stable if r.healthy] or stable
         return bool(max_inflight and ready) and all(r.inflight >= max_inflight for r in ready)
 
     def pick(self, chain: Sequence[bytes], exclude: Sequence[Replica] = (), canary: bool = False) -> Replica | None:

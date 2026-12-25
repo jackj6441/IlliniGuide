@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from scripts.upgrade_gate import check_decisions, check_kv, check_labelled_errors, check_replays, compiled_at_start, kv_tokens, labelled_change, main
+from scripts.upgrade_gate import check_decisions, check_kv, check_labelled_errors, check_replays, check_text, compiled_at_start, kv_tokens, labelled_change, main
 
 
 def call(tool: str) -> dict:
@@ -123,3 +123,14 @@ def test_a_good_median_does_not_hide_failed_or_late_turns() -> None:
     assert not passes(replay(10), replay(9, errors=50))
     assert not passes(replay(10), replay(9, slo=0.6))
     assert passes(replay(10, errors=2), replay(10, errors=1, slo=0.87))
+
+
+@pytest.mark.parametrize(("texts", "passed"), [(["ECE 391 needs ECE 220."] * 10, True), (["!!!!!!!!"] * 10, False), ([""] * 10, False), (["ECE 391 needs ECE 220."] * 9 + [""], False)])
+def test_garbage_or_missing_text_fails_although_the_tool_calls_agree(texts, passed) -> None:
+    old = OLD + [{"tools": [], "text": "ECE 391 needs ECE 220."}] * 10
+    new = OLD + [{"tools": [], "text": text} for text in texts]
+    assert verdict(old, new) and check_text(old, new, 0.9).passed == passed
+
+
+def test_calls_without_text_have_nothing_to_compare() -> None:
+    assert check_text(OLD, OLD, 0.9).passed
