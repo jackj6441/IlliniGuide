@@ -7,7 +7,8 @@ The servers behind the router are stubs that answer at once and then send one to
 every 20 ms, so all other time is the router's (and the machine's: the same load is
 also sent to the stubs directly). The prompts have the recorded sizes. vLLM sends one
 event per token, and a router must pass on each of them: the load that matters is
-tokens per second over all replicas, not requests per second.
+tokens per second over all replicas, not requests per second. `prefix_every_4` is the
+router behind servers that act like `vllm serve --stream-interval 4`.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import time
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +38,12 @@ def chunk(data: bytes) -> bytes:
     return b"%x\r\n%s\r\n" % (len(data), data)
 
 
-async def stub(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+def sends(token: int, interval: int) -> bool:
+    """As in vLLM's output processor: the first token at once, then every few, and the last."""
+    return token % interval == 0 or token == TOKENS - 1
+
+
+async def stub(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, interval: int = 1) -> None:
     """A minimal HTTP server: it must cost less than what is measured."""
     tokens = json.dumps({"token_ids": list(range(3000))}).encode()
     models = b'{"object":"list","data":[{"id":"simulated","object":"model"}]}'
@@ -49,8 +56,9 @@ async def stub(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> No
             if path == b"/v1/chat/completions":
                 writer.write(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n")
                 due = time.monotonic()
-                for _ in range(TOKENS):
-                    writer.write(chunk(EVENT))
+                for token in range(TOKENS):
+                    if sends(token, interval):
+                        writer.write(chunk(EVENT))
                     due += GAP_S
                     await asyncio.sleep(max(0, due - time.monotonic()))
                 writer.write(chunk(b"data: [DONE]\n\n") + b"0\r\n\r\n")
@@ -66,12 +74,12 @@ async def stub(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> No
         writer.close()
 
 
-async def serve(port: int) -> None:
-    async with await asyncio.start_server(stub, "127.0.0.1", port, limit=1 << 20) as server:
+async def serve(port: int, interval: int) -> None:
+    async with await asyncio.start_server(partial(stub, interval=interval), "127.0.0.1", port, limit=1 << 20) as server:
         await server.serve_forever()
 
 
-async def ask(port: int, body: bytes) -> tuple[float, float]:
+async def ask(port: int, body: bytes, interval: int = 1) -> tuple[float, float]:
     """Seconds to the first event, and to the end."""
     began = time.monotonic()
     reader, writer = await asyncio.open_connection("127.0.0.1", port, limit=1 << 20)
@@ -85,8 +93,9 @@ async def ask(port: int, body: bytes) -> tuple[float, float]:
         while data := await reader.read(1 << 16):
             events += (tail + data).count(b"data:") - tail.count(b"data:")
             tail = data[-4:]
-        if events != TOKENS + 1:
-            raise RuntimeError(f"{events} events, not {TOKENS + 1}")
+        expected = sum(sends(token, interval) for token in range(TOKENS)) + 1  # and [DONE]
+        if events != expected:
+            raise RuntimeError(f"{events} events, not {expected}")
         return first, time.monotonic() - began
     finally:
         writer.close()
@@ -102,13 +111,13 @@ def cpu_s(pid: int) -> float:
         return 60 * int(minutes.rsplit(":", 1)[-1]) + float(seconds)
 
 
-async def measure(ports: list[int], pid: int, bodies: list[bytes], rate: float, seconds: float) -> dict[str, Any]:
+async def measure(ports: list[int], pid: int, bodies: list[bytes], rate: float, seconds: float, interval: int = 1) -> dict[str, Any]:
     """Requests at fixed times, whatever the answers do."""
     began, used = time.monotonic(), cpu_s(pid)
     asked = []
     for n in range(int(rate * seconds)):
         await asyncio.sleep(max(0, began + n / rate - time.monotonic()))
-        asked.append(asyncio.create_task(ask(ports[n % len(ports)], bodies[n % len(bodies)])))
+        asked.append(asyncio.create_task(ask(ports[n % len(ports)], bodies[n % len(bodies)], interval)))
     answers = await asyncio.gather(*asked, return_exceptions=True)
     took = time.monotonic() - began
     good = [a for a in answers if isinstance(a, tuple)]
@@ -126,33 +135,34 @@ async def measure(ports: list[int], pid: int, bodies: list[bytes], rate: float, 
 async def run(args: argparse.Namespace) -> None:
     trace = valid(load(SHAPE))
     bodies = [json.dumps(c["request"] | {"model": "simulated", "stream": True}).encode() for s in trace for t in s["turns"] for c in t]
-    stubs = [start([sys.executable, "-m", "scripts.router_cost", "stub", str(STUB + n)]) for n in range(REPLICAS)]
-    urls = [f"http://127.0.0.1:{STUB + n}" for n in range(REPLICAS)]
-    names = ["direct", "prefix"] + ["vllm_router_tuned"] * bool(shutil.which("vllm-router"))
+    stubs = {every: [start([sys.executable, "-m", "scripts.router_cost", "stub", str(STUB + every * 10 + n), str(every)]) for n in range(REPLICAS)] for every in (1, 4)}
+    names = ["direct", "prefix", "prefix_every_4"] + ["vllm_router_tuned"] * bool(shutil.which("vllm-router"))
     try:
-        await asyncio.gather(*(up(f"{url}/v1/models") for url in urls))
+        await asyncio.gather(*(up(f"http://127.0.0.1:{STUB + every * 10 + n}/v1/models") for every in stubs for n in range(REPLICAS)))
         for repeat in range(args.repeats):
             for name in names[repeat % len(names) :] + names[: repeat % len(names)]:
-                ports, router = [STUB + n for n in range(REPLICAS)], stubs[0]
-                if name == "prefix":
+                every = 4 if name == "prefix_every_4" else 1
+                ports, router = [STUB + every * 10 + n for n in range(REPLICAS)], stubs[every][0]
+                urls = [f"http://127.0.0.1:{port}" for port in ports]
+                if name.startswith("prefix"):
                     ports, router = [ROUTER], start(uvicorn("router.main:create_app", ROUTER), ROUTER_REPLICAS=",".join(urls), ROUTER_POLICY="prefix")
                 elif name != "direct":
                     ports, router = [ROUTER], start(["vllm-router", "--host", "127.0.0.1", "--port", str(ROUTER), "--worker-urls", *urls, "--log-level", "warning", *OFFICIAL[name]])
                 try:
                     await asyncio.sleep(3)
                     await up(f"http://127.0.0.1:{ports[0]}/v1/models")
-                    await measure(ports, router.pid, bodies, 5, 4)  # connections, imports
+                    await measure(ports, router.pid, bodies, 5, 4, every)  # connections, imports
                     for rate in map(float, args.rates.split(",")):
-                        row = {"router": name, "repeat": repeat} | await measure(ports, router.pid, bodies, rate, args.seconds)
+                        row = {"router": name, "repeat": repeat} | await measure(ports, router.pid, bodies, rate, args.seconds, every)
                         print(json.dumps(row), flush=True)
                         with args.out.open("a") as out:
                             out.write(json.dumps(row) + "\n")
                 finally:
-                    if router is not stubs[0]:
+                    if name != "direct":
                         router.terminate()
                         router.wait(20)
     finally:
-        for process in stubs:
+        for process in (p for group in stubs.values() for p in group):
             process.terminate()
 
 
@@ -176,16 +186,18 @@ def table(rows: list[dict[str, Any]]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("stub").add_argument("port", type=int)
+    server = commands.add_parser("stub")
+    server.add_argument("port", type=int)
+    server.add_argument("interval", type=int, nargs="?", default=1)
     one = commands.add_parser("run")
-    one.add_argument("--rates", default="20,40,60,80,120,240")
+    one.add_argument("--rates", default="40,60,80,120,240")
     one.add_argument("--seconds", type=float, default=15)
     one.add_argument("--repeats", type=int, default=3)
     one.add_argument("--out", type=Path, required=True)
     commands.add_parser("table").add_argument("rows", type=Path)
     args = parser.parse_args()
     if args.command == "stub":
-        asyncio.run(serve(args.port))
+        asyncio.run(serve(args.port, args.interval))
     elif args.command == "table":
         print(table([json.loads(line) for line in args.rows.read_text().splitlines()]))
     else:
