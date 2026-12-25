@@ -3,7 +3,7 @@
 `vllm-router` 0.1.18.1 (github.com/vllm-project/router) and `backend/router`, both as real
 processes over HTTP, four simulated engines (32,368 KV tokens and at most 32 requests each),
 the published trace shape. GitHub Actions, 2026-12-25: steady runs 51710618009 (code f4ca1fa; `git_sha` in
-the files is GitHub's test merge of it), fault runs 51741661871 (`git_sha` in the files).
+the files is GitHub's test merge of it), fault runs 51753225142 (`git_sha` in the files).
 
 - `vllm_router`: default settings. `vllm_router_tuned`: `--balance-abs-threshold 1 --balance-rel-threshold 1.1`, one guess and not a search.
 - `prefix`, `least_loaded`: this router. `prefix_again` is `prefix` a second time: what two equal routers differ by.
@@ -26,16 +26,16 @@ One of 4 engines breaks after 40 s, and nothing restarts it. A client gives up a
 
 | fault | router | turns | failed | last failed turn began after, s | turns within 15 s, % |
 |---|---|---:|---:|---:|---:|
-| hang | prefix | 490 | 1, 1, 4 | 31, 33, 33 | 97, 98, 96 |
-| hang | vllm_router_tuned | 483 | 14, 9, 19 | 155, 134, 160 | 90, 92, 88 |
+| hang | prefix | 491 | 1, 2, 4 | 31, 34, 33 | 97, 98, 95 |
+| hang | vllm_router_tuned | 486 | 13, 11, 14 | 145, 150, 155 | 92, 90, 91 |
 | crash | prefix | 491 | 2, 2, 4 | 35, 34, 33 | 97, 98, 96 |
-| crash | vllm_router_tuned | 490 | 2, 2, 3 | 36, 37, 34 | 97, 98, 95 |
-| errors | prefix | 490 | 0, 0, 0 | –, –, – | 98, 99, 98 |
-| errors | vllm_router_tuned | 490 | 12, 12, 5 | 57, 55, 39 | 92, 90, 95 |
-| stream_errors | prefix | 491 | 4, 5, 3 | 40, 42, 40 | 96, 95, 97 |
-| stream_errors | vllm_router_tuned | 504 | 101, 68, 103 | 160, 156, 157 | 46, 48, 44 |
-| slow | prefix | 488 | 0, 0, 0 | –, –, – | 93, 92, 91 |
-| slow | vllm_router_tuned | 482 | 0, 0, 0 | –, –, – | 93, 92, 91 |
+| crash | vllm_router_tuned | 490 | 2, 1, 5 | 36, 33, 36 | 97, 98, 95 |
+| errors | prefix | 491 | 0, 0, 0 | –, –, – | 98, 99, 97 |
+| errors | vllm_router_tuned | 490 | 1, 21, 3 | 34, 80, 159 | 98, 83, 96 |
+| stream_errors | prefix | 490 | 4, 3, 3 | 40, 37, 40 | 96, 97, 96 |
+| stream_errors | vllm_router_tuned | 502 | 99, 78, 96 | 159, 156, 158 | 47, 41, 47 |
+| slow | prefix | 486 | 0, 0, 0 | –, –, – | 92, 92, 91 |
+| slow | vllm_router_tuned | 485 | 0, 0, 0 | –, –, – | 92, 91, 91 |
 
 This comparison changed the router twice. `prefix`, failed turns in three runs:
 
@@ -43,7 +43,7 @@ This comparison changed the router twice. `prefix`, failed turns in three runs:
 |---|---|---|
 | f4ca1fa: the broken engine is tried every 10 s with a user's request | 12, 11, 16 | 13, 11, 13 |
 | 30bd86c: it must first answer a request of the router | 4, 3, 5 | 4, 3, 5 |
-| now: a 500 is tried again on another engine | 0, 0, 0 | 4, 5, 3 |
+| now: a 500 is tried again on another engine | 0, 0, 0 | 4, 3, 3 |
 
 Limits: the engines are simulated; this router's parameters were chosen on the same kind of traffic;
 no liveness probe restarts the broken engine, as Kubernetes would. `slow` means five times the step time.
