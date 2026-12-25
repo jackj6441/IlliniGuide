@@ -266,7 +266,25 @@ agent loop -> router :9000 -> vLLM replica 1..n
 
 - **对比找出了我的一个弱点，已经改掉：** 原来 500 和错误事件两行，我失败 11–16 个，一直持续到测试结束。副本被摘掉 10 秒后，路由器用下一个真实请求去试它，每次试探就牺牲一个用户。现在副本要先答出路由器自己发的一个 token（流式，所以也看得到流里的错误），才能再接用户的请求；失败只剩摘掉之前的 3–5 个。
 - **结论：** 生产里可以用官方路由器，但要调小均衡阈值，再配一个会生成 token 的 liveness probe（它会重启卡住的引擎；这个测试里没有 probe）。官方也在做类似的检查，还没合并：[router#367](https://github.com/vllm-project/router/pull/367)。
-- 局限：引擎是模拟的，也没有比路由器自身的开销。数据：[official_router_simulated](../artifacts/router/official_router_simulated/README.md)。
+- 局限：引擎是模拟的。数据：[official_router_simulated](../artifacts/router/official_router_simulated/README.md)。
+
+### 路由器自己要花多少
+
+vLLM 默认每个 token 发一个 SSE 事件，路由器每个都要转发，所以负载要按**每秒 token 数**算，不是请求数。用几乎不花时间的假服务器测（GitHub 的 4 核虚拟机）：
+
+| token/秒 | 我的：首 token 多花，p50 | 首 token p99 | CPU 核 | 官方（Rust）：多花，p50 | p99 | CPU 核 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,920 | 2 ms | 6 ms | 0.21 | 1 ms | 2 ms | 0.09 |
+| 5,760 | 4 ms | 23 ms | 0.64 | 1 ms | 2 ms | 0.26 |
+| 7,680 | 8 ms | 104 ms | 0.83 | 1 ms | 2 ms | 0.32 |
+| 11,520 | **2.5 s** | 4.9 s | 0.93 | 1 ms | 2 ms | 0.47 |
+| 23,040 | 12 s | 26 s | 0.97 | 1 ms | 3 ms | 0.82 |
+
+- **一个进程按每秒 5,000 token 算。** 部署的切片在容量附近约 150 token/秒，所以够 30 个这样的副本；一块满载批处理的整卡每秒能出几千 token，那时一个进程只够一两块卡。
+- **不够时：** 先让 vLLM 用 `--stream-interval 4` 把几个 token 合成一个事件，再加路由器 Pod（第 4 节），或者换官方的。每个 token 我花约 110 µs，官方约 40 µs。时间主要在 httpx 和它下面的纯 Python HTTP 解析器里，不在路由策略里。
+- **测量时发现的问题：** 每个请求开始和结束时，httpx 的连接池会对每个空闲连接做一次系统调用。我原来最多留 256 个，每秒 120 个请求时这占了 40% 的时间，首 token p99 是 3–5 秒；改成 32 个后不到 0.1 秒（笔记本，各两次）。
+
+数据：[router_cost](../artifacts/router/router_cost/README.md)。
 
 ## 5. 真机：同一块 GPU 上的两个副本
 
@@ -585,6 +603,9 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 
 17. *(L3) Tell me about a fix of yours that made things worse.*
    Answer: "I made a replica that had failed answer a test request before it got users again. All tests passed. Then a review tried it with a single replica under overload: with no healthy replica the router still sends requests, but my overload limit counted only healthy replicas, so it was off. The queue grew to 142, the replica was too busy to answer the test in two seconds, and an eight-second fault lasted until the load ended. That is a metastable failure: the recovery needs less load, and the failure itself keeps the load up. Now the limit also holds when nothing is healthy, and a complete answer to a user counts as the proof. The same scenario recovers in 14 seconds. I now test a protection together with overload and with the smallest number of replicas."
+
+18. *(L3) What does your router cost, and when does it become the bottleneck?*
+   Answer: "Two to four milliseconds on the first token, up to about 5,000 tokens per second for one process. Tokens, not requests, because vLLM sends one event per token and the router forwards each. My replicas make about 150 tokens per second, so that is thirty of them, but only one or two fully loaded big GPUs. The official router in Rust needs about a third of the CPU per token and uses several cores. Before adding pods I would raise vLLM's stream interval so that one event carries several tokens. Measuring this also found a real bug: my connection pool kept up to 256 idle connections and the HTTP library checked every one with a system call per request, which put seconds on the p99."
 
 ### Failure modes
 
