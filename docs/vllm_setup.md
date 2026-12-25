@@ -1,6 +1,8 @@
 # vLLM Setup on ICRN H200 (Task C4)
 
-Status: Manual — awaiting user execution
+Status: Implemented, written in July 2026 for a whole H200 (141 GB)
+
+> **Since December 2026 ICRN gives a slice of the H200 with 16 GB**, so the memory numbers below no longer hold, and Qwen2.5-7B in FP16 barely fits. `nvidia-smi` shows "MIG devices" instead of the total memory. For the slice, use the command in [agent_serving.md](agent_serving.md), section 5.
 
 This is a follow-along guide. Every step has a **you should see** checkpoint so you can tell whether the step succeeded before moving on. If you hit trouble at any step, stop and check the Troubleshooting section at the end.
 
