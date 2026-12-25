@@ -15,19 +15,22 @@
 # Needs vLLM 0.35 with infra/vllm-patches/humming_awq_memory.patch, and an nvcc.
 set -uo pipefail
 TRACE=$(realpath "$1") CASES=$(realpath "$2"); mkdir -p "$3"; OUT=$(realpath "$3"); shift 3
-VENV="${VENV:?a virtualenv with vLLM 0.35}" MODEL="${MODEL:-Qwen/Qwen3-14B-AWQ}" ROUNDS="${ROUNDS:-3}"
+VENV="${VENV:?a virtualenv with vLLM 0.35}" MODEL="${MODEL:-Qwen/Qwen3-14B-AWQ}" ROUNDS="${ROUNDS:-1 2 3}"
 BENCH_PYTHON="${BENCH_PYTHON:-$VENV/bin/python}"
 [ $# -gt 0 ] || set -- machete humming_f16 humming_fp8 humming_int8
 NGRAM='{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_min":2,"prompt_lookup_max":5}'
 NVCC=$(command -v nvcc || find "$VENV"/lib/python3*/site-packages/nvidia -name nvcc -path '*/bin/*' | head -n 1)
 export PATH="$VENV/bin:$(dirname "$NVCC"):$PATH"
+# Converting the weights leaves holes in the memory. Without this the KV cache did not
+# always fit any more: 1.45 GiB was reserved and unused.
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 cd "$(dirname "$0")/../backend" || exit 1
 curl -sf localhost:8000/health > /dev/null && { echo "port 8000 is in use" >&2; exit 3; }
 
 server=""
 stop() { [ -n "$server" ] && kill -- "-$server" 2>/dev/null; for _ in $(seq 40); do kill -0 -- "-$server" 2>/dev/null || break; sleep 1; done; server=""; }
 trap stop EXIT
-for round in $(seq "$ROUNDS"); do for variant in "$@"; do
+for round in $ROUNDS; do for variant in "$@"; do
   flags=() activations= speculation=()
   [ "$round" = 1 ] && speculation=(--speculative-config "$NGRAM")
   case $variant in machete) ;; humming_f16) flags=(--quantization humming) ;; humming_fp8) flags=(--quantization humming) activations='{"dtype":"float8_e4m3"}' ;;
