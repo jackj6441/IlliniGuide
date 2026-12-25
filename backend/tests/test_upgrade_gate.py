@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from scripts.upgrade_gate import check_decisions, check_kv, check_labelled_errors, check_speed, compiled_at_start, kv_tokens, labelled_change, main
+from scripts.upgrade_gate import check_decisions, check_kv, check_labelled_errors, check_replays, compiled_at_start, kv_tokens, labelled_change, main
 
 
 def call(tool: str) -> dict:
@@ -56,7 +56,7 @@ def test_errors_and_missing_evidence_fail() -> None:
 
 
 def test_labelled_change_counts_both_directions() -> None:
-    cases = [{"tools": ["search"]}, {"tools": ["profile"]}, {"tools": ["search"]}]
+    cases = [{"tools": [t], "args": {}, "history": [], "question": ""} for t in ("search", "profile", "search")]
     assert labelled_change(cases, [call("search")] * 3, [call("profile")] * 3) == (2, 1)
     with pytest.raises(ValueError):
         labelled_change(cases, OLD, OLD)
@@ -82,13 +82,36 @@ def test_labelled_runs_that_fail_everywhere_do_not_pass() -> None:
     assert check_labelled_errors(OLD, OTHER).passed
 
 
-def replay(*medians: float | None, rate: float = 0.2) -> dict:
-    return {"levels": [{"session_rate": rate, "repeat": n, "turn_s": {"p50": value}} for n, value in enumerate(medians)]}
+def test_the_right_tool_with_a_wrong_filter_is_a_lost_question() -> None:
+    case = {"tools": ["search_courses"], "args": {"max_level": 499, "avoid": ""}, "history": [], "question": "an undergraduate systems course"}
+    right, wrong = ({"tools": [["search_courses", args]], "text": ""} for args in ({"max_level": 400}, {"max_level": 599}))
+    invented = {"tools": [["search_courses", {"max_level": 400, "avoid": "hardware"}]], "text": ""}
+    assert labelled_change([case], [right], [wrong]) == (1, 0)
+    assert labelled_change([case], [right], [invented]) == (0, 0)  # the application drops it
+
+
+def test_other_arguments_are_shown() -> None:
+    other = [{"tools": [["search", {"q": "x"}]], "text": ""}] * 10
+    assert "same arguments in 0.0%" in check_decisions(OLD, other, 95, None, 1)[-1].detail
+
+
+def replay(*medians: float | None, rate: float = 0.2, errors: int = 0, slo: float = 0.9) -> dict:
+    return {"levels": [{"session_rate": rate, "repeat": n, "errors": errors, "slo_attainment": slo, "turn_s": {"p50": value}} for n, value in enumerate(medians)]}
+
+
+def passes(old: dict, new: dict) -> bool:
+    return all(c.passed for c in check_replays(old, new, 10, 5))
 
 
 def test_a_slower_version_fails() -> None:
-    assert check_speed(replay(10, 12), replay(11, 12), 10).passed
-    assert not check_speed(replay(10, 12), replay(13, 13), 10).passed
-    assert not check_speed(replay(10), replay(None), 10).passed
+    assert passes(replay(10, 12), replay(11, 12))
+    assert not passes(replay(10, 12), replay(13, 13))
+    assert not passes(replay(10), replay(None))
     with pytest.raises(ValueError):
-        check_speed(replay(10), replay(10, rate=0.3), 10)
+        check_replays(replay(10), replay(10, rate=0.3), 10, 5)
+
+
+def test_a_good_median_does_not_hide_failed_or_late_turns() -> None:
+    assert not passes(replay(10), replay(9, errors=50))
+    assert not passes(replay(10), replay(9, slo=0.6))
+    assert passes(replay(10, errors=2), replay(10, errors=1, slo=0.87))

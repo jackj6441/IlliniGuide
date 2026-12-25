@@ -6,8 +6,11 @@ worse, so on its own it rejects good upgrades. This gate adds what decides:
 1. KV cache: the new server must hold nearly as many tokens as the old one.
 2. Errors: no failed call, on the traffic or on the labelled questions.
 3. Decisions: the same tools as before on recorded traffic, or, if they changed,
-   not worse on labelled questions. A change without labels fails.
-4. Speed (optional): the median turn of ``agent_bench`` replays with the same load.
+   not worse on labelled questions. A change without labels fails. "Right" means the
+   right tool, and for a search also the filters the student asked for.
+4. Speed (optional): ``agent_bench`` replays with the same load. The median turn, the
+   turns that failed, and the turns answered in time: the median alone passed a
+   version that lost half of its turns.
 
     python -m scripts.upgrade_gate \
         --old-facts old/server_facts.txt --new-facts new/server_facts.txt \
@@ -31,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.agent_quality import Answer, compare
-from scripts.tool_call_eval import Case
+from scripts.tool_call_eval import Case, search_in, wrong_filters
 
 
 @dataclass
@@ -71,7 +74,10 @@ def labelled_change(cases: list[Case], old: list[Answer], new: list[Answer]) -> 
 
     def right(case: Case, answer: Answer) -> bool:
         tools = answer.get("tools") or []
-        return bool(tools) and tools[0][0] in case["tools"]
+        if not tools or tools[0][0] not in case["tools"]:
+            return False
+        search = search_in(case, answer)
+        return search is None or not wrong_filters(case["args"], search)
 
     pairs = [(right(c, o), right(c, n)) for c, o, n in zip(cases, old, new, strict=True)]
     return sum(o and not n for o, n in pairs), sum(n and not o for o, n in pairs)
@@ -86,7 +92,7 @@ def check_decisions(
     same = result["same_tool_pct"]
     if same is None:
         return [*checks, Check("decisions", False, "no tool call to compare")]
-    detail = f"same tool in {same}% of {result['tool_calls']} calls"
+    detail = f"same tool in {same}% of {result['tool_calls']} calls, with the same arguments in {result['same_arguments_pct']}%"
     if labelled is None:
         if same < min_same:
             detail += "; changed, and no labelled questions to judge it"
@@ -105,18 +111,28 @@ def check_labelled_errors(old: list[Answer], new: list[Answer]) -> Check:
     return Check("errors, labelled", broken == 0, f"{broken} failed calls in the two labelled runs")
 
 
-def check_speed(old: dict[str, Any], new: dict[str, Any], max_slower: float) -> Check:
+def check_replays(old: dict[str, Any], new: dict[str, Any], max_slower: float, max_lost: float) -> list[Check]:
+    """Failed turns are not in the times, so times alone would reward dropping slow turns."""
     if not old["levels"] or [(lv["session_rate"], lv["repeat"]) for lv in old["levels"]] != [(lv["session_rate"], lv["repeat"]) for lv in new["levels"]]:
         raise ValueError("the two replays ran different loads")
-    worst, notes = 0.0, []
+    failed = [sum(lv["errors"] for lv in run["levels"]) for run in (old, new)]
+    checks = [Check("errors, replay", failed[1] <= failed[0], f"{failed[0]} -> {failed[1]} failed turns")]
+    worst, most_lost, notes, times = 0.0, 0.0, [], []
     for rate in dict.fromkeys(lv["session_rate"] for lv in old["levels"]):
-        before, after = ([lv["turn_s"]["p50"] for lv in run["levels"] if lv["session_rate"] == rate] for run in (old, new))
-        if None in before or None in after:
-            return Check("speed", False, f"no finished turn at {rate:g} sessions/s")
-        ratio = sum(after) / sum(before)
-        worst = max(worst, 100 * (ratio - 1))
-        notes.append(f"{sum(before) / len(before):.1f} -> {sum(after) / len(after):.1f} s at {rate:g} sessions/s")
-    return Check("speed", worst <= max_slower, f"median turn {', '.join(notes)} (at most {max_slower:g}% slower wanted)")
+        before, after = ([lv for lv in run["levels"] if lv["session_rate"] == rate] for run in (old, new))
+        medians = [[lv["turn_s"]["p50"] for lv in run] for run in (before, after)]
+        if None in medians[0] or None in medians[1]:
+            return [*checks, Check("speed", False, f"no finished turn at {rate:g} sessions/s")]
+        in_time = [100 * sum(lv["slo_attainment"] or 0 for lv in run) / len(run) for run in (before, after)]
+        worst = max(worst, 100 * (sum(medians[1]) / sum(medians[0]) - 1))
+        most_lost = max(most_lost, in_time[0] - in_time[1])
+        times.append(f"{sum(medians[0]) / len(before):.1f} -> {sum(medians[1]) / len(after):.1f} s at {rate:g} sessions/s")
+        notes.append(f"{in_time[0]:.0f} -> {in_time[1]:.0f}% at {rate:g} sessions/s")
+    return [
+        *checks,
+        Check("speed", worst <= max_slower, f"median turn {', '.join(times)} (at most {max_slower:g}% slower wanted)"),
+        Check("in time", most_lost <= max_lost, f"turns within the objective {', '.join(notes)} (at most {max_lost:g} points fewer wanted)"),
+    ]
 
 
 def main() -> None:
@@ -128,6 +144,7 @@ def main() -> None:
     parser.add_argument("--min-kv", type=float, default=90, metavar="PCT")
     parser.add_argument("--min-same-tool", type=float, default=95, metavar="PCT")
     parser.add_argument("--max-slower", type=float, default=10, metavar="PCT")
+    parser.add_argument("--max-lost-in-time", type=float, default=5, metavar="POINTS")
     parser.add_argument("--max-net-loss", type=int, default=1, help="labelled questions that may get worse, net")
     args = parser.parse_args()
     labels = (args.cases, args.old_labelled, args.new_labelled)
@@ -148,7 +165,9 @@ def main() -> None:
     if args.cases:
         checks.append(check_labelled_errors(read(args.old_labelled), read(args.new_labelled)))
     if args.old_replay:
-        checks.append(check_speed(json.loads(args.old_replay.read_text()), json.loads(args.new_replay.read_text()), args.max_slower))
+        checks += check_replays(json.loads(args.old_replay.read_text()), json.loads(args.new_replay.read_text()), args.max_slower, args.max_lost_in_time)
+    else:
+        print("note  speed: not checked, no replays given")
     for check in checks:
         print(f"{'pass' if check.passed else 'FAIL'}  {check.name}: {check.detail}")
     if not all(check.passed for check in checks):

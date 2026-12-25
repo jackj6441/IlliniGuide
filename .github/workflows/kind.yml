@@ -1,10 +1,10 @@
-# A hung engine on Kubernetes, with SIMULATED engines: no GPU is involved.
+# Kubernetes behaviour with SIMULATED engines: no GPU is involved.
 # Slow (about 10 minutes), so only for changes that can break it, and weekly.
-name: Kubernetes hang test
+name: Kubernetes tests
 
 on:
   pull_request:
-    paths: ["infra/k8s-vllm/**", "backend/router/**", "backend/scripts/vllm_sim.py", "backend/Dockerfile.router", "scripts/k8s_hang_test.sh", ".github/workflows/kind.yml"]
+    paths: ["infra/k8s-vllm/**", "backend/router/**", "backend/scripts/vllm_sim.py", "backend/Dockerfile.router", "scripts/k8s_*_test.sh", ".github/workflows/kind.yml"]
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
@@ -17,9 +17,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  hang:
+  test:
+    name: ${{ matrix.test }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # hang: a hung engine; vllm: autoscaling and a killed pod; canary: rollouts.
+        test: [hang, vllm, canary]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - run: docker build -q -f backend/Dockerfile.router -t illiniguide-router:local backend
@@ -28,6 +34,6 @@ jobs:
       - run: |
           kubectl apply --server-side -f https://github.com/kedacore/keda/releases/download/v2.17.2/keda-2.17.2.yaml > /dev/null
           kubectl -n keda wait --for=condition=available deploy --all --timeout=240s
-      - run: bash scripts/k8s_hang_test.sh out
+      - run: bash scripts/k8s_${{ matrix.test }}_test.sh out
       - if: failure()
-        run: kubectl -n vllm get pods -o wide; kubectl -n vllm get events --sort-by=.lastTimestamp | tail -40; tail -50 out/* || true
+        run: kubectl -n vllm get pods -o wide; kubectl -n vllm get events --sort-by=.lastTimestamp | tail -40; tail -n 50 out/* || true

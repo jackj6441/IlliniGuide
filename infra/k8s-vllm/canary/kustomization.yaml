@@ -1,7 +1,8 @@
 # ../base plus one replica of a new vLLM version that gets 5% of the agent turns.
 # The router stops it by itself when it is worse (backend/router/canary.py).
-# Status: rendered in CI, never applied to a cluster. The rollback itself is tested
-# with simulated engines: python -m scripts.canary_drill run
+# Go on with the rollout only when router_canary_passed is 1.
+# Status: tested in kind with SIMULATED engines (scripts/k8s_canary_test.sh), never
+# with the real image on a GPU node.
 #
 # Run scripts.upgrade_gate first: the router can't see a fast wrong answer.
 apiVersion: kustomize.config.k8s.io/v1beta1

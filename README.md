@@ -1,6 +1,6 @@
 # IlliniGuide Serve
 
-A self-hosted LLM serving stack for an agent workload, built around a real application: course advising for UIUC ECE/CS students. Code decides the facts, the language model explains them, and every serving change is measured before it is kept.
+An LLM serving stack for agent traffic on vLLM: a cache-aware router, overload protection, autoscaling, and checks that decide whether a new version or setting may go live. The workload is a real application, course advising for UIUC ECE/CS students, and every serving change is measured before it is kept.
 
 ```mermaid
 flowchart LR
@@ -15,20 +15,33 @@ flowchart LR
   K["KEDA + Prometheus"] -. scales .-> V2
 ```
 
+The diagram is the design. The real engine ran on one 16 GB slice of an NVIDIA H200; more replicas and Kubernetes ran with simulated engines.
+
 ## Results
 
-vLLM 0.19.1 on a 16 GB slice of an NVIDIA H200, unless a row says otherwise. A *turn* is one student question, which takes two or more LLM calls.
+### Measured on the GPU
+
+vLLM 0.19.1 on the slice, unless a row says otherwise. A *turn* is one student question, which takes two or more LLM calls.
 
 | Question | Result | Details |
 |---|---|---|
 | Which vLLM settings help agent traffic? | N-gram speculative decoding cut the median turn from 9.9 to 6.7 s; turns within 15 s rose from 85% to 99% | [agent_serving.md](docs/agent_serving.md) |
-| Which replica should get a request? | Following the prefix cache: 82% of turns within 15 s instead of 62%, 8 replicas, **simulated** ([reproduce it](docs/router.md#reproduce) without a GPU). Two real replicas showed no clear latency difference | [router.md](docs/router.md) |
-| What if an engine hangs but its health check passes? | Taken out after 23 s and restarted, 1 of 261 requests lost (Kubernetes in `kind`, **simulated** engines) | [router.md](docs/router.md) |
 | What if more students come than one replica can serve? | Refusing 21% of the turns, which then get the rules engine, lets the model answer 72% of all turns within 15 s instead of 25%; a simulation had predicted 75% | [router.md](docs/router.md) |
-| Is a new vLLM version safe to deploy? | 0.19.1 → 0.35.0: another tool in 26% of forced tool calls, traced to a changed output constraint; and, on this slice, 24% less KV cache on a server's first start, traced to compiler memory counted while profiling | [vllm_upgrade.md](docs/vllm_upgrade.md) |
+| Is vLLM 0.35.0 safe to deploy? | No, the deployment stays on 0.19.1. With the same flags it keeps 21% less KV cache on this slice, and 40% less on a server's first start (traced to compiler memory counted while profiling); it also chooses another tool in 26% of forced tool calls, traced to a changed output constraint | [vllm_upgrade.md](docs/vllm_upgrade.md) |
 | What if the KV cache is full? | Storing it in 8 bits gave 32% more throughput at 64 streams (Qwen3-8B) | [inference report](docs/inference_optimization_report.md) |
 | Can a custom CUDA kernel help? | 2.2–2.4× faster than the two kernels it fuses, but only 4% of prefill time | [fused_ops.md](docs/fused_ops.md) |
-| Does the LLM improve the answers? | Blind scores on 63 unseen questions: 2.44 → 2.71 of 5 | [llm_agent.md](docs/llm_agent.md) |
+
+### Simulated
+
+Real router code, engines that follow vLLM's scheduler step by step. The step times were fitted to one GPU replay and checked against nine others.
+
+| Question | Result | Details |
+|---|---|---|
+| Which replica should get a request? | Following the prefix cache lets 8 replicas carry about a third more sessions with 85% of turns within 15 s. Two real replicas showed no clear latency difference | [router.md](docs/router.md) ([reproduce it](docs/router.md#reproduce)) |
+| What if an engine hangs but its health check passes? | Taken out after 23 s and restarted, 1 of 261 requests lost (one run, Kubernetes in `kind`) | [router.md](docs/router.md) |
+| When does a rollout stop by itself? | A new version with 10% failures after about 47 of its requests when the old one fails 1%, 96 at 3%; an equally good one in 0–2% of rollouts, also after a load peak, which had fooled the first version | [router.md](docs/router.md) |
+
+The application itself: with the LLM, blind scores on 63 unseen questions rose from 2.44 to 2.71 of 5 ([llm_agent.md](docs/llm_agent.md)).
 
 The documents open with a summary in English; the study notes below it are mostly in Chinese.
 

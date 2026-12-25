@@ -19,14 +19,16 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 
 import httpx
 
-from router.canary import CANARY, STABLE, Canary
+from router.canary import CANARY, ENOUGH, STABLE, Canary
 
 SCENARIOS: dict[str, dict[str, str]] = {
     "as good as the old one": {},
     "30% of its requests fail": {"SIM_FAIL_RATE": "0.3"},
+    "30% of its streams end in an error, status 200": {"SIM_STREAM_ERROR_RATE": "0.3", "stream": "1"},
     "3 times slower": {"SIM_STEP_MS": "90", "SIM_PREFILL_TOK_S": "870"},
     "so slow that clients give up": {"SIM_STEP_MS": "1200"},
     "hangs, /health stays 200": {"hang": "1"},
@@ -35,19 +37,23 @@ SCENARIOS: dict[str, dict[str, str]] = {
 PORT = 19100
 
 
-def odds(old: float, new: float, slow: float, attempts: int = 500, runs: int = 300) -> str:
-    """How often, and how soon, a version with these properties is stopped."""
+def odds(old: float, new: float, slow: float, peak: int = 0, attempts: int = 500, runs: int = 300) -> str:
+    """How often, and how soon, a version with these properties is stopped. During the
+    first ``peak`` requests both versions are 4 times slower and fail 10 points more."""
     stopped = []
     for seed in range(runs):
         rng, canary = random.Random(seed), Canary(0.05)
         for n in range(attempts * 20):
             group = STABLE if n % 20 else CANARY
             rate, factor = (new, slow) if group == CANARY else (old, 1.0)
+            if n < peak:
+                rate, factor = rate + 0.1, factor * 4
             if canary.record(group, rng.random() > rate, rng.lognormvariate(1, 0.6) * factor):
                 stopped.append(n // 20 + 1)
                 break
     after = sorted(stopped)[len(stopped) // 2] if stopped else "–"
-    return f"| {100 * old:g}% | {100 * new:g}% | {slow:g}x | {100 * len(stopped) / runs:.0f}% | {after} |"
+    early = sum(n <= ENOUGH for n in stopped)
+    return f"| {100 * old:g}% | {100 * new:g}% | {slow:g}x | {peak or '–'} | {100 * early / runs:.0f}% | {100 * len(stopped) / runs:.0f}% | {after} |"
 
 
 async def ready(client: httpx.AsyncClient, url: str) -> None:
@@ -80,11 +86,11 @@ async def scenario(name: str, settings: dict[str, str], share: float, rate: floa
                 await client.post(f"{urls[2]}/sim/hang")
 
             async def one(number: int) -> None:
-                body = {"messages": [{"role": "system", "content": "word " * 1500}, {"role": "user", "content": f"{number} " + "text " * 200}], "max_tokens": 40}
+                body = {"messages": [{"role": "system", "content": "word " * 1500}, {"role": "user", "content": f"{number} " + "text " * 200}], "max_tokens": 40, "stream": "stream" in settings}
                 began = time.monotonic()
                 try:
                     answer = await client.post(f"{urls[3]}/v1/chat/completions", json=body)
-                    results.append((answer.status_code, time.monotonic() - began, answer.headers.get("x-routed-to") == urls[2]))
+                    results.append((502 if b'data: {"error"' in answer.content else answer.status_code, time.monotonic() - began, answer.headers.get("x-routed-to") == urls[2]))
                 except httpx.HTTPError:
                     results.append((0, time.monotonic() - began, False))
 
@@ -149,9 +155,12 @@ def main() -> None:
     if args.command == "run":
         asyncio.run(run(args))
         return
-    print("| old fails | new fails | new is slower | stopped within 500 attempts | median attempts |\n|---:|---:|---:|---:|---:|")
-    for case in ((0.01, 0.01, 1), (0.03, 0.03, 1), (0.01, 0.05, 1), (0.01, 0.1, 1), (0.01, 0.3, 1), (0.01, 0.01, 1.5), (0.01, 0.01, 2)):
-        print(odds(*case), flush=True)
+    print(f"| old fails | new fails | new is slower | peak, requests | stopped within {ENOUGH} attempts | within 500 | median attempts |\n|---:|---:|---:|---:|---:|---:|---:|")
+    cases = [(0.01, 0.01, 1), (0.03, 0.03, 1), (0.01, 0.05, 1), (0.03, 0.1, 1), (0.01, 0.1, 1), (0.01, 0.3, 1), (0.01, 0.01, 1.5), (0.01, 0.01, 2)]
+    cases += [(0.01, 0.01, 1, peak) for peak in (500, 1000, 1500, 4000)] + [(0.01, 0.1, 1, 1500)]
+    with ProcessPoolExecutor(3) as pool:
+        for row in pool.map(odds, *zip(*((*case, 0)[:4] for case in cases))):
+            print(row, flush=True)
 
 
 if __name__ == "__main__":
