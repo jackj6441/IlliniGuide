@@ -51,7 +51,8 @@ rollout() {  # name, seconds of load, then the settings of the new version
   k logs "$pod" > "$OUT/$name.load.log"
   proxy vllm-router:9000 metrics | grep -E "^router_(canary|requests|retries)" > "$OUT/$name.metrics.txt"
   proxy prometheus:9090 api/v1/alerts > "$OUT/$name.alerts.json"
-  k logs -l app=vllm-router --tail=-1 --since="${seconds}s" | grep '"canary"' > "$OUT/$name.reason.txt" || true
+  # Long enough for a rollback in the first second, too short for the last scenario.
+  k logs -l app=vllm-router --tail=-1 --since="$((seconds + 45))s" | grep '"canary"' > "$OUT/$name.reason.txt" || true
   k get deploy vllm-canary -o jsonpath='{.spec.template.spec.containers[0].env}' > "$OUT/$name.env.json"
   echo "$name: $(grep -hoE 'ok=[0-9]+ err=[0-9]+' "$OUT/$name.load.log" | tail -1) $(cat "$OUT/$name.reason.txt")"
 }

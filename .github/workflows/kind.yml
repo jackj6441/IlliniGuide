@@ -36,4 +36,4 @@ jobs:
           kubectl -n keda wait --for=condition=available deploy --all --timeout=240s
       - run: bash scripts/k8s_${{ matrix.test }}_test.sh out
       - if: failure()
-        run: kubectl -n vllm get pods -o wide; kubectl -n vllm get events --sort-by=.lastTimestamp | tail -40; tail -50 out/* || true
+        run: kubectl -n vllm get pods -o wide; kubectl -n vllm get events --sort-by=.lastTimestamp | tail -40; tail -n 50 out/* || true
