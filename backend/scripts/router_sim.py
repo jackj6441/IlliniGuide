@@ -49,10 +49,10 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     engine_block = round(BLOCK_TOKENS * ratio)
     # Router pods share nothing: each remembers and counts only its own requests.
     views = [[Replica(str(n), int(settings.kv_tokens * ratio / BLOCK_CHARS)) for n in range(replicas)] for _ in range(routers)]
-    # "prefix:1.1" sets the load factor.
+    # "prefix:1.1" sets the load factor, "work:3000" the tokens a request in flight counts for.
     policy, _, value = choice.partition(":")
     other = OTHERS.get(policy)
-    pickers = [Picker(view, "prefix" if other else policy, **({"load_factor": float(value)} if value else {})) for view in views]
+    pickers = [Picker(view, "prefix" if other else policy, **({"request_weight": float(value) * ratio / BLOCK_CHARS} if policy == "work" and value else {"load_factor": float(value)} if value else {})) for view in views]
     entry = random.Random(f"entry-{rate}-{repeat}")  # a Service picks a pod at random
 
     # Halfway pod 0 dies. With others left they take over; alone, it comes back at
@@ -114,7 +114,7 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     heapq.heapify(events)
     busy = [False] * replicas
     expected = 0.0  # tokens the router believed to be cached
-    owners: list[dict[int, tuple[Any, Sequence, Replica]]] = [{} for _ in range(replicas)]
+    owners: list[dict[int, tuple[Any, Sequence, Replica, int]]] = [{} for _ in range(replicas)]
 
     def push(at: float, kind: str, what: Any) -> None:
         heapq.heappush(events, (at, next(order), kind, what))
@@ -173,17 +173,22 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             chosen_target = targets[other(targets, engines, chain, name, next(asked))] if other else picker.pick(chain)
             assert chosen_target is not None
             target, n = chosen_target, targets.index(chosen_target)
-            expected += target.matched(chain) * BLOCK_CHARS / ratio
+            matched = target.matched(chain)
+            expected += matched * BLOCK_CHARS / ratio
+            target.pending += len(chain) - matched
             target.remember(chain)
             target.inflight += 1
-            owners[n][id(seq)] = (what, seq, target)
+            owners[n][id(seq)] = (what, seq, target, len(chain) - matched)
             engines[n].add(seq)
             if not busy[n]:
                 busy[n] = True
                 push(now, "step", n)
             continue
         engine, took = engines[what], engines[what].step()
-        for key, (owner, seq, target) in list(owners[what].items()):
+        for key, (owner, seq, target, missing) in list(owners[what].items()):
+            if seq.generated and missing:
+                target.pending -= missing
+                owners[what][key] = (owner, seq, target, 0)
             if seq.generated >= seq.max_tokens:
                 del owners[what][key]
                 target.inflight -= 1

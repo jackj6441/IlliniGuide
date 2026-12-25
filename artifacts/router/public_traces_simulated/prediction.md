@@ -12,3 +12,7 @@ unit of work. In Mooncake's `conversation` trace the median prompt is 6.9k token
 4. **`loadaware` and `prefix` are within 5% of each other,** as on our traffic: both count requests.
 
 Settings are chosen on part 0 of each trace, four values per policy, and reported on parts 1 to 5.
+
+**Changed after part 0, before parts 1 to 5 were read:** "in time" first also meant 100 ms per later token.
+A step that is full of prefill takes 102 ms under the assumed speed, so that limit only picked out requests
+with a few output tokens that met such a step. It was dropped; the time per token is still reported.

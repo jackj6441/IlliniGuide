@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 BLOCK_CHARS = 512
-POLICIES = ("round_robin", "least_loaded", "prefix")
+POLICIES = ("round_robin", "least_loaded", "prefix", "work")
 
 
 def prompt_text(body: dict[str, Any]) -> str:
@@ -46,6 +46,7 @@ class Replica:
     url: str
     capacity_blocks: int = 4096
     inflight: int = 0
+    pending: int = 0  # prompt blocks to compute for requests without a first byte
     healthy: bool = True
     canary: bool = False  # runs the version that is being tried out
     failures: int = 0  # health checks, in a row
@@ -113,6 +114,10 @@ class Picker:
     # Tight on purpose: in simulation 1.25 loaded the busiest of 8 replicas 16%
     # above the mean, and under overload that cost more than the hits saved.
     load_factor: float = 1.05
+    # "work" counts the blocks a replica lacks this many times: a miss costs this
+    # request its prefill, and it also fills the cache with a second copy.
+    miss_weight: float = 8
+    request_weight: float = 21  # and a request in flight for this many (3,000 tokens): it needs decoding and memory too
     capacity_blocks: int = 4096  # of replicas found later
     # Left the service with requests still running. One that comes back (a slow
     # readiness probe) must not look idle, and must keep its memory.
@@ -163,6 +168,11 @@ class Picker:
             return usable[0]
         if self.policy == "least_loaded":
             return min(usable, key=lambda r: r.inflight)
+        if self.policy == "work":
+            # The prefill in front of this request, its own, and the requests it shares
+            # the steps with. For prompts of very different lengths, where a request
+            # alone is no fair unit of load.
+            return min(usable, key=lambda r: r.pending + self.miss_weight * (len(chain) - r.matched(chain)) + self.request_weight * r.inflight)
         # Affinity alone sends every popular prompt to one replica. The bound
         # makes it spill over ("consistent hashing with bounded loads").
         limit = math.ceil(self.load_factor * (sum(r.inflight for r in usable) + 1) / len(usable))
