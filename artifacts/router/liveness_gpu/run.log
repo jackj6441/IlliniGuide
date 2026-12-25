@@ -1,0 +1,21 @@
+# infra/k8s-vllm/engine/liveness.py against a real engine, 2026-12-24, UTC.
+# vLLM 0.19.1, Qwen3-4B-AWQ, H200 MIG 1g.18gb slice. PROBE_QUIET_S=10, PROBE_ANSWER_S=20.
+# "stopped" is SIGSTOP to the engine process, "continued" SIGCONT.
+23:33:43 ready exit 0 in 82 ms, health 200
+23:33:55 idle exit 0 in 393 ms, health 200
+stopped 45386 state Tl
+23:34:06 hung_1 exit 0 in 64 ms, health 200
+23:34:37 hung_2 exit 1 in 20089 ms, health 200 TimeoutError: timed out
+23:35:08 hung_3 exit 1 in 20088 ms, health 200 TimeoutError: timed out
+continued
+23:35:19 resumed exit 0 in 84 ms, health 200
+23:35:30 resumed_2 exit 0 in 62 ms, health 200
+23:35:50 loaded exit 0 in 65 ms, health 200
+vllm:num_requests_running{engine="0",model_name="Qwen/Qwen3-4B-AWQ"} 5.0
+vllm:num_requests_waiting{engine="0",model_name="Qwen/Qwen3-4B-AWQ"} 0.0
+stopped 45386 under load
+23:36:22 hung_loaded_1 exit 1 in 20099 ms, health 200 TimeoutError: timed out
+23:36:53 hung_loaded_2 exit 1 in 20078 ms, health 200 TimeoutError: timed out
+23:37:24 hung_loaded_3 exit 1 in 20092 ms, health 200 TimeoutError: timed out
+continued
+23:37:35 after exit 0 in 74 ms, health 200

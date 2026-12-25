@@ -10,7 +10,7 @@ An agent turn is a chain of LLM calls that resend the same growing conversation.
 - **N-gram speculation wins:** in five-minute replays at 0.2 sessions/s the median turn falls from 9.9 to 6.7 s (−3.2 ± 0.7 s) and turns within 15 s rise from 85% to 99% (+14 ± 11 points). At 0.3 sessions/s the slice is overloaded with or without it (7% and 16% within 15 s).
 - **Cost:** about $0.39 per 1,000 turns at full load, if a whole H200 rents for $5 an hour and the slice counts as a seventh. Throughput is measured, the price is an assumption, and idle hours multiply it.
 - **One flag, 22% more KV cache:** vLLM reserves memory for `--max-num-seqs` sampled requests at startup, 256 by default. With 32 the cache grew from 26.5k to 32.4k tokens; turns within 15 s rose by 9 ± 4 points at 0.25 sessions/s and did not change at 0.2.
-- **EAGLE-3** decodes faster, but its draft model halves the KV cache, so requests queue at the higher load.
+- **EAGLE-3** decodes faster, but its draft model halves the KV cache. Against tuned n-gram it wins 0.8 ± 0.6 s on the median at 0.2 sessions/s and loses clearly at 0.3 (3% of turns within 15 s against 28%).
 - **No detectable effect** (3 repeats): KV offloading, priority for earlier turns, async scheduling.
 - **`ngram_gpu`** is as fast but fails 7% of turns: a known vLLM bug with grammar-constrained tool calls.
 - **Method:** new conversations arrive at random times whether or not the server keeps up; later calls of a turn wait for the earlier ones. Three repeats, each with its own arrivals, compared pair by pair with 95% intervals.
@@ -101,6 +101,7 @@ compare 每个配置用同一组到达时间和停顿，逐次相减，再求 95
 1. **有用的都在减少 decode 时间，因为瓶颈就在那里。** 默认配置下每次调用 prefill 0.33 s、decode 4.12 s。n-gram 投机把 decode 降到 2.71 s，prefill 几乎没变。
 2. **为什么 n-gram 适合 agent**：回答会重复 prompt 里的内容（课程编号、课名、工具返回的数字），直接从 prompt 里抄草稿，接受率 39%，不需要第二个模型。它也不是免费的：vLLM 启动时按 `max_num_seqs`（默认 256）预跑采样器来估算显存，开投机还要多跑一遍 rejection sampler，所以 KV 少了 0.58 GiB（30.3k → 26.5k tokens）。
 3. **EAGLE-3 说明显存就是并发。** 它接受率更高（47%），decode 最短，低负载时 p50 最低（和 n-gram 的差 −0.7 ± 1.4 s，不确定）。但草稿模型占的显存让 KV 减半，到 0.3/s 时每次调用多排队 1.91 ± 1.45 s，把 decode 省下的时间还掉一大部分，相对默认配置仍有收益，但不再比 n-gram 好。在 KV 充足的整卡上，结论可能相反。
+   两边都加 `--max-num-seqs 32`、跑五分钟以后更清楚（KV 15,520 对 32,368 tokens）：0.2/s 时 EAGLE-3 的 p50 快 **0.8 ± 0.6 s**；0.3/s 时每次调用多排队 **11.6 ± 5.7 s**，达标率 3% 对 28%。所以部署用 n-gram。数据：[steady.md](../artifacts/agent_serving/steady.md) 最后一节。
 4. **KV offload 起作用了，但没有东西可救。** 0.3/s 时 13% 的 prompt tokens 来自主机内存，总命中率却只从约 74% 到 77%；prefill 本来就只占一小部分。
 5. **优先级调度没有效果**：请求都已经在同一个 batch 里，顺序不影响每一步的时间。
 6. **async scheduling 在这里几乎不值钱**（关掉后 decode 每次 +0.07 s）。所以 CPU 版 n-gram 必须关掉它，也没有损失。
