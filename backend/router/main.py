@@ -51,8 +51,9 @@ from router.policy import Picker, Replica, prefix_hashes
 HEALTH_INTERVAL_S = 2.0
 # One slow answer under load must not take a replica out and cost its cache memory.
 MAX_FAILURES = 3
-# A replica that fails requests stays out this long, whatever its /health says.
-# After that one more failure takes it out again.
+# A replica that fails requests stays out this long, whatever its /health says. Then
+# it must answer a request of ours before it gets one of a user, and one more
+# failure takes it out again.
 EJECT_S = 10.0
 # An engine can hang while its /health still answers 200. A replica that has work
 # but shows no progress for this long is stalled. The time adds up over requests:
@@ -60,7 +61,7 @@ EJECT_S = 10.0
 # Below the 30 s timeout of our app, so that a request can still move in time.
 STALL_S = 20.0
 STALL_CHECK_S = 1.0
-# To come back, a stalled replica must produce a token in this time. Short: all
+# To come back, such a replica must produce a token in this time. Short: all
 # replicas are checked together, so a slow answer delays the checks of the others.
 ANSWER_S = 2.0
 DISCOVER_S = 1.0
@@ -183,6 +184,8 @@ def create_app(
     # Router pods count only their own requests, so they share the limit. By the pods
     # that are there now: when one dies, the others take over its part.
     peers_target, peers = os.getenv("ROUTER_PEERS", ""), 1
+    # Only for our own test requests: a user's request brings its own key.
+    key = {"authorization": f"Bearer {value}"} if (value := os.getenv("VLLM_API_KEY")) else {}
     metrics = Metrics()
     metrics.canary.set(canary.share > 0)
     http = client or httpx.AsyncClient(
@@ -225,7 +228,7 @@ def create_app(
         replica.request_failures += 1
         if replica.request_failures >= MAX_FAILURES:
             replica.request_failures = MAX_FAILURES - 1
-            replica.out_until = time.monotonic() + EJECT_S
+            replica.out_until, replica.must_answer = time.monotonic() + EJECT_S, True
             set_health(replica, False)
 
     def stalled(replica: Replica) -> bool:
@@ -242,13 +245,17 @@ def create_app(
         replica.tokens = tokens
 
     async def one_token(replica: Replica) -> httpx.Response:
-        models = await http.get(f"{replica.url}/v1/models", timeout=2.0)
+        models = await http.get(f"{replica.url}/v1/models", headers=key, timeout=2.0)
+        if models.status_code == 401:  # never let it back would be worse than not knowing
+            log.warning("a replica wants an API key: set VLLM_API_KEY, or /health alone decides when it comes back")
+            return await http.get(f"{replica.url}/health", timeout=2.0)
         try:
             model = models.json()["data"][0]["id"]
         except (ValueError, KeyError, IndexError, TypeError):
             return models if models.status_code != 200 else httpx.Response(502)
-        body = {"model": model, "messages": [{"role": "user", "content": "1"}], "max_tokens": 1}
-        return await http.post(f"{replica.url}/v1/chat/completions", json=body, timeout=ANSWER_S)
+        body = {"model": model, "messages": [{"role": "user", "content": "1"}], "max_tokens": 1, "stream": True}
+        answer = await http.post(f"{replica.url}/v1/chat/completions", json=body, headers=key, timeout=ANSWER_S)
+        return httpx.Response(502) if _STREAM_ERROR.search(answer.content) else answer
 
     async def check(replica: Replica) -> None:
         # From the first silent check on: a reading that is compared with an old

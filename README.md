@@ -98,26 +98,9 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 
 Every row with its evidence and limits: [docs/status.md](docs/status.md).
 
-## Running the Serving Stack on ICRN (One Command)
+## With a Real Model
 
-After the one-time setup in `docs/postgres_icrn_setup.md` and `docs/vllm_setup.md`:
-
-```bash
-cd ~/IlliniGuide
-bash scripts/dev_up.sh
-```
-
-That script starts PostgreSQL, vLLM (Qwen3-14B-AWQ by default), and the FastAPI backend in the right order, waits for each to be ready before starting the next, and streams each service's logs to `/tmp/*.log`. All three run in the background from a single terminal.
-
-The React frontend is started separately; this command covers the serving stack, not the browser development server.
-
-Stop everything with:
-
-```bash
-bash scripts/dev_down.sh
-```
-
-Logs live at `/tmp/vllm.log`, `/tmp/backend.log`, and `$PGDATA/server.log`. `tail -f` each to watch a specific service.
+The model ran on ICRN, the university's GPU notebooks: [setup](docs/vllm_setup.md), then [one command](docs/vllm_setup.md#start-everything-with-one-command) starts PostgreSQL, vLLM and the backend.
 
 ## Local Development
 

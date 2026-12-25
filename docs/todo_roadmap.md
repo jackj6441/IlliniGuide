@@ -2,7 +2,7 @@
 
 **Last reviewed:** 2026-12-24. What exists today, with evidence and limits: [status.md](status.md). The July plan is in the [archive](archive/roadmap_2026-07.md).
 
-## Being measured
+## Prepared, waiting for GPU time
 
 | Work | Done when |
 |---|---|
@@ -13,8 +13,13 @@
 
 | Work | Why |
 |---|---|
-| A limit per user in the router | One noisy client can take all the places that refusing leaves |
 | Student or advisor ratings of answers | All quality scores so far come from LLM judges |
+
+## Decided against
+
+| Work | Why not |
+|---|---|
+| A limit per user in the router | The site has no login. A limit per address would hit a whole dormitory or campus network behind one address |
 
 ## Not possible with the hardware at hand
 
