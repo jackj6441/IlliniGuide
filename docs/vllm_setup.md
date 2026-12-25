@@ -291,6 +291,27 @@ python -m scripts.vllm_metrics_snapshot
 
 ---
 
+## Start everything with one command
+
+After the one-time setup on this page and in [postgres_icrn_setup.md](postgres_icrn_setup.md):
+
+```bash
+cd ~/IlliniGuide
+bash scripts/dev_up.sh
+```
+
+That script starts PostgreSQL, vLLM (Qwen3-14B-AWQ by default), and the FastAPI backend in the right order, waits for each to be ready before starting the next, and streams each service's logs to `/tmp/*.log`. All three run in the background from a single terminal.
+
+The React frontend is started separately; this command covers the serving stack, not the browser development server.
+
+Stop everything with:
+
+```bash
+bash scripts/dev_down.sh
+```
+
+Logs live at `/tmp/vllm.log`, `/tmp/backend.log`, and `$PGDATA/server.log`. `tail -f` each to watch a specific service.
+
 ## Reporting back
 
 Paste back to me:
