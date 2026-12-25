@@ -83,20 +83,3 @@ gateway: agent_turn                   6.81 s |##################################
 引擎启动时要加：`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf` 和 `--otlp-traces-endpoint http://localhost:4318/v1/traces`。
 
 测试：`python -m pytest -q tests/test_tracing.py`。
-
-## 5. Interview notes
-
-**60 seconds:** "A turn crosses three processes. I propagate the W3C trace context, so the app's step, the router's attempt and vLLM's own span form one tree. When a turn is slow I can see whether it waited in vLLM's queue, decoded a long answer, or was retried on another replica."
-
-1. *(L1) What is a span?* Answer: 一段有名字、开始和结束时间的工作，还记着谁调用了它。同一个 trace id 的 span 组成一棵树。
-2. *(L2) How does vLLM know which trace a request belongs to?* Answer: 它从请求头读 `traceparent`，存进请求，结束时用它作为 `llm_request` 的 parent。
-3. *(L2) Why one span per attempt?* Answer: 重试是最需要解释的情况。合成一个 span 的话，只看得到“慢了 20 秒”，看不到前一个副本卡住了。
-4. *(L3) You sample 1% of traces. A user reports one slow turn. Now what?* Answer: 头部采样多半没有它。request id 仍在每一层的日志里，可以手工对；要保证慢的都在，就让 collector 做 tail sampling，等 trace 完整后再按时长和错误决定留不留，代价是 collector 要先存下全部 span。
-5. *(L3) Can you add the spans up to get the turn's time?* Answer: 顺序执行的可以，并行的会重复计。还有时钟：三个进程在不同机器上时，child 可能看起来比 parent 先开始，所以跨机器只比较时长，不比较时刻。
-
-**Failure modes**
-
-- collector 挂了：span 在后台批量发送，队列满了就丢，请求不受影响。
-- 路由器或代理删掉 `traceparent`：vLLM 的 span 变成单独的 trace。
-
-**Student TODO**：把 `trace_turns.sh` 里的一个问题改成中文，看翻译步骤多花多少时间。

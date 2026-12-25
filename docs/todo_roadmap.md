@@ -6,8 +6,8 @@
 
 | Work | Done when |
 |---|---|
-| vLLM 0.35.0 with as much KV cache memory as 0.19.1 | [vllm_upgrade.md](vllm_upgrade.md), section 4, says whether the engine or its memory accounting makes it slower near capacity |
-| Router failure test with a cold cache, liveness probe on a real engine | Both are in [router.md](router.md) |
+| Real engines that hang, die or lose their engine process, behind this router and the official one | [router.md](router.md), section 5 |
+| FP8 activations for the INT4 model | [inference report](inference_optimization_report.md) says how much faster prefill gets and whether the answers change |
 
 ## Planned
 

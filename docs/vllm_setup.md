@@ -111,7 +111,7 @@ vllm serve Qwen/Qwen2.5-7B-Instruct \
     --enable-prefix-caching
 ```
 
-**What each flag means** (this is the vLLM interview material):
+**What each flag means**:
 
 | Flag | Value | Why |
 |---|---|---|
@@ -417,4 +417,4 @@ Once Step 8 works for you, we'll update:
 - `README.md`: adds "self-hosted vLLM serving on ICRN H200 running Qwen2.5-7B-Instruct" to the status table.
 - `docs/architecture.md`: notes that `LLM_BACKEND=vllm_remote` is a real path, not just a schema.
 
-At that point Phase C is 4/6 complete and we can go straight to C5 (streaming — visible UX improvement) and C6 (benchmark — the numbers that go on your resume).
+At that point Phase C is 4/6 complete and we can go straight to C5 (streaming — visible UX improvement) and C6 (benchmark).

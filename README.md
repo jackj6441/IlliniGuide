@@ -33,7 +33,7 @@ vLLM 0.19.1 on the slice, unless a row says otherwise. A *turn* is one student q
 |---|---|---|
 | Which vLLM settings help agent traffic? | N-gram speculative decoding cut the median turn from 9.9 to 6.7 s; turns within 15 s rose from 85% to 99% | [agent_serving.md](docs/agent_serving.md) |
 | What if more students come than one replica can serve? | Refusing 21% of the turns, which then get the rules engine, lets the model answer 72% of all turns within 15 s instead of 25%; a simulation had predicted 75% | [router.md](docs/router.md) |
-| Is vLLM 0.35.0 safe to deploy? | No, the deployment stays on 0.19.1. With the same flags it keeps 21% less KV cache on this slice, and 40% less on a server's first start (traced to compiler memory counted while profiling); it also chooses another tool in 26% of forced tool calls, traced to a changed output constraint | [vllm_upgrade.md](docs/vllm_upgrade.md) |
+| Is vLLM 0.35.0 safe to deploy? | No, the deployment stays on 0.19.1. With the same flags it keeps 21% less KV cache on this slice, and 40% less on a server's first start (traced to compiler memory counted while profiling); with equal KV cache it still answers 18 ± 14 points fewer turns in time near capacity; it also chooses another tool in 26% of forced tool calls, traced to a changed output constraint | [vllm_upgrade.md](docs/vllm_upgrade.md) |
 | What if the KV cache is full? | Storing it in 8 bits gave 32% more throughput at 64 streams (Qwen3-8B) | [inference report](docs/inference_optimization_report.md) |
 | Can a custom CUDA kernel help? | 2.2–2.4× faster than the two kernels it fuses, but only 4% of prefill time | [fused_ops.md](docs/fused_ops.md) |
 

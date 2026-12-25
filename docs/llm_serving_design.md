@@ -1,6 +1,6 @@
 # LLM Serving Design
 
-Status: Partial — the self-hosted vLLM and end-to-end streaming paths are implemented; application observability and resume-grade throughput/GPU/error evidence are not complete.
+Status: Partial — the self-hosted vLLM and end-to-end streaming paths are implemented; application observability and complete throughput/GPU/error evidence are not complete.
 
 This document tracks the LLM serving layer of IlliniGuide Serve — the abstraction that lets the rest of the codebase call an LLM without knowing which backend is behind it, and the vLLM concepts every implementer needs to reason about the system.
 
@@ -83,7 +83,7 @@ Same math on H100 80 GB:
 => ~125 concurrent users at 1000 tokens each.
 ```
 
-**Interview line:** "concurrency is not a network question; it is bounded by KV cache capacity, which is `(VRAM - weights - activations) / (per-token KV size)`."
+**In one line:** concurrency is not a network question; it is bounded by KV cache capacity, which is `(VRAM - weights - activations) / (per-token KV size)`.
 
 ### 4.3 Continuous batching
 
@@ -240,18 +240,15 @@ These commands make the workload shape explicit. Add `--output-dir
 artifacts/benchmark/<run-id>` to persist raw per-request results, summary
 percentiles, and a run manifest. No new H200 artifact has been run with this
 writer yet, so the historical values above remain notes rather than a
-resume-grade benchmark package.
+complete benchmark package.
 
 In the current harness, `--warmup 3` means the first three scheduled request indices are excluded from aggregation. They are launched through the same semaphore/gather run as counted traffic; this is **not** a separate pre-run warmup phase and must not be described as a warm steady-state measurement.
 
-Interview notes in `docs/interview_notes_vllm.md` include the resume bullet, a 60-second pitch, 16 L1/L2/L3 questions grounded in these measurements (including the burst-behavior walkthrough), explicit tradeoffs, and failure modes.
-
 - `backend/scripts/benchmark.py` — self-contained concurrent load test built on `httpx.AsyncClient`. It calculates client-observed TTFT, total latency, client-reported output throughput, and error rate for blocking and streaming paths; `--output-dir` persists raw results and a manifest.
-- `docs/interview_notes_vllm.md` — records the measured latency distributions and explains the cold-burst tail.
 
-The existing saved notes establish the latency numbers above, but do **not** preserve defensible resume values for aggregate tokens/sec, error rate, or GPU compute utilization. The current throughput calculation is approximate, and the run was not saved as structured JSON/CSV with a manifest. These remain Partial rather than inferred from the script's capability.
+The existing saved notes establish the latency numbers above, but do **not** preserve defensible values for aggregate tokens/sec, error rate, or GPU compute utilization. The current throughput calculation is approximate, and the run was not saved as structured JSON/CSV with a manifest. These remain Partial rather than inferred from the script's capability.
 
-### Task C7 — Observability and resume-grade evidence
+### Task C7 — Observability and benchmark evidence
 
 Status: Partial
 
@@ -266,7 +263,7 @@ Status: Partial
   KV-cache/queue correlation, structured benchmark output, and a counted-request
   error denominator.
 
-`--gpu-memory-utilization 0.85` must never be reported as “85% GPU utilization.” Resume claims such as “65–70% GPU utilization” require timestamped compute-utilization samples from the same named load run.
+`--gpu-memory-utilization 0.85` must never be reported as “85% GPU utilization.” Claims such as “65–70% GPU utilization” require timestamped compute-utilization samples from the same named load run.
 
 ### Task C8 — Gateway hardening for concurrent serving
 
@@ -282,15 +279,13 @@ Three problems that only appear under concurrency, each found by reading the req
 
 **Admission control** (`app/services/admission.py`, disabled unless `CHAT_MAX_INFLIGHT` is set; the measured setting for Qwen3-8B-FP8 on the 16 GB slice is 8 per replica, see `docs/inference_optimization_report.md` §8.1). vLLM never rejects work; once saturated, every new request waits in its queue and everyone's TTFT grows. The gateway bounds in-flight chat requests; a request that cannot get a slot within `CHAT_QUEUE_TIMEOUT_S` receives `503` + `Retry-After`. Streaming requests acquire the slot before the response starts (so overload is still a clean 503) and release it when the stream ends or the client disconnects. Metrics: `illiniguideserve_chat_inflight`, `illiniguideserve_chat_admission_rejections_total`. The limit should be chosen from the engine benchmark's goodput knee (see `docs/inference_optimization_report.md`), not guessed.
 
-Interview phrasing:
-
 > "Async Python only helps if nothing on the event loop blocks. Our tools did blocking DB and embedding work inside async handlers, which silently serialized concurrent requests and stalled other users' token streams. I moved them to the threadpool and added a regression test that fails if anyone reintroduces the blocking call."
 
 ### Future Target — Qwen3-32B BF16
 
 Status: Planned
 
-Qwen3-32B BF16 is a planned model-migration experiment. It becomes a project fact only after the repository preserves the exact launch command, startup log, `/v1/models` response, smoke output, reasoning/non-thinking response compatibility check, and a model-specific benchmark artifact. Until that gate passes, all current serving and resume descriptions must use the verified Qwen2.5-7B-Instruct FP16 baseline.
+Qwen3-32B BF16 is a planned model-migration experiment. It becomes a project fact only after the repository preserves the exact launch command, startup log, `/v1/models` response, smoke output, reasoning/non-thinking response compatibility check, and a model-specific benchmark artifact. Until that gate passes, all current serving descriptions must use the verified Qwen2.5-7B-Instruct FP16 baseline.
 
 ## 6. Non-Goals
 

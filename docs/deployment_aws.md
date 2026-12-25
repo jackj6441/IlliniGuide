@@ -74,23 +74,3 @@ aws lambda delete-function-concurrency --function-name illiniguide-site --region
 |---|---|---|
 | 首页返回 200，但内容是 `Runtime.ExitError` | 自定义启动脚本绕过了 Lambda 的 Python 引导，`/opt/python` 不在路径里；streaming URL 下崩溃也是 200 | `run.sh` 设置 `PYTHONPATH`；冒烟测试检查内容而不是状态码 |
 | 限流可以绕过：40 个伪造 `X-Forwarded-For` 的请求全部通过 | Function URL 会原样传递客户端自己写的 `X-Forwarded-For` | 在 Lambda 上改用适配器注入的 `x-amzn-request-context` 中的来源 IP；复测 40 个中 18 个被拒 |
-
-## 6. Interview notes
-
-**Resume bullet**
-
-> Deployed a RAG application on AWS Lambda with Terraform inside the always-free tier: read-only SQLite vector search, int8 ONNX embeddings, streaming responses, and an automatic kill switch that stops the function when usage alarms fire.
-
-**60-second explanation**
-
-> "The site has little traffic and a small read-only corpus, so paying for an always-on server and database made no sense. I packaged the same FastAPI app for Lambda. PyTorch doesn't fit in the 250 MB limit, so I moved the embedding model to ONNX Runtime and verified that the fp32 vectors match PyTorch, then checked on my retrieval cases that int8 doesn't lose hits. The main risk of a public URL is cost, so besides rate limiting I added alarms that set the function's concurrency to zero, and I tested that path."
-
-**Questions**
-
-1. *(L1) What is a cold start?* The first request on a new instance waits for the runtime, imports and model load, here about 4 s. Warm requests take tens of milliseconds.
-2. *(L2) Why is a brute-force scan fine here?* 1,513 × 384 floats is one small matrix product. An index adds build time and approximate results and saves nothing at this size.
-3. *(L2) How did you find that the rate limit could be bypassed?* I sent 40 requests with different forged `X-Forwarded-For` values, and none was limited. A client-controlled header is not an identity; only a value added by infrastructure you trust is.
-4. *(L3) The kill switch causes an outage. Is that right?* For a free student project, yes: bounded cost matters more than availability. A paid product would scale, shed load per client, and page a person instead.
-5. *(L3) What breaks first at 100× traffic?* The account's concurrency limit of 10, then the free quota. In-memory rate limits also become inaccurate with many instances, so they would move to a shared store.
-
-**Student TODO**：用 `terraform apply -var alert_email=...` 加上你自己的邮箱，然后解释为什么这个邮箱不应该写进仓库。

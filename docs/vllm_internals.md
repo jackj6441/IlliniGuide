@@ -40,7 +40,7 @@ API 和引擎分属两个进程，分词和 JSON 处理不会挡住 GPU 循环�
 5. 队首请求拿不到块就 `break`，后面的不会插队（head-of-line blocking）。例外：在等 grammar 编译、远端 KV 或 LoRA 名额的请求会被移到 `skipped_waiting`，后面的可以先走。
 6. FCFS 策略**总是先看 `skipped_waiting`，再看 `waiting`**，而需要语法约束的请求一开始就进前者。所以“先来先服务”只在同一个队列里成立：排队时，新来的 `tool_choice: required` 请求会排到更早的普通请求前面。
 
-**面试说法**："The scheduler has no prefill or decode phase. Each request has a number of computed tokens and a target, and every step spends a token budget to close the gap, running requests first."
+**一句话**："The scheduler has no prefill or decode phase. Each request has a number of computed tokens and a target, and every step spends a token budget to close the gap, running requests first."
 
 ## 2. KV 块：分配、复用、淘汰
 
@@ -107,36 +107,3 @@ decode 的每一步形状几乎相同，所以 vLLM 启动时为一组 batch siz
 | 首 token 慢，没有排队 | `request_prefill_time_seconds`、`prompt_tokens_cached` 占比 | prompt 长，或 cache 被淘汰 |
 | 每个 token 变慢 | `num_requests_running` | batch 变大，或长 prefill 插进来 |
 | `num_preemptions_total` 在涨 | KV 使用率 | 工作在被丢掉重算：减少并发或压缩 KV |
-
-## Interview Notes
-
-### 60-second explanation
-
-> "vLLM runs one loop. Each step, the scheduler has a token budget. It serves running requests first, then admits waiting ones if it can allocate KV blocks. It doesn't distinguish prefill from decode: a request just has computed tokens and a target. Memory is paged into blocks of sixteen tokens, full blocks are hashed with their parent, and freed blocks stay reusable until someone needs the space. If memory runs out, the newest request is preempted and recomputed later. On my agent workload that explains what I measured: at low load almost all the time is decode, and past the knee larger batches make every token slower, calls hold their blocks longer, the pool fills up, and queueing appears within a few percent of extra load."
-
-### Deep-dive questions
-
-1. *(L1) continuous batching 和 static batching 有什么区别？*
-   Answer: 批次每一步重新组成。先结束的请求马上离开，新请求马上加入，不用等整批做完。
-2. *(L2) 为什么 running 优先于 waiting？*
-   Answer: 正在生成的用户能感觉到停顿，而且它们占着 KV，早点做完才能释放。代价是新请求的首 token 变慢。
-3. *(L2) 全部命中 prefix cache 时，prefill 为什么不是 0？*
-   Answer: 需要最后一个 token 的 logits 才能采样，而分配按块对齐，所以至少重算一块。
-4. *(L3) 抢占为什么选 recompute 而不是 swap？*
-   Answer: 重算可以分块并入正常批次，代码简单，而且 prefix cache 可能救回一部分；swap 要占 PCIe 带宽和主机内存。prompt 很长时结论可能反过来，这就是 KV offload 要解决的问题。
-5. *(L3) priority 调度能保证高优先级请求的延迟吗？*
-   Answer: 不能。它决定进入顺序和抢占对象，但同一批里大家共享每一步的时间。瓶颈在 decode 时，它几乎没有作用；我在 agent 负载上测到的正是这样。
-6. *(L3) 投机解码、async scheduling 和 structured output 一起开会出什么问题？*
-   Answer: 三者需要对“现在草稿是什么”有同一个答案。0.19.1 的 `ngram_gpu` 里，scheduler 过滤后的草稿没有传给 GPU 端，掩码和实际验证的 token 对不上，不合法的 token 被接受，随后请求失败。我在自己的负载上复现了它，选了没有这个问题的 CPU 版 n-gram，延迟收益相同。教训：错误率要和延迟放在同一张表里，否则 `ngram_gpu` 看起来和 `ngram` 一样好。
-7. *(L3) 如果让你改 scheduler，会先改什么？*
-   Answer: KV 不够时的队首阻塞。队首是一个没有命中的长 prompt 时，后面命中率高、只要几个块的请求也得等。可以让有限的几个请求越过它，同时用等待时间上限防止饿死。我用 `--scheduler-cls` 做了这个实验，见 [scheduler_overtaking.md](scheduler_overtaking.md)：模拟预测它几乎没有帮助，真机也一样：不过载时没有差别，过载时达标率多 5 ± 4 点、尾延迟更长，所以没有部署。做这个实验时还发现另一个顺序问题：需要语法的请求总是先走，对 agent 来说就是新 turn 插到做了一半的 turn 前面。
-
-8. *(L3) n-gram 投机没有草稿模型，为什么 KV cache 还是变小了？*
-   Answer: KV 的大小 = 显存预算 − 权重 − 预跑时的峰值。预跑会用 `max_num_seqs` 个请求走一遍采样器，每个请求一行词表大小的 logits（Qwen3 是 151,936 列）；开投机后还要用更多行再跑一遍 rejection sampler（`_dummy_sampler_run`）。在我的卡上少了 0.58 GiB，也就是 3.8k tokens。默认 `max_num_seqs` 是 256，而这块卡同时最多跑约 20 个请求，所以把它调小能换回 KV。后来测了：设成 32，KV 从 26,512 涨到 32,368 tokens，比不开投机的默认值（30,304）还多；负载高时达标率多 9–12 点（[agent_serving.md](agent_serving.md) §5）。
-
-9. *(L3) 升级 vLLM 会改变模型的回答吗？*
-   Answer: 会，而且不只是浮点误差。0.35.0 把 `tool_choice: required` 的约束从 JSON 数组换成模型原生的 `<tool_call>` 格式，26% 的调用选了别的工具；一个环境变量就能换回去。见 [vllm_upgrade.md](vllm_upgrade.md)。
-
-### Student TODO
-
-在 `Scheduler.schedule()` 里找到 “发生抢占的这一步不接纳新请求” 的那个 `if`，解释如果删掉它，KV 刚好满的时候会出现什么循环。
