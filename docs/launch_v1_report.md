@@ -1,4 +1,4 @@
-# v1 Launch Report: evidence, learning summary, interview notes
+# v1 Launch Report: evidence and learning summary
 
 **Date:** 2026-12-22 · **Branch:** `launch/v1` · **Requirements:** [prd_v1_launch.md](prd_v1_launch.md)
 
@@ -66,62 +66,7 @@ Qwen3-0.6B behind an OpenAI-compatible test server on a laptop. **不是 vLLM，
 **How to run / test**：见 [deployment.md](deployment.md)。后端 `python -m pytest`；真实数据库测试需要设置 `TEST_DATABASE_URL`；
 答案评估 `python -m scripts.eval_advising`。
 
-## 3. Interview Notes
-
-### Resume bullet
-
-> Built and containerized a RAG advising service (FastAPI, PostgreSQL/pgvector, React) covering 366 UIUC courses; kept
-> 0 failed requests out of 1,100 during a Kubernetes rolling update (kind) and degraded to cited, evidence-only answers when the LLM was down.
-
-不要写 "production Kubernetes"、"served N users" 或任何答案质量百分比，这些都没有证据。
-
-### 60-second explanation
-
-> "IlliniGuide answers course-planning questions. The key decision is that the LLM never decides facts: a rule-based router
-> calls typed tools for prerequisites, GPA and retrieval, and the model only explains that evidence. That gives me a useful
-> failure mode. If the model server dies, a circuit breaker opens and users still get a correct, cited answer, clearly
-> labelled. For launch I made the corpus a versioned snapshot, so any replica can bootstrap an empty database, separated
-> readiness from liveness, and tested it by restarting and killing pods under steady traffic."
-
-### Deep-dive questions
-
-**Level 1**
-
-1. *What is the difference between readiness and liveness?*
-   Answer: Readiness decides whether traffic is sent to a pod; liveness decides whether it is restarted. The database is part of readiness only.
-2. *What is a circuit breaker?*
-   Answer: After repeated failures it stops calling a broken dependency for a while, then lets one probe through. Here fallback time went from about 1.6 s to under 50 ms.
-
-**Level 2**
-
-3. *Why commit the data instead of scraping at deploy time?*
-   Answer: A deploy should not depend on a third-party site. The catalog site had started returning a bot challenge, so scraping would have shipped an empty database. A snapshot is reviewable and can be rolled back.
-4. *How do two pods bootstrap the same empty database safely?*
-   Answer: A PostgreSQL advisory lock lets one load it in a single transaction; the others wait, see the matching version and exit. I tested four at once.
-5. *Why reject requests instead of queueing them?*
-   Answer: vLLM queues without limit, so everyone's TTFT grows. A bounded number in flight plus a fast 503 protects the requests already admitted.
-
-**Level 3**
-
-6. *Your Recall@3 dropped from 20/22 to 16/22. Did retrieval get worse?*
-   Answer: The labels stopped matching the corpus: it grew, and correct courses such as CS 483 were not in the accepted list. But I cannot prove from v1 alone that nothing regressed, and my v2 labels were written after seeing results, so I report both and quote neither as quality. The right fix is new labels from someone who has not seen the output.
-7. *What happens if the LLM fails halfway through a stream?*
-   Answer: The 200 and some tokens are already sent, so I cannot return an error or retry without duplicating text. I keep the text, mark the answer `llm_truncated`, and a missing `[DONE]` means the connection itself was cut.
-8. *What is the single point of failure now?*
-   Answer: PostgreSQL. Deleting its pod caused about 2 s of 503s. The data can be rebuilt, so I accepted that for v1; next is managed PostgreSQL with a standby.
-9. *How would you scale to 100+ concurrent users?*
-   Answer: The gateway is stateless and handled 50 streams on one process. The GPU is the bottleneck: add vLLM replicas and scale on queue depth or KV-cache usage, not CPU.
-
-### Tradeoffs
-
-| Choice | Cost |
-|---|---|
-| Rule-based router and parser | Unusual phrasing can be misrouted; unclear prerequisites return "unknown" |
-| Snapshot corpus | Goes stale each term until someone refreshes it |
-| Embedding model inside the backend image | 2.1 GB image, but no download at start |
-| Rate limit in nginx per IP | Students behind one campus NAT share a limit |
-
-## 4. Review questions
+## 3. Review questions
 
 1. 为什么 LLM 挂掉时 `/ready` 仍然返回 200？
    Answer: 没有 LLM 仍能给出证据答案；如果摘掉所有 pod，部分故障会变成全站故障。
@@ -129,9 +74,3 @@ Qwen3-0.6B behind an OpenAI-compatible test server on a laptop. **不是 vLLM，
    Answer: 只有两个副本；先起新的、ready 之后再删旧的，容量不会减半。
 3. 为什么压测要用 open loop（固定速率发送）？
    Answer: closed loop 会跟着变慢的服务器一起变慢，从而隐藏故障窗口里的请求。
-
-## 5. Student TODO
-
-- **必做**：给 v1 的 10 道开放题写 v3 label。先不要看任何检索结果，只读 catalog，然后跑
-  `python -m scripts.eval_retrieval --cases ...`。这是唯一能得到可信 Recall 的办法。
-- 选做：删掉 `infra/k8s/backend.yaml` 里的 `preStop`，在 kind 里重跑 `scripts.availability_probe`，看看会丢多少请求，并解释原因。

@@ -47,7 +47,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - **亲和性必须有上限。** 只看 cache，热门前缀会压垮一个副本。上限（bounded load）让它溢出到别处。
 - **只在第一个响应字节之前重试，而且最多再试一次。** 连接被拒绝可以随便换副本；但请求一旦可能到达引擎，就要假设是它让引擎崩溃的。没有上限时，一个有毒的请求会依次打垮所有副本（审查用 4 个模拟引擎复现了）。 vLLM 的流式响应先发 header 再做 prefill，所以看到 header 不算成功；拿到第一个字节后才算。之后再出错就如实报错，因为客户端已经收到一半答案。
 - **客户端离开就取消上游请求**，包括还在 prefill 的时候，否则 GPU 在为没人看的答案工作。
-- **有活却不出字节的副本要摘除**，即使 `/health` 是 200（见 Q7）。如果只剩它一个，仍然每次试一下：它可能已经恢复，直接回 503 帮不了任何人。
+- **有活却不出字节的副本要摘除**，即使 `/health` 是 200（第 6 节的卡死实验）。如果只剩它一个，仍然每次试一下：它可能已经恢复，直接回 503 帮不了任何人。
 - **一次慢响应不摘除副本**，连续 3 次失败才摘；连接被拒绝是确定的，立刻摘。请求失败和健康检查失败**分开计数**：否则每 2 秒一次成功的 `/health` 会把请求失败清零，坏副本永远留在里面。因请求失败被摘的副本冷却 10 秒，然后要先答出路由器自己发的一个 token 才放回，不拿用户的请求去试。恢复后清空对它的记忆，因为重启后 cache 是空的。
 - **默认只有一个路由器 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，收益几乎消失，除非客户端按对话固定选 Pod（见第 4 节，应用已经支持）。单个 Pod 重启后从流量里重新学；这几秒里应用用规则引擎回答。
 - **为什么不用现成的**（vLLM production-stack、llm-d、NVIDIA Dynamo）：生产里应该用。这里自己写是为了能解释每一步，也没有新的依赖。选副本的效果和它们最好的策略一样，见第 4 节。
@@ -266,7 +266,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | 返回 200，然后只有错误事件 | 4, 3, 3 | 99, 78, 96 | 官方在收到响应头时就记成功（源码 `router.rs` 的 `record_outcome`），之后流里的错误不算；坏副本总是空闲，所以吸走很多请求 |
 | 慢 5 倍 | 0, 0, 0 | 0, 0, 0 | 都没有失败，也都没有识别出慢副本；按时完成率相同（91–93%） |
 
-- **对比找出了我的一个弱点，已经改掉：** 原来 500 和错误事件两行，我失败 11–16 个，一直持续到测试结束。副本被摘掉 10 秒后，路由器用下一个真实请求去试它，每次试探就牺牲一个用户。现在副本要先答出路由器自己发的一个 token（流式，所以也看得到流里的错误），才能再接用户的请求；失败只剩摘掉之前的 3–5 个。后来又加了一条：首字节之前的 500 换一个副本再试一次（最多一次）。vLLM 的引擎进程死掉时返回的就是 500（`EngineDeadError`）。但重试也带来新的风险，见 Q19。这样 500 一行变成 0；流里的错误已经发出 200，不能重试，仍是 3–5 个。
+- **对比找出了我的一个弱点，已经改掉：** 原来 500 和错误事件两行，我失败 11–16 个，一直持续到测试结束。副本被摘掉 10 秒后，路由器用下一个真实请求去试它，每次试探就牺牲一个用户。现在副本要先答出路由器自己发的一个 token（流式，所以也看得到流里的错误），才能再接用户的请求；失败只剩摘掉之前的 3–5 个。后来又加了一条：首字节之前的 500 换一个副本再试一次（最多一次）。vLLM 的引擎进程死掉时返回的就是 500（`EngineDeadError`）。但重试也带来新的风险，见第 10 节。这样 500 一行变成 0；流里的错误已经发出 200，不能重试，仍是 3–5 个。
 - **结论：** 生产里可以用官方路由器，但要调小均衡阈值，再配一个会生成 token 的 liveness probe（它会重启卡住的引擎；这个测试里没有 probe）。官方也在做类似的检查，还没合并：[router#367](https://github.com/vllm-project/router/pull/367)。
 - 局限：引擎是模拟的。数据：[official_router_simulated](../artifacts/router/official_router_simulated/README.md)。
 
@@ -551,71 +551,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 
 后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_POLICY` 是 `prefix`（默认）、`work`（prompt 长短差别大时）、`least_loaded` 或 `round_robin`。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 142（一块 512 字符，这个负载每 token 约 3.6 字符），记得太多会去追已经被淘汰的 cache。vLLM 开了 `--api-key` 时，路由器也要设 `VLLM_API_KEY`，否则它无法向坏副本要 token，只能凭 `/health` 放回。
 
-## Interview Notes
-
-### Resume bullet
-
-见 [resume_bullets.md](resume_bullets.md)。要写明 simulated。
-
-### 60-second explanation
-
-> "One vLLM engine reuses the KV cache of a shared prefix, but with several replicas a normal load balancer sends the next call of the same conversation somewhere else. I wrote a small router that hashes the prompt in blocks, remembers which blocks it sent to which replica, and prefers the longest match as long as that replica isn't above 1.05 times its fair share. I tested policies on a simulated engine fitted to one replay on a real H200 slice and checked against others. My first bound, 1.25, was actually worse than least-loaded under overload, because it skewed the load. That taught me that cache affinity and load balance have to be traded explicitly."
-
-### Deep-dive questions
-
-1. *(L1) prefix cache 存的是什么？*
-   Answer: 每个 token 的 K、V 张量，按 16 个 token 一块存，用“这块内容 + 前面所有块”的 hash 查找，所以只有从头开始完全相同的部分能复用。
-2. *(L2) 为什么不用 session id 做 sticky routing？*
-   Answer: 简单而且常常够用，但它不知道不同会话也共享系统提示，会话长短不同会造成倾斜，副本消失时整个会话要重新分配。hash 链把这些统一处理。
-3. *(L2) 路由器的记忆和真实 cache 不一致怎么办？*
-   Answer: 只会多算 prefill。记忆的容量按副本的 KV 大小设定，并用同样的“末尾块先淘汰”顺序，让两者接近。
-4. *(L3) 负载过高时前缀路由为什么可能有害？*
-   Answer: 省下的 prefill 是有限的，排队时间没有上限。仿真里倾斜 16% 就足以让最忙的副本先排队，p50 反而比 least-loaded 慢 16 秒。
-5. *(L3) 路由器挂了怎么办？*
-   Answer: 新 Pod 就绪前没有 LLM 服务，应用退回规则引擎的回答；新路由器的记忆是空的，开头像 least-loaded。要高可用就放两个，由应用按对话 hash 固定选其中一个，连不上时重试另一个；随便分的话，仿真里达标率从 82% 掉到 66%，比一个还差（第 4 节）。丢掉的记忆不是问题，断掉的流才是：仿真里一个 Pod 挂掉会断 31 个请求，两个时是 17 个，0.2/s 时之后一分钟的达标率没有变化，接近满载时低约 3 点。
-
-6. *(L3) 仿真只用一个副本拟合，凭什么相信多副本的结论？*
-   Answer: 单副本：参数固定后，对 9 次五分钟回放的预测，p50 误差最大 14%，p95 最大 37%（过载时偏悲观），命中率对得上。多副本之间除了路由没有别的交互，而路由用的就是真实代码。两个真机副本上的命中率也和仿真相差不到 2 个百分点。没有验证的是真实副本之间的差异，比如网络和各自的速度不同，所以我只报告策略之间的差，不报告绝对延迟。
-7. *(L3) 一个引擎卡住了，`/health` 还是 200，但不出 token，怎么办？*
-   Answer: 这叫 gray failure。路由器累计每个副本“有活却没有输出”的时间，满 20 秒判定卡死，把还没收到首字节的请求转走；之后每隔几秒向它要一个 token，答得出才放回。从引擎停下到转走约 23–25 秒，因为检查有间隔；应用的超时是 30 秒，所以卡死时已经等了超过约 5 秒的请求来不及救。有两个容易错的地方，我第一版都错了：（1）客户端超时比判定时间短时，每次断开都会让计时归零，卡死的副本永远不被发现，所以时间要**跨请求累计**；（2）不用流式的长回答本来就没有字节，会误杀健康的副本，所以静默 2 秒后每次检查都读引擎的 `generation_tokens_total`，它在涨就不算卡死（原来 10 秒才读一次，会把很久以前的 token 当成现在的进展，检测最多晚 10 秒）。按副本判断而不是按请求判断，因为在长队里等的请求很慢，但它的副本仍在出 token；按请求超时会在过载时引发重试风暴。已经输出一半的流不会转走。
-8. *(L3) 为什么扩容目标是每副本 6 个在途请求？*
-   Answer: 先估算范围。用 Little's law，每秒调用数 × 每次调用的时间，数字来自部署配置的五分钟真机回放：0.2 sessions/s 时 1.17 × 3.2 ≈ 4 个在途，达标率 99%；0.25 时 1.46 × 5.0 ≈ 7 个，77%。后来补测的 0.225 是约 5 个在途，89%。所以合理的值在 4 和 7 之间，而我原来设的是 8。然后仿真一个小时的涨落，连同新副本的启动时间：8 在突然的高峰里只有 89% 达标，6 在四种情形里都在 90% 以上，多用约 20% 的 GPU。要是负载长时间恰好停在每副本 6 个，真机数据说达标率会略低于 90%；HPA 向上取整，所以平均在途通常低于目标。显存不是限制：每次调用自己占约 1.6k tokens，32.4k 的 cache 放得下约 18 个。
-   英文说法: "I sized it from the latency objective, not from memory. Little's law gave me the range, and a simulated hour with replica start-up time showed that 8 misses the objective in a sudden peak while 6 holds it, for about 20% more GPU time."
-
-9. *(L3) How does your canary decide, and how often is it wrong?*
-   Answer: "After every attempt it asks how likely that many failures would be if the new version were as good as the old one, using the old version's failure rate from the same period. Below 0.03% it stops. My first rule was a fixed margin of five points. I simulated equally good versions and it stopped 96% of them at a 3% failure rate, because checking after every request gives chance many tries. The binomial rule stops 2% of those and still catches a version with 10% failures after about 47 attempts when the old one fails 1%, or 96 when it fails 3%. A review then found a second mistake: the two windows covered different time spans, so after a load peak the new version still remembered it and the old one didn't. Every equally good version was stopped. My false-positive table had only tested steady traffic."
-
-10. *(L3) Under overload, why not just let requests queue?*
-   Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. On one GPU at 0.3 sessions per second, that raised the turns answered by the model within 15 seconds from 25 to 72 percent; 21 percent were refused. With four replicas I only simulated it. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
-
-11. *(L3) You balance by the number of requests. What if one replica holds three huge prompts?*
-   Answer: "Then the count is wrong, and I would see it as queueing on one replica while others are idle. For this traffic it is good enough: prompts are 3.1k tokens at the median and 4.5k at the 95th percentile, and every request shares the first 1.8k. For mixed traffic it is wrong, and I measured how much: on two public traces with prompts up to 126k tokens, a policy that counts uncached tokens carries 12 and 5 percent more load, and cuts the p99 of the first token from 7.4 seconds to 4.5 and 3.7. Those engines are simulated, and with prefill twice as fast the extra capacity is within the noise. Past capacity it is worse than counting requests, so it needs the overload limit. My first version forgot the cost of decoding. It won on the public traces and dropped my own traffic from 96 percent in time to zero, so now I test a policy on more than one kind of traffic before I believe it."
-12. *(L3) At a 5% share a canary needs 47 attempts to catch 10% failures. What with little traffic?*
-   Answer: "That is about 940 requests in total. With a few hundred requests a day I would raise the share, or not rely on live traffic at all: replay recorded calls against the new version first, which is what the upgrade gate does. The canary is for what a replay can't show, such as real load."
-13. *(L3) A new version is fast but wrong, and it already has all the traffic. What do you do?*
-   Answer: "Roll back first with `kubectl rollout undo`; loading the old model takes minutes, so I keep its replicas until the new version has run for a while. The signal would be the share of answers that fail the grounding check, which is a label on the agent-turn metric. Then I add the failing requests to the labelled set, because the upgrade gate missed them."
-14. *(L3) Loading a replica takes minutes. Isn't scaling on requests in flight too late?*
-   Answer: "For a sudden peak, yes. In simulation a sudden fourfold peak with three minutes of start-up leaves 74% of turns in time in the worst ten minutes, even at my target of 6. Refusing new turns covers those minutes. Course registration is on a calendar, so a scheduled minimum would do more than a predictive model."
-
-15. *(L3) How do you run two routers without a shared store?*
-   Answer: "The client picks the router with rendezvous hashing on the conversation, so each router keeps a complete memory of its own conversations. I considered Redis, but that puts a network call and a new failure in front of every request to protect a memory that is cheap to lose. What did break was the overload limit: each router counts only its own requests, so two routers with a limit of ten allow twenty per replica. In simulation that took the share of good turns from 51 to 5 percent. Halving the setting by hand fixes it until one router dies, so now each router counts its live peers and divides the limit."
-
-16. *(L3) Why write a router when the vLLM project has one?*
-   Answer: "To learn, and I would run theirs in production. I put both in front of the same simulated engines with the same traffic. Its defaults did badly, 46% of turns in time against 95%, because it balances only when two replicas are more than 64 requests apart and all my requests share a system prompt, so they pile up on one. With the threshold lowered it was two points behind mine at the lower load and seven at the higher, and I tuned mine on this traffic, so I don't claim a better algorithm. I also ran my own router twice as a control, and the two runs differed by at most one point. What theirs did not see was an engine that hangs while /health says 200, or one that answers 200 and then streams an error, so I would pair it with a probe that generates a token."
-
-17. *(L3) Tell me about a fix of yours that made things worse.*
-   Answer: "I made a replica that had failed answer a test request before it got users again. All tests passed. Then a review tried it with a single replica under overload: with no healthy replica the router still sends requests, but my overload limit counted only healthy replicas, so it was off. The queue grew to 142, the replica was too busy to answer the test in two seconds, and an eight-second fault lasted until the load ended. That is a metastable failure: the recovery needs less load, and the failure itself keeps the load up. Now the limit also holds when nothing is healthy, and a complete answer to a user counts as the proof. The same scenario recovers in 14 seconds. I now test a protection together with overload and with the smallest number of replicas."
-
-18. *(L3) What does your router cost, and when does it become the bottleneck?*
-   Answer: "Two to four milliseconds on the first token, up to about 5,000 tokens per second for one process. Tokens, not requests, because vLLM sends one event per token and the router forwards each. My replicas make about 150 tokens per second, so that is thirty of them, but only one or two fully loaded big GPUs. The official router in Rust needs about a third of the CPU per token and uses several cores. Before adding pods I would raise vLLM's stream interval so that one event carries several tokens; with four, one process handled about twice as much in my test, not four times, because each request has a fixed cost too. Measuring this also found a real bug: my connection pool kept up to 256 idle connections and the HTTP library checked every one with a system call per request, which put seconds on the p99."
-
-19. *(L3) You try a 500 again on another replica. What if the request itself is what breaks the engine?*
-   Answer: "Then the retry spreads the damage, and it did: a reviewer showed that one such request, which the client itself sends three times, took both of two healthy replicas out of traffic. Now the router remembers where a request failed first. If the same request also fails on a second replica, the request is the suspect, so that failure and its later ones count against nobody, and the client gets the engine's own error instead of my 503. Two replicas that are really broken are still taken out, because each is the first one for some requests. In the reviewer's test, with a bad request every five seconds, both replicas now stay up for all 120 seconds; before, 30 and 74."
-
-20. *(L3) Your overload limit counts requests per replica. What if one of two replicas is dead?*
-   Answer: "That was a second bug from the same review ([data](../artifacts/router/double_faults_simulated/README.md)). When no replica was healthy I refused only if all of them were at the limit, but a dead one stays at zero for ever, so nothing was refused. A burst of errors of eight seconds on the good replica then became an outage of about a minute, with 70 requests in flight instead of ten. Now, when none is healthy, one full replica is enough to refuse. The same test then peaks at 11 and serves again right after the burst. Trying more pairs I found a third one: during a canary rollout the limit counted only the old version, so the new one got 47 requests and was rolled back for being slow. The lesson: test a protection against two faults at once, with the smallest number of replicas."
-
-### Failure modes
+## 10. 踩过的坑
 
 - **失败得快的副本会吸走所有请求。** 副本返回 200 后立刻发错误事件时，它的在途数总是接近 0，两种策略都会选它：评审的复现里 200 个请求全部失败，而它一直被当成健康的，因为只有 canary 会看流里的错误。现在流里的错误和 5xx 一样计数，连续 3 次就摘掉 10 秒；错误码是 4xx 时不算，那是客户端的问题。
 
@@ -625,6 +561,5 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 - 审查发现第一版在收到 header 后就认为成功，副本在 prefill 中途崩溃时请求会丢；现在等第一个字节。
 - 客户端在第一个 chunk 之前断开时，generator 从未启动，它的 `finally` 不会执行，在途计数永远多 1。释放现在放在 response 对象里。
 
-### Student TODO
-
-用 `python -m scripts.router_sim <trace> --policies prefix:1.0,prefix:1.05,prefix:2` 预测再验证：上限为 1.0 时命中率会降多少，为什么不会降到 round-robin 的水平？
+- **重试 500 会把一个坏请求的影响扩散到健康的副本。** 评审用一个会弄坏引擎的请求证明了这一点：客户端自己会发三次，每次又被换一个副本重试，两个健康的副本都被摘掉了。现在路由器记住请求第一次失败在哪个副本；它在第二个副本上也失败时，可疑的是请求，这次和以后的失败都不计入副本，客户端拿到的是引擎自己的错误，不是路由器的 503。真正坏掉的两个副本仍然会被摘掉，因为每个都是某些请求的“第一个”。同样的测试（每 5 秒一个坏请求，共 120 秒）里，两个副本从只在线 30 和 74 秒变成全程在线。
+- **过载上限在两个故障叠加时失效**（[数据](../artifacts/router/double_faults_simulated/README.md)）。没有健康副本时，原来要所有副本都满才拒绝，但死掉的副本在途数永远是 0，所以从不拒绝：好副本上 8 秒的错误变成约一分钟的中断，在途 70 个而不是 10 个。现在有一个满了就拒绝，同样的测试最高 11 个。灰度期间也有类似的 bug：上限只数旧版本，新版本收到 47 个请求，因为慢而被误回滚。教训：用最少的副本数，同时测两个故障。

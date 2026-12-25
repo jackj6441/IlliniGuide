@@ -151,7 +151,7 @@ cd backend
 The manifest includes two department entries and
 `total_distinct_course_count`, queried after both upserts using distinct
 `course_id` values restricted to ECE and CS. Run this against the intended
-clean evaluation database when using it as evidence for the 150+ resume gate;
+clean evaluation database when using it as evidence for the 150+ course gate;
 the count otherwise includes pre-existing ECE/CS course rows in that database.
 
 For a bounded parser/DB smoke test, use separate explicit limits:
