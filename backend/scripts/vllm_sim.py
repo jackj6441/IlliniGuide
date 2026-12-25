@@ -12,7 +12,8 @@ Settings: SIM_KV_TOKENS, SIM_STEP_MS, SIM_SEQ_MS, SIM_PREFILL_TOK_S,
 SIM_STARTUP_S (weight loading: /health answers 503 until it is over),
 SIM_FAIL_RATE (this share of the requests gets a 500, for failure tests),
 SIM_STREAM_ERROR_RATE (this share of the streams ends with vLLM's error event, after
-status 200), SIM_CRASH_S (the process dies this long after it was ready).
+status 200), SIM_CRASH_S (the process dies this long after it was ready),
+SIM_MAX_SEQS (--max-num-seqs), SIM_CHARS_PER_TOKEN. POST /sim/fault/NAME starts a fault now.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from time import monotonic
-from typing import Any
+from typing import Any, Literal
 from zlib import crc32
 
 from fastapi import FastAPI
@@ -35,10 +36,10 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from router.policy import prefix_hashes, prompt_text
 
 BLOCK_TOKENS = 32  # vLLM uses 16; larger blocks make the simulation faster
-CHARS_PER_TOKEN = 4  # of plain English; router_sim measures it on the trace
+CHARS_PER_TOKEN = 4.0  # of plain English; the published trace has 3.56
 STEP_BUDGET = 2048  # max_num_batched_tokens
-MAX_SEQS = 256
 WINDOW = 8
+SLOW = 5  # times longer steps, for the fault "slow"
 
 
 @dataclass
@@ -52,6 +53,7 @@ class Settings:
     # The policy of serving/overtake.py: a request that does not fit may be
     # overtaken this many times by one of the next WINDOW that does. 0 is vLLM.
     overtake: int = 0
+    max_seqs: int = 256
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -59,7 +61,7 @@ class Settings:
             name: kind(os.environ[key]) for name, kind, key in (
                 ("kv_tokens", int, "SIM_KV_TOKENS"), ("step_ms", float, "SIM_STEP_MS"),
                 ("seq_ms", float, "SIM_SEQ_MS"), ("prefill_tok_s", float, "SIM_PREFILL_TOK_S"),
-                ("overtake", int, "SIM_OVERTAKE"),
+                ("overtake", int, "SIM_OVERTAKE"), ("max_seqs", int, "SIM_MAX_SEQS"),
             ) if key in os.environ
         })
 
@@ -201,7 +203,7 @@ class Engine:
             if tokens and seq.computed == seq.length:
                 produced.append(seq)
         # Like vLLM: memory that a preemption just freed is not given away again.
-        while not preempted and (waiting := self.waiting) and budget > 0 and len(self.running) < MAX_SEQS:
+        while not preempted and (waiting := self.waiting) and budget > 0 and len(self.running) < self.settings.max_seqs:
             seq = waiting[0]
             if not seq.aborted and not self._admit(seq):
                 passed = []
@@ -248,8 +250,8 @@ def needs_grammar(body: dict[str, Any]) -> bool:
 def create_app() -> FastAPI:
     engine, work, hung = Engine(Settings.from_env()), asyncio.Event(), asyncio.Event()
     ready_at = monotonic() + float(os.getenv("SIM_STARTUP_S", "0"))
-    fail_rate = float(os.getenv("SIM_FAIL_RATE", "0"))
-    stream_error_rate = float(os.getenv("SIM_STREAM_ERROR_RATE", "0"))
+    faults = {"errors": float(os.getenv("SIM_FAIL_RATE", "0")), "stream_errors": float(os.getenv("SIM_STREAM_ERROR_RATE", "0")), "slow": 0.0}
+    chars = float(os.getenv("SIM_CHARS_PER_TOKEN", str(CHARS_PER_TOKEN)))
     crash_s = float(os.getenv("SIM_CRASH_S", "0"))
 
     async def run() -> None:
@@ -260,7 +262,7 @@ def create_app() -> FastAPI:
                 continue
             # The tokens of a step appear when it ends; sending them at its
             # start shifts every time by one step, the same for all policies.
-            await asyncio.sleep(engine.step())
+            await asyncio.sleep(engine.step() * (SLOW if faults["slow"] else 1))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -283,6 +285,16 @@ def create_app() -> FastAPI:
         hung.set()
         return Response()
 
+    @app.post("/sim/fault/{name}")
+    async def fault(name: Literal["hang", "crash", "errors", "stream_errors", "slow"]) -> Response:
+        if name == "hang":
+            hung.set()
+        elif name == "crash":
+            asyncio.get_running_loop().call_later(0.1, os._exit, 1)
+        else:
+            faults[name] = 1.0
+        return Response()
+
     @app.get("/v1/models")
     async def models() -> dict[str, Any]:
         return {"object": "list", "data": [{"id": "simulated", "object": "model"}]}
@@ -300,16 +312,16 @@ def create_app() -> FastAPI:
         """The prompt as token ids, which the official router asks for. Equal text
         gives equal ids, and that is all it needs."""
         text = prompt_text(body)
-        return {"token_ids": [crc32(text[n : n + CHARS_PER_TOKEN].encode()) for n in range(0, len(text), CHARS_PER_TOKEN)]}
+        return {"token_ids": [crc32(text[round(n * chars) : round((n + 1) * chars)].encode()) for n in range(int(len(text) / chars) + 1)]}
 
     @app.post("/v1/chat/completions", response_model=None)
     async def chat(body: dict[str, Any]) -> Response:
         if monotonic() < ready_at:
             return JSONResponse({"error": "loading"}, 503)
-        if random.random() < fail_rate:
+        if random.random() < faults["errors"]:
             return JSONResponse({"error": "simulated failure"}, 500)
-        length = len(prompt_text(body)) // CHARS_PER_TOKEN + 1
-        chain = prefix_hashes(body, BLOCK_TOKENS * CHARS_PER_TOKEN)
+        length = int(len(prompt_text(body)) / chars) + 1
+        chain = prefix_hashes(body, round(BLOCK_TOKENS * chars))
         seq = Sequence(chain, length, int(body.get("max_tokens") or 64), grammar=needs_grammar(body))
         if seq.prompt_tokens + seq.max_tokens > engine.settings.kv_tokens - BLOCK_TOKENS:
             return JSONResponse({"error": {"message": "longer than the KV cache"}}, 400)
@@ -332,7 +344,7 @@ def create_app() -> FastAPI:
             return JSONResponse({"model": "simulated", "choices": [{"index": 0, "message": message, "finish_reason": "length"}], "usage": usage()})
 
         async def events() -> AsyncIterator[str]:
-            broken = random.random() < stream_error_rate
+            broken = random.random() < faults["stream_errors"]
             async for _ in tokens():
                 if broken:  # as vLLM does it: an event, then the normal end
                     yield 'data: {"error": {"message": "simulated failure", "type": "InternalServerError", "param": null, "code": 500}}\n\ndata: [DONE]\n\n'

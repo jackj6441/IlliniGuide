@@ -213,6 +213,30 @@ async def test_an_error_inside_a_stream_counts_as_a_failure(chunks, bad) -> None
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("policy", ["prefix", "least_loaded"])
+@pytest.mark.parametrize(("code", "taken_out"), [(500, True), (400, False)])
+async def test_a_replica_whose_streams_fail_does_not_attract_all_requests(policy, code, taken_out) -> None:
+    """It fails at once, so it is never busy. It got every request. A bad request
+    (4xx) is the client's fault."""
+    async def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/v1/chat/completions":
+            return httpx.Response(200)
+        if request.url.host == "bad":
+            return httpx.Response(200, stream=Chunks(ERROR.replace(b"500", str(code).encode())))
+        await asyncio.sleep(0.05)
+        return httpx.Response(200, stream=Chunks(WORD))
+
+    replicas = [Replica("http://good"), Replica("http://bad")]
+    app = create_app(Picker(replicas, policy), httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        answers = await asyncio.gather(*(client.post("/v1/chat/completions", json=chat(str(i))) for i in range(4)))
+        for i in range(30):
+            answers.append(await client.post("/v1/chat/completions", json=chat(f"later {i}")))
+    assert replicas[1].healthy != taken_out
+    assert not taken_out or sum(b"error" in a.content for a in answers) <= 4
+
+
+@pytest.mark.anyio
 async def test_a_version_that_is_not_up_is_reported_and_not_passed() -> None:
     replicas, canary, client = router(lambda r: httpx.Response(200, stream=Stream()))
     replicas[1].healthy = False

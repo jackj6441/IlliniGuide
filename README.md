@@ -33,13 +33,13 @@ vLLM 0.19.1 on the slice, unless a row says otherwise. A *turn* is one student q
 
 ### Simulated
 
-Real router code, engines that follow vLLM's scheduler step by step. The step times were fitted to one GPU replay and checked against nine others.
+Real router code, engines that follow vLLM's scheduler step by step. For the engine without n-gram speculation, step times fitted to one GPU replay were checked against nine others. The n-gram engine, used for the router results below, was fitted to all nine of its replays, so that shows a fit; its later prediction for overload held (75% predicted, 72% measured).
 
 | Question | Result | Details |
 |---|---|---|
 | Which replica should get a request? | Following the prefix cache lets 8 replicas carry about a third more sessions with 85% of turns within 15 s. Two real replicas showed no clear latency difference | [router.md](docs/router.md) ([reproduce it](docs/router.md#reproduce)) |
 | What if an engine hangs but its health check passes? | Taken out after 23 s and restarted, 1 of 261 requests lost (one run, Kubernetes in `kind`) | [router.md](docs/router.md) |
-| Is the official vLLM router better? | With its defaults, no: 46% of turns within 15 s against 96%, because it balances only when replicas are 64 requests apart. With that threshold lowered the two are within 1–4 points, so I would run the official one | [router.md](docs/router.md) |
+| Is the official vLLM router better? | With its defaults, no: 46% of turns within 15 s against 95%, because it balances only when replicas are 64 requests apart. With that threshold lowered it is 2–7 points behind a router tuned for this traffic, so I would run the official one, with a liveness probe that generates a token: it kept using a hung engine (simulated engines) | [router.md](docs/router.md) |
 | When does a rollout stop by itself? | A new version with 10% failures after about 47 of its requests when the old one fails 1%, 96 at 3%; an equally good one in 0–2% of rollouts, also after a load peak, which had fooled the first version | [router.md](docs/router.md) |
 
 The application itself: with the LLM, blind scores on 63 unseen questions rose from 2.44 to 2.71 of 5 ([llm_agent.md](docs/llm_agent.md)).

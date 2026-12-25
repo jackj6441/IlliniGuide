@@ -12,11 +12,14 @@ def test_the_requests_have_the_form_that_a_strict_router_wants() -> None:
 
 
 def test_the_table_compares_the_same_arrivals(tmp_path) -> None:
-    def result(*in_time: float) -> str:
-        levels = [{"session_rate": 0.8, "repeat": n, "slo_attainment": x, "turn_s": {"p50": 5.0}} for n, x in enumerate(in_time)]
-        return json.dumps({"steady": {"levels": levels, "prompt_share_pct": [50, 50]}, "hang": {"after_hang": {"turns": 9, "failed": 2, "last_failure_s": 41.0}}})
+    def write(name: str, in_time: float) -> None:
+        level = {"session_rate": 0.8, "slo_attainment": in_time, "errors": 1, "turns": 9}
+        (tmp_path / f"{name}.json").write_text(json.dumps({"levels": [level], "prompt_share_pct": [60, 40], "failed": {"turns": 9, "failed": 2, "last_failure_s": 41.0}}))
 
-    (tmp_path / "prefix.json").write_text(result(0.9, 0.8))
-    (tmp_path / "vllm_router.json").write_text(result(0.8, 0.7))
+    for number, (ours, theirs) in enumerate([(0.9, 0.8), (0.7, 0.6)]):
+        write(f"steady-prefix-{number}", ours)
+        write(f"steady-vllm_router-{number}", theirs)
+        write(f"hang-prefix-{number}", ours)
     text = table(tmp_path)
-    assert "| vllm_router | 0.8 | 75% | -10 ± 0 |" in text and "| vllm_router | 9 | 2 | 41 s |" in text
+    assert "| vllm_router | 0.8 | 70 ± 127 | -10 ± 0 | 2 of 18 | 60 |" in text
+    assert "| hang | prefix | 18 | 2, 2 | 41, 41 | 90, 70 |" in text
