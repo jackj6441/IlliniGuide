@@ -422,7 +422,7 @@ def create_app(
             conversation = canary.conversation(body)
         except (ValueError, AttributeError, TypeError):
             return JSONResponse({"error": "the body must be a chat completion request"}, 400)
-        if request.headers.get("x-sheddable") == "1" and picker.full(math.ceil(max_inflight / peers)):
+        if request.headers.get("x-sheddable") == "1" and picker.full(math.ceil(max_inflight / peers), canary.group(conversation) == CANARY):
             metrics.shed.inc()
             return JSONResponse({"error": "the model servers are full; no new work now"}, 429, headers={"Retry-After": "5"})
         headers = {k: v for k, v in request.headers.items() if k in ("content-type", "authorization", "x-request-id", "traceparent", "tracestate")}

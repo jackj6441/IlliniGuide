@@ -31,6 +31,11 @@ async def serve(app,port):
     while not srv.started: await asyncio.sleep(.05)
     return srv
 import router.main as RM
+from router.canary import Canary
+if SC.get("pods",1)>1:
+    os.environ["ROUTER_PEERS"]="routers"
+    async def two(_): return ["a"]*SC["pods"]
+    RM.discover=two
 if SC.get("no500retry"): RM.RETRY_STATUS=RM.RETRY_STATUS-{500}
 if SC.get("fix"):
     old=Picker.full
@@ -49,24 +54,24 @@ async def main():
     async with httpx.AsyncClient() as c:
         for n,k in enumerate(SC["kinds"]):
             if k=="hang": await c.post(urls[n]+"/sim/hang")
-    pk=Picker([Replica(u,228) for u in urls],SC.get("policy","prefix"))
-    await serve(create_app(picker=pk),base)
+    new=SC.get("canary",[]); pks=[Picker([Replica(u,228,canary=i in new) for i,u in enumerate(urls)],"prefix") for _ in range(SC.get("pods",1))]; pk=pks[0]; cans=[Canary(SC.get("share",0)) for _ in pks]
+    for i,p in enumerate(pks): await serve(create_app(picker=p,canary=cans[i]),base+50+i)
     turns=[t for s in valid(load(SHAPE)) for t in s["turns"]]
     T0=time.monotonic(); now=lambda:time.monotonic()-T0; done=[]; 
     cl=httpx.AsyncClient(base_url=f"http://127.0.0.1:{base}",timeout=30,limits=httpx.Limits(max_connections=None))
-    async def call(body,shed):
+    async def call(body,shed,pod=0):
         for a in range(3):
             try:
-                r=await cl.post("/v1/chat/completions",json=body,headers={"x-sheddable":"1"} if shed else {})
+                r=await cl.post(f"http://127.0.0.1:{base+50+pod}/v1/chat/completions",json=body,headers={"x-sheddable":"1"} if shed else {})
                 if r.status_code<500: return "ok" if r.status_code==200 else "shed"
             except httpx.ReadTimeout: return "timeout"
             except httpx.HTTPError: pass
             if a<2: await asyncio.sleep(.5*2**a)
         return "failed"
     async def turn(t):
-        b=now(); res="ok"
+        b=now(); res="ok"; pod=random.randrange(len(pks))
         for i,c in enumerate(t):
-            res=await call(c["request"]|{"model":"simulated"},i==0)
+            res=await call(c["request"]|{"model":"simulated"},i==0,pod)
             if res!="ok": break
         done.append((b,now()-b,res))
     async def poison():
@@ -82,7 +87,7 @@ async def main():
     out=[]
     async def watch():
         while True:
-            out.append((round(now()),[r.inflight for r in pk.replicas],"".join("U" if r.healthy else "." for r in pk.replicas))); await asyncio.sleep(1)
+            out.append((round(now()),[sum(x) for x in zip(*[[r.inflight for r in p.replicas] for p in pks])],"".join("U" if all(x) else "u" if any(x) else "." for x in zip(*[[r.healthy for r in p.replicas] for p in pks])))); await asyncio.sleep(1)
     bg=[asyncio.create_task(f()) for f in (poison,burst,watch)]; ts=[]
     while now()<SC["dur"]:
         await asyncio.sleep(random.expovariate(SC["rate"])); ts.append(asyncio.create_task(turn(random.choice(turns))))
@@ -95,6 +100,6 @@ async def main():
         for x in d: k=("in15" if x[1]<=15 else "late") if x[2]=="ok" else x[2]; c[k]=c.get(k,0)+1
         print(f"  {a}-{a+w}s: {len(d)} turns {c}")
     out2=[h for t,i,h in out if t<SC["dur"]]; n=len(urls)
-    print("  seconds up per replica",[sum(h[k]=="U" for h in out2) for k in range(n)],"of",len(out2),"max inflight",max(max(i) for _,i,_ in out),"end state",[(r.inflight,r.pending,r._waiting) for r in pk.replicas])
+    print("  seconds up per replica",[sum(h[k] in "Uu" for h in out2) for k in range(n)],"of",len(out2),"max inflight",max(max(i) for _,i,_ in out),"end state",[(r.inflight,r.pending,r._waiting) for p in pks for r in p.replicas],"canary",[c.stopped for c in cans])
     sys.stdout.flush(); os._exit(0)
 asyncio.run(main())

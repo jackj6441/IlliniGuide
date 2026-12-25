@@ -772,6 +772,12 @@ def test_the_limit_holds_when_no_replica_is_healthy() -> None:
     assert Picker([a, b]).full(5) and not Picker([a, b]).full(6)
     # A dead replica stays empty. It must not switch the limit off for the other one.
     assert Picker([a, Replica("dead", healthy=False)]).full(5)
+    # Each version has its own limit; without a healthy new one its share goes to the old.
+    new = Replica("new", inflight=1, canary=True)
+    assert Picker([a, new]).full(5) and not Picker([a, new]).full(5, canary=True)
+    assert not Picker([a, new]).full(6) and Picker([Replica("old"), new]).full(1, canary=True)
+    new.healthy = False
+    assert Picker([a, new]).full(5, canary=True)
     assert not Picker([a, Replica("c", inflight=1)]).full(5)
 
 
