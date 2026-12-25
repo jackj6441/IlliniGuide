@@ -111,6 +111,14 @@ def test_a_slower_version_fails() -> None:
         check_replays(replay(10), replay(10, rate=0.3), 10, 5)
 
 
+def test_replays_with_different_settings_are_not_compared() -> None:
+    old = replay(10) | {"trace_sha": "a", "config": {"slo_s": 15, "duration_s": 300}}
+    assert passes(old, old | {"config": old["config"] | {"timeout_s": 600}})  # its value before it was recorded
+    for new in (old | {"trace_sha": "b"}, old | {"config": {"slo_s": 60, "duration_s": 300}}, old | {"config": old["config"] | {"timeout_s": 30}}):
+        with pytest.raises(ValueError, match="not comparable"):
+            check_replays(old, new, 10, 5)
+
+
 def test_a_good_median_does_not_hide_failed_or_late_turns() -> None:
     assert not passes(replay(10), replay(9, errors=50))
     assert not passes(replay(10), replay(9, slo=0.6))

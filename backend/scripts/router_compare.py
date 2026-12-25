@@ -1,16 +1,17 @@
 """The official vLLM router (github.com/vllm-project/router) and this one, end to end.
 
     pip install vllm-router   # Linux only
-    python -m scripts.router_compare run vllm_router --out out
-    python -m scripts.router_compare run prefix --out out
+    python -m scripts.router_compare steady 0 --out out   # 0, 1, 2...: another set of arrivals
+    python -m scripts.router_compare faults 0 --out out
     python -m scripts.router_compare table out
 
 Real router processes over HTTP, SIMULATED engines, and the recorded agent traffic
-(its published shape) with the same arrivals for every router. ``run`` also hangs one
-engine while /health still says 200, and counts what the clients lose.
+(its published shape). One call runs every router on the same machine with the same
+arrivals, in an order that changes with the number, and ``prefix`` twice: the
+difference between those two is what chance and the machine alone can do.
 
-Not a test of speed: a simulated engine is far slower than either router. It shows
-where each router sends the requests, and what it does when an engine stops.
+``faults`` breaks one of the engines in the middle and counts what the clients lose.
+Not a test of speed: a simulated engine is far slower than either router.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import os
 import subprocess
 import sys
 import time
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -34,14 +36,19 @@ from scripts.vllm_bench import mean_and_ci
 SHAPE = Path(__file__).parents[2] / "artifacts/agent_serving/trace_shape.json"
 FIRST, ROUTER = 18100, 18099
 # The deployed engine, as fitted to the GPU: artifacts/router/ngram_engine_simulated.md
-ENGINE = {"SIM_KV_TOKENS": "32368", "SIM_STEP_MS": "20"}
+ENGINE = {"SIM_KV_TOKENS": "32368", "SIM_STEP_MS": "20", "SIM_MAX_SEQS": "32", "SIM_CHARS_PER_TOKEN": "3.56"}
 # cache_aware is the default policy. It balances the load only when two replicas are
 # more than 64 requests apart; "tuned" lets it do so for this much smaller traffic.
 OFFICIAL = {
     "vllm_router": [],
     "vllm_router_tuned": ["--balance-abs-threshold", "1", "--balance-rel-threshold", "1.1"],
 }
-OWN = ("prefix", "least_loaded")
+OWN = {"prefix": "prefix", "prefix_again": "prefix", "least_loaded": "least_loaded"}
+STEADY = (*OWN, *OFFICIAL)
+# The defaults send most requests to one engine, so there a fault would measure that.
+FAULTY = ("prefix", "vllm_router_tuned")
+FAULTS = ("hang", "crash", "errors", "stream_errors", "slow")
+REPLICAS, FAULT_AT_S = 4, 40.0
 
 
 def valid(trace: Trace) -> Trace:
@@ -85,13 +92,18 @@ async def up(url: str) -> None:
     raise RuntimeError(f"{url} did not answer")
 
 
-async def measure(name: str, replicas: int, rates: list[float], seconds: float, repeats: int, hang_at: float | None = None) -> dict[str, Any]:
-    engines = [f"http://127.0.0.1:{FIRST + n}" for n in range(replicas)]
-    processes = [start(uvicorn("scripts.vllm_sim:create_app", FIRST + n), **ENGINE) for n in range(replicas)]
+def value(text: str, name: str) -> float:
+    return sum(float(line.split()[-1]) for line in text.splitlines() if line.startswith(f"vllm:{name}"))
+
+
+async def measure(name: str, rates: list[float], seconds: float, seed: int, fault: str = "") -> dict[str, Any]:
+    """Rates are for each replica. A fault hits the engine that has had the most work."""
+    engines = [f"http://127.0.0.1:{FIRST + n}" for n in range(REPLICAS)]
+    processes = [start(uvicorn("scripts.vllm_sim:create_app", FIRST + n), **ENGINE) for n in range(REPLICAS)]
     try:
         await asyncio.gather(*(up(f"{url}/health") for url in engines))
         if name in OWN:
-            router = start(uvicorn("router.main:create_app", ROUTER), ROUTER_REPLICAS=",".join(engines), ROUTER_POLICY=name, ROUTER_CAPACITY_BLOCKS="228")
+            router = start(uvicorn("router.main:create_app", ROUTER), ROUTER_REPLICAS=",".join(engines), ROUTER_POLICY=OWN[name], ROUTER_CAPACITY_BLOCKS="228")
         else:
             router = start(["vllm-router", "--host", "127.0.0.1", "--port", str(ROUTER), "--worker-urls", *engines, "--log-level", "warning", *OFFICIAL[name]])
         processes.append(router)
@@ -102,35 +114,34 @@ async def measure(name: str, replicas: int, rates: list[float], seconds: float, 
         trace = valid(load(SHAPE))
         await accepted(f"http://127.0.0.1:{ROUTER}", trace)
         config = ReplayConfig(
-            base_url=f"http://127.0.0.1:{ROUTER}", session_rates=[rate * replicas for rate in rates], duration_s=seconds, ramp_s=0 if hang_at else seconds / 6,
-            think_s=10, policy="none", repeats=repeats, seed=7, slo_s=15, label=name, server_args="SIMULATED", metrics_urls=engines,
+            base_url=f"http://127.0.0.1:{ROUTER}", session_rates=[rate * REPLICAS for rate in rates], duration_s=seconds, ramp_s=0 if fault else seconds / 6,
+            think_s=10, policy="none", repeats=1, seed=seed, slo_s=15, label=name, server_args="SIMULATED",
+            # A crashed engine has no metrics to read.
+            metrics_urls=[] if fault else engines,
             timeout_s=30,  # as in the application
         )
+        hit: list[str] = []
 
-        async def hang() -> None:
-            if hang_at is not None:
-                await asyncio.sleep(hang_at)
-                async with httpx.AsyncClient() as client:
-                    # The busiest one, or a router that ignores some replicas looks good.
-                    load = {}
-                    for url in engines:
-                        text = (await client.get(f"{url}/metrics")).text
-                        load[url] = sum(float(line.split()[-1]) for line in text.splitlines() if line.startswith("vllm:prompt_tokens_total"))
-                    await client.post(f"{max(load, key=load.__getitem__)}/sim/hang")
+        async def break_one() -> None:
+            await asyncio.sleep(FAULT_AT_S)
+            async with httpx.AsyncClient() as client:
+                work = {url: value((await client.get(f"{url}/metrics")).text, "prompt_tokens_total") for url in engines}
+                hit.append(max(work, key=work.__getitem__))
+                (await client.post(f"{hit[0]}/sim/fault/{fault}")).raise_for_status()
 
-        hanging = asyncio.create_task(hang())
+        breaking = asyncio.create_task(break_one()) if fault else None
         summary, turns = await replay(trace, config)
-        await hanging
+        if breaking:
+            await breaking
         async with httpx.AsyncClient() as client:
-            texts = [(await client.get(f"{url}/metrics")).text for url in engines]
+            alive = [url for url in engines if not (fault == "crash" and url in hit)]
+            work = [value((await client.get(f"{url}/metrics")).text, "prompt_tokens_total") for url in alive]
             own = await client.get(f"http://127.0.0.1:{ROUTER if name in OWN else 29000}/metrics")
-        prompts = [sum(float(line.split()[-1]) for line in text.splitlines() if line.startswith("vllm:prompt_tokens_total")) for text in texts]
+        summary["prompt_share_pct"] = sorted((round(100 * w / sum(work)) for w in work), reverse=True)
         # Why the router chose as it did: kept in the file, not in the table.
-        summary["router_metrics"] = [line for line in own.text.splitlines() if not line.startswith("#") and "_bucket" not in line]
-        summary["prompt_share_pct"] = sorted((round(100 * p / sum(prompts)) for p in prompts), reverse=True)
-        if hang_at is not None:
-            failed = [t for t in turns if any(c["error"] for c in t["calls"])]
-            summary["after_hang"] = {"turns": len(turns), "failed": len(failed), "last_failure_s": max((t["arrived_s"] for t in failed), default=None)}
+        summary["router_metrics"] = [line for line in own.text.splitlines() if not line.startswith("#") and "_bucket" not in line and "_created" not in line]
+        failed = [t["arrived_s"] for t in turns if any(c["error"] for c in t["calls"])]
+        summary["failed"] = {"turns": len(turns), "failed": len(failed), "last_failure_s": max(failed, default=None)}
         return summary
     finally:
         for process in processes:
@@ -144,52 +155,71 @@ async def measure(name: str, replicas: int, rates: list[float], seconds: float, 
 
 
 async def run(args: argparse.Namespace) -> None:
-    result = {
-        "steady": await measure(args.router, args.replicas, args.rates, args.seconds, args.repeats),
-        "hang": await measure(args.router, args.replicas, [args.rates[0] / 2], 180, 1, hang_at=40),
-    }
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / f"{args.router}.json").write_text(json.dumps(result))
+    names = STEADY if args.command == "steady" else FAULTY
+    turn = args.number % len(names)
+    for name in (*names[turn:], *names[:turn]):
+        if args.command == "steady":
+            result = await measure(name, [0.2, 0.26], args.seconds, args.number)
+            (args.out / f"steady-{name}-{args.number}.json").write_text(json.dumps(result))
+            continue
+        for fault in FAULTS:
+            result = await measure(name, [0.1], args.seconds, args.number, fault)
+            (args.out / f"{fault}-{name}-{args.number}.json").write_text(json.dumps(result))
 
 
 def table(folder: Path) -> str:
-    runs = {path.stem: json.loads(path.read_text()) for path in sorted(folder.rglob("*.json"))}
-    base = runs["prefix"]["steady"]["levels"]
-    lines = ["| router | sessions/s, total | turns within 15 s | against ours, points | turn p50 | prompt tokens by replica, all rates |", "|---|---:|---:|---:|---:|---|"]
-    for name, both in runs.items():
-        levels = both["steady"]["levels"]
-        for rate in dict.fromkeys(lv["session_rate"] for lv in levels):
-            here = [lv for lv in levels if lv["session_rate"] == rate]
-            ours = [lv for lv in base if lv["session_rate"] == rate]
-            change, plus_minus = mean_and_ci([100 * ((a["slo_attainment"] or 0) - (b["slo_attainment"] or 0)) for a, b in zip(here, ours, strict=True)])
-            medians = [lv["turn_s"]["p50"] for lv in here if lv["turn_s"]["p50"] is not None]
+    runs: dict[tuple[str, str], dict[int, dict[str, Any]]] = defaultdict(dict)
+    for path in folder.rglob("*.json"):
+        test, name, number = path.stem.split("-")
+        runs[test, name][int(number)] = json.loads(path.read_text())
+
+    def shown(values: list[float], sign: str = "") -> str:
+        mean, plus_minus = mean_and_ci(values)
+        return f"{mean:{sign}.0f} ± {plus_minus or 0:.0f}"
+
+    lines = ["| router | sessions/s, total | turns within 15 s, % | against prefix, points | failed turns | busiest replica, % of the prompt tokens |", "|---|---:|---:|---:|---:|---:|"]
+    base = runs["steady", "prefix"]
+    for place, level in enumerate(next(iter(base.values()))["levels"]):
+        for name in STEADY:
+            mine = {number: 100 * (run["levels"][place]["slo_attainment"] or 0) for number, run in sorted(runs["steady", name].items())}
+            if not mine:
+                continue
+            change = [value - 100 * base[number]["levels"][place]["slo_attainment"] for number, value in mine.items()]
+            levels = [run["levels"][place] for run in runs["steady", name].values()]
             lines.append(
-                f"| {name} | {rate:g} | {100 * sum(lv['slo_attainment'] or 0 for lv in here) / len(here):.0f}% | "
-                f"{'–' if name == 'prefix' else f'{change:+.0f} ± {plus_minus or 0:.0f}'} | {sum(medians) / len(medians):.1f} s | {both['steady']['prompt_share_pct']} |"
+                f"| {name} | {level['session_rate']:g} | {shown(list(mine.values()))} | {'–' if name == 'prefix' else shown(change, '+')} | "
+                f"{sum(lv['errors'] for lv in levels)} of {sum(lv['turns'] for lv in levels)} | {max(run['prompt_share_pct'][0] for run in runs['steady', name].values())} |"
             )
-    lines += ["", "One engine hangs 40 s after the start; the client gives up after 30 s without a byte.", "", "| router | turns in 180 s | failed | last failed turn began after |", "|---|---:|---:|---:|"]
-    for name, both in runs.items():
-        hung = both["hang"]["after_hang"]
-        lines.append(f"| {name} | {hung['turns']} | {hung['failed']} | {'–' if hung['last_failure_s'] is None else format(hung['last_failure_s'], '.0f') + ' s'} |")
+    lines += ["", f"One of {REPLICAS} engines breaks after {FAULT_AT_S:.0f} s, and nothing restarts it. A client gives up after 30 s without a byte. One number per run.", "",
+              "| fault | router | turns | failed | last failed turn began after, s | turns within 15 s, % |", "|---|---|---:|---:|---:|---:|"]
+    for fault in FAULTS:
+        for name in FAULTY:
+            if not (found := [run for _, run in sorted(runs[fault, name].items())]):
+                continue
+            last = [run["failed"]["last_failure_s"] for run in found]
+            in_time = [f"{100 * (run['levels'][0]['slo_attainment'] or 0):.0f}" for run in found]
+            lines.append(
+                f"| {fault} | {name} | {sum(run['failed']['turns'] for run in found)} | {', '.join(str(run['failed']['failed']) for run in found)} | "
+                f"{', '.join('–' if s is None else f'{s:.0f}' for s in last)} | {', '.join(in_time)} |"
+            )
     return "\n".join(lines)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    one = commands.add_parser("run")
-    one.add_argument("router", choices=(*OWN, *OFFICIAL))
-    one.add_argument("--out", type=Path, default=Path("out"))
-    one.add_argument("--replicas", type=int, default=4)
-    one.add_argument("--rates", type=lambda text: [float(x) for x in text.split(",")], default=[0.2, 0.26], help="sessions/s and replica")
-    one.add_argument("--seconds", type=float, default=300)
-    one.add_argument("--repeats", type=int, default=3)
+    for test, seconds in (("steady", 300), ("faults", 160)):
+        one = commands.add_parser(test)
+        one.add_argument("number", type=int, help="which arrivals, and which router goes first")
+        one.add_argument("--out", type=Path, default=Path("out"))
+        one.add_argument("--seconds", type=float, default=seconds)
     commands.add_parser("table").add_argument("out", type=Path)
     args = parser.parse_args()
-    if args.command == "run":
-        asyncio.run(run(args))
-    else:
+    if args.command == "table":
         print(table(args.out))
+    else:
+        asyncio.run(run(args))
 
 
 if __name__ == "__main__":

@@ -73,6 +73,8 @@ _PROGRESS = re.compile(r"^vllm:(?:generation|prompt)_tokens_total\{.*\} (\S+)$",
 # How vLLM reports an error once the stream has begun: the status is 200 by then.
 # Text of the model can't look like this, because JSON escapes its line breaks.
 _STREAM_ERROR = re.compile(rb'(?:^|\n)data: ?\{"(?:error"|object": ?"error")')
+# A broken request says nothing about the replica, also when vLLM notices it late.
+_CLIENT_ERROR = re.compile(rb'"code": ?4\d\d')
 # The replica is alive but can't serve this request now; another one may.
 RETRY_STATUS = {502, 503, 504}
 log = logging.getLogger("uvicorn.error")  # the logger that uvicorn always shows
@@ -116,7 +118,7 @@ class RelayResponse(StreamingResponse):
 
     def __init__(
         self, upstream: httpx.Response, first: bytes, rest: AsyncIterator[bytes], replica: Replica,
-        finish: Callable[[Replica, str], None], failed: Callable[[Replica, Exception], None],
+        finish: Callable[[Replica, str], None], failed: Callable[[Replica, Exception | None], None],
     ) -> None:
         super().__init__(
             self._chunks(), upstream.status_code, media_type=upstream.headers.get("content-type"),
@@ -134,6 +136,9 @@ class RelayResponse(StreamingResponse):
             while chunk is not None:
                 if not failed and _STREAM_ERROR.search(tail + chunk):
                     failed, self._status = True, "stream_error"  # now: the client may leave at once
+                    # A replica that fails fast is never busy, so it would get every request.
+                    if not _CLIENT_ERROR.search(tail + chunk):
+                        self._failed(self._replica, None)
                 tail = (tail + chunk)[-32:]
                 yield chunk
                 self._waiting_since = time.monotonic()

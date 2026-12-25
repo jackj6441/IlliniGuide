@@ -111,10 +111,17 @@ def check_labelled_errors(old: list[Answer], new: list[Answer]) -> Check:
     return Check("errors, labelled", broken == 0, f"{broken} failed calls in the two labelled runs")
 
 
+# What two replays must share, and the value from before the setting was recorded.
+SAME = {"slo_s": None, "duration_s": None, "ramp_s": None, "think_s": None, "seed": None, "policy": None, "timeout_s": 600, "natural_length": False}
+
+
 def check_replays(old: dict[str, Any], new: dict[str, Any], max_slower: float, max_lost: float) -> list[Check]:
     """Failed turns are not in the times, so times alone would reward dropping slow turns."""
     if not old["levels"] or [(lv["session_rate"], lv["repeat"]) for lv in old["levels"]] != [(lv["session_rate"], lv["repeat"]) for lv in new["levels"]]:
         raise ValueError("the two replays ran different loads")
+    settings = [{"trace_sha": run.get("trace_sha")} | {name: run.get("config", {}).get(name, usual) for name, usual in SAME.items()} for run in (old, new)]
+    if differ := [name for name in settings[0] if settings[0][name] != settings[1][name]]:
+        raise ValueError(f"the two replays are not comparable, they differ in: {', '.join(differ)}")
     failed = [sum(lv["errors"] for lv in run["levels"]) for run in (old, new)]
     checks = [Check("errors, replay", failed[1] <= failed[0], f"{failed[0]} -> {failed[1]} failed turns")]
     worst, most_lost, notes, times = 0.0, 0.0, [], []
