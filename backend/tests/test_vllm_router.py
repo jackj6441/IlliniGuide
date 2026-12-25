@@ -56,6 +56,51 @@ def test_round_robin_and_least_loaded() -> None:
     assert all(Picker([a, b], "least_loaded").pick([]) is a for _ in range(3))
 
 
+def test_the_work_policy_sees_a_huge_prompt_where_counting_requests_does_not() -> None:
+    huge, small = Replica("a", inflight=1, pending=160), Replica("b", inflight=3, pending=3)
+    chain = prefix_hashes(chat("q" * 2000))
+    assert Picker([huge, small], "work").pick(chain) is small
+    assert Picker([huge, small], "prefix").pick(chain) is huge
+
+
+def test_the_work_policy_follows_the_cache_until_waiting_costs_more() -> None:
+    home, other = Replica("a"), Replica("b")
+    chain = [b"1", b"2", b"3", b"4"]
+    home.remember(chain)
+    home.pending = 31
+    assert Picker([home, other], "work").pick(chain) is home  # 31 < 8 x 4
+    home.pending = 33
+    assert Picker([home, other], "work").pick(chain) is other
+    # Nothing to compute anywhere, as for a very short prompt: fewest requests.
+    assert Picker([Replica("a", inflight=2), Replica("b", inflight=1)], "work").pick([]).url == "b"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_pending_work_ends_with_the_first_byte_or_the_failure(fails) -> None:
+    seen = []
+
+    def handler(request):
+        seen.append(sum(r.pending for r in replicas))
+        if fails:
+            raise httpx.ReadError("gone")
+
+        async def body():
+            yield b"first"
+            seen.append(sum(r.pending for r in replicas))
+            yield b"second"
+
+        stream = Stream([])
+        stream.__class__ = type("Lazy", (Stream,), {"__aiter__": lambda self: body()})
+        return httpx.Response(200, stream=stream)
+
+    replicas, client = setup(handler, "work")
+    await client.post("/v1/chat/completions", json=chat("q" * 2000))
+    assert seen[0] == len(prefix_hashes(chat("q" * 2000)))
+    assert fails or seen[1] == 0
+    assert all(r.pending == 0 for r in replicas)
+
+
 def test_unhealthy_and_excluded_replicas_are_not_used() -> None:
     a, b = Replica("a", healthy=False), Replica("b")
     picker = Picker([a, b])

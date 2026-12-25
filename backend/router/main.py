@@ -430,6 +430,7 @@ def create_app(
             matched = replica.matched(chain)
             metrics.matched.inc(matched)
             replica.remember(chain)
+            replica.pending += len(chain) - matched
             sent_at, last_resort = time.monotonic(), not replica.healthy
             replica.began(sent_at)
             sent += 1
@@ -472,6 +473,8 @@ def create_app(
                 attempt.cancel()
                 finish(replica, "cancelled", conversation, span)
                 raise
+            finally:  # the prefill is over, or nobody needs it any more
+                replica.pending -= len(chain) - matched
             if upstream.status_code in RETRY_STATUS:
                 await upstream.aclose()
                 finish(replica, str(upstream.status_code), conversation, span)

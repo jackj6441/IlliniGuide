@@ -10,6 +10,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
 - **With n-gram speculation on**, as deployed, the gain at that load is +9 ± 3 points (87 to 96%). Read as capacity, with 85% of turns within 15 s, the same replicas carry about a third more sessions (0.28 against 0.21 per second and replica).
 - **Against existing routers** (their rules re-implemented in the same simulation): equal to production-stack's `loadaware`, slightly ahead of llm-d's default weights. End to end against the official `vllm-router` (simulated engines), its defaults put 46% of turns within 15 s against 95%, since they balance only above a gap of 64 requests. With that threshold lowered (one guess) it is 2 ± 1 points behind at the lower load and 7 ± 3 at the higher one, where this router was tuned and that one was not. Use one of those in production; this one exists to be understood.
+- **On traffic that is not mine** (two public Mooncake traces, prompts up to 126k tokens, simulated whole H200s): counting requests is not enough. A new policy that counts uncached tokens carries 12 ± 5% and 5 ± 4% more load than mine, as much as llm-d's weights, and lowers the p99 of the first token from 7.4 s to 4.5 and 3.7 s. On my own traffic the two are equal. Its first version won on the public traces and collapsed on mine.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
 - **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. A review showed that my first windows did not cover the same minutes: after a load peak they stopped up to 100% of equally good versions, now 0% (300 simulated rollouts per case). With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
@@ -211,6 +212,30 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - 局限：只比选副本的公式。llm-d 的队列和 KV 直接从引擎读，没有真实指标的延迟，这对它有利。`loadaware` 在这里用的是我的路由器的记忆；真正的 production-stack 要部署 LMCache controller 才知道谁有 cache，还要对每个请求调用引擎的 `/tokenize`，查不到时退回按会话或 QPS。这些成本没有算进去。
 
 完整表格：[other_routers_simulated.md](../artifacts/router/other_routers_simulated.md)。
+
+### 换成别人的流量还成立吗（SIMULATED）
+
+上面所有结论都来自我自己的一份流量：prompt 长度很接近（中位数 3.1k，p95 4.5k tokens），所以“一个请求”是公平的负载单位。评审问：换一份流量呢？我用 Mooncake 公开的两份真实 trace 检验，prompt 从几百到 126k tokens。先把预测提交进 git，每个策略都在第 0 段上调参，在第 1–5 段上报告。
+
+8 副本，假设每个副本是整块 H200；容量 = 90% 的请求在 5 秒内拿到首 token 时的负载，以录制时的速率为 1：
+
+| 策略 | conversation：容量 | 首 token p99（3 倍负载） | toolagent：容量 | 首 token p99（3.5 倍负载） |
+|---|---:|---:|---:|---:|
+| round-robin | 2.57，−27 ± 6% | 12.7 s | 2.63，−33 ± 2% | 26.1 s |
+| least-loaded | 3.02，−15 ± 2% | 8.8 s | 3.43，−12 ± 3% | 9.4 s |
+| **现在部署的 `prefix`** | 3.54 | 7.4 s | 3.92 | 7.4 s |
+| production-stack `loadaware` 的公式 | 3.53，−0 ± 3% | 7.6 s | 3.94，+1 ± 3% | 7.2 s |
+| llm-d 默认权重 | 3.93，+11 ± 5% | 6.3 s | 4.11，+5 ± 4% | 6.2 s |
+| **新的 `work`** | 3.97，+12 ± 5% | **4.5 s** | 4.11，+5 ± 4% | **3.7 s** |
+
+- **按请求数均衡在这里不够。** 一个 8 万 token 的 prompt 和一个 1 千 token 的都算 1 个请求，短请求会排在长 prefill 后面。
+- **`work` 算的是工作量：** 副本上还没出首字节的未命中 prompt，加上这个请求在那里缺的部分 × 8，再加每个在途请求 3,000 tokens，选最小的。乘 8 是因为未命中不只让自己多算一次，还会在另一个副本里多占一份 cache。
+- **第一版 `work` 是个教训。** 它没有“在途请求”这一项，在公开 trace 上同样好，在我自己的流量上却完全垮掉：按时完成 0%，而 `prefix` 是 96%。我的 prefill 很短，瓶颈是 decode 和 KV，所以“待算的工作”总是接近 0，请求全堆到有 cache 的副本上。只在一份流量上评估，不管是谁的流量，都会选错。
+- **加上这一项以后，在我的流量上和 `prefix` 相同**（0.2/s 96% 对 96%，0.3/s 79% 对 78%）。所以部署仍用在真机上测过的 `prefix`；prompt 长短差别大时设 `ROUTER_POLICY=work`。
+- **换假设：** KV 只有 20 万 tokens 时，优势是 11 ± 5% 和 2 ± 1%；prefill 只有一半快时，是 77 ± 5% 和 36 ± 8%。prefill 越贵，越要数 token。
+- 局限：整块 H200 的速度是按切片推算的，没有测过。请求按录制的时间到达，不等上一轮回答。非流式请求要到整段回答结束才有首字节，它的 prefill 会一直算作“待算”。
+
+完整表格、预测和复现方法：[public_traces_simulated](../artifacts/router/public_traces_simulated/README.md)。
 
 ### 和官方路由器端到端对比（SIMULATED 引擎）
 
@@ -501,10 +526,10 @@ cd backend && ROUTER_REPLICAS=http://localhost:8000,http://localhost:8100 .venv/
 ```
 
 ```bash
-cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test_vllm_sim.py tests/test_router_sim.py
+cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test_vllm_sim.py tests/test_router_sim.py tests/test_public_trace_sim.py
 ```
 
-后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 142（一块 512 字符，这个负载每 token 约 3.6 字符），记得太多会去追已经被淘汰的 cache。vLLM 开了 `--api-key` 时，路由器也要设 `VLLM_API_KEY`，否则它无法向坏副本要 token，只能凭 `/health` 放回。
+后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_POLICY` 是 `prefix`（默认）、`work`（prompt 长短差别大时）、`least_loaded` 或 `round_robin`。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 142（一块 512 字符，这个负载每 token 约 3.6 字符），记得太多会去追已经被淘汰的 cache。vLLM 开了 `--api-key` 时，路由器也要设 `VLLM_API_KEY`，否则它无法向坏副本要 token，只能凭 `/health` 放回。
 
 ## Interview Notes
 
@@ -544,7 +569,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. On one GPU at 0.3 sessions per second, that raised the turns answered by the model within 15 seconds from 25 to 72 percent; 21 percent were refused. With four replicas I only simulated it. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
 
 11. *(L3) You balance by the number of requests. What if one replica holds three huge prompts?*
-   Answer: "Then the count is wrong, and I would see it as queueing on one replica while others are idle. For this traffic it is good enough: prompts are 3.1k tokens at the median and 4.5k at the 95th percentile, and every request shares the first 1.8k. For mixed traffic I would weigh a request by the tokens that are not cached plus the expected output, which is what llm-d's token-load scorer does."
+   Answer: "Then the count is wrong, and I would see it as queueing on one replica while others are idle. For this traffic it is good enough: prompts are 3.1k tokens at the median and 4.5k at the 95th percentile, and every request shares the first 1.8k. For mixed traffic it is wrong, and I measured how much: on two public traces with prompts up to 126k tokens, a policy that counts uncached tokens carries 12 and 5 percent more load, and cuts the p99 of the first token from 7.4 seconds to 4.5 and 3.7. Those engines are simulated. My first version forgot the cost of decoding. It won on the public traces and dropped my own traffic from 96 percent in time to zero, so now I test a policy on more than one kind of traffic before I believe it."
 12. *(L3) At a 5% share a canary needs 47 attempts to catch 10% failures. What with little traffic?*
    Answer: "That is about 940 requests in total. With a few hundred requests a day I would raise the share, or not rely on live traffic at all: replay recorded calls against the new version first, which is what the upgrade gate does. The canary is for what a replay can't show, such as real load."
 13. *(L3) A new version is fast but wrong, and it already has all the traffic. What do you do?*
