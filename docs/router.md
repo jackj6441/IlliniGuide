@@ -279,7 +279,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 
 ## 7. 灰度发布和自动回滚
 
-Status: Implemented（模拟引擎演练过；K8s overlay 只渲染过，没有部署过）
+Status: Implemented（只用模拟引擎测过：本机演练，以及 CI 里在 kind 部署 K8s overlay；没有用真实镜像发布过）
 
 ```text
 agent turn -> hash(第一条用户消息) -> 95% 旧版本
@@ -339,6 +339,18 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 “慢到放弃”是最难的一种：它还在出 token，所以不算卡死；要等客户端放弃，才知道它慢。这段时间里分给它的请求全部失败，这就是 canary 只给小比例流量的原因。
 
 原始记录：[canary_drill_simulated.md](../artifacts/router/canary_drill_simulated.md)。
+
+**在 kind 里走完整的发布**（`scripts/k8s_canary_test.sh`，模拟引擎，为了省时间给新版本 50% 流量，每秒 4 个流式请求）：
+
+| 新版本 | 结论 | 失败的请求 |
+|---|---|---:|
+| 一样好 | 通过（300 次尝试之后） | 0 / 698 |
+| 30% 的请求返回 500 | 停止 | 3 / 187 |
+| 30% 的流以错误事件结束 | 停止 | 2 / 187 |
+| 每 20 秒崩溃一次 | 停止 | 4 / 243 |
+| 永远不就绪 | 没有通过，102 个请求由旧版本回答，告警 `CanaryNotServing` | 0 / 187 |
+
+真的部署一次又发现两个问题：（1）首字节 10 ms 对 4 ms 也是“慢 2 倍”，好版本被停了，现在还要求至少慢 0.2 秒；（2）测试第一次“通过”是假的：旧 Pod 删除后 DNS 最多缓存 30 秒，而且 `kubectl set env` 同一个名字给两次时用第一个值，所以“坏版本”其实是好版本。断言写的是“必须有回滚”，所以没有蒙混过去。原始记录：[run.txt](../artifacts/router/k8s_canary_simulated/run.txt)。
 
 局限：
 

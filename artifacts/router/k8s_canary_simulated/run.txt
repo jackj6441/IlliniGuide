@@ -1,0 +1,11 @@
+# scripts/k8s_canary_test.sh, GitHub Actions job 159785157062, 2026-12-25 UTC. SIMULATED engines, kind.
+good: ok=698 err=0 
+fails: ok=184 err=3 WARNING:  {"canary": "rolled back", "reason": "3 of the last 12 attempts failed, 0% on the old version"}
+stream_errors: ok=185 err=2 WARNING:  {"canary": "rolled back", "reason": "3 of the last 9 attempts failed, 0% on the old version"}
+crashes: ok=239 err=4 WARNING:  {"canary": "rolled back", "reason": "4 of the last 17 attempts failed, 0% on the old version"}
+never_ready: ok=187 err=0 
+ok    a good version passes, 0 of 698 requests failed
+ok    fails: stopped, 3 of 187 requests failed
+ok    stream_errors: stopped, 2 of 187 requests failed
+ok    crashes: does not pass, 4 of 243 requests failed, 0 answered by the old version
+ok    never_ready: does not pass, 0 of 187 requests failed, 102 answered by the old version, alert True
