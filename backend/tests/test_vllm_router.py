@@ -168,7 +168,7 @@ async def test_the_answer_is_passed_through_and_counted() -> None:
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("failure", ["connect", 503])
+@pytest.mark.parametrize("failure", ["connect", 500, 503])
 async def test_a_failure_before_the_first_byte_moves_to_another_replica(failure) -> None:
     hosts = []
 
@@ -198,6 +198,20 @@ async def test_no_replica_left_is_a_503_and_not_ready() -> None:
     answer = await client.post("/v1/chat/completions", json=chat("hi"))
     assert answer.status_code == 503 and answer.headers["retry-after"] == "2"
     assert (await client.get("/health")).status_code == 503
+
+
+@pytest.mark.anyio
+async def test_a_request_that_breaks_every_engine_visits_only_two() -> None:
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        return httpx.Response(500, stream=Stream([b"{}"]))
+
+    app = create_app(Picker([Replica(f"http://{n}") for n in "abcd"]), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 503
+    assert len(hosts) == len(set(hosts)) == 2
 
 
 @pytest.mark.anyio
@@ -586,7 +600,7 @@ async def test_a_replica_that_fails_requests_is_taken_out_although_health_is_fin
         for _ in range(8):
             answers.append((await client.post("/v1/chat/completions", json=chat("hi"))).status_code)
             await asyncio.sleep(0.03)  # several passing health checks
-    assert not bad.healthy and answers.count(500) == (3 if status == 500 else 0) and answers[-1] == 200
+    assert not bad.healthy and set(answers) == {200}  # each was tried again on the other
 
 
 @pytest.mark.anyio

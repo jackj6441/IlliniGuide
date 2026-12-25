@@ -80,8 +80,10 @@ _PROGRESS = re.compile(r"^vllm:(?:generation|prompt)_tokens_total\{.*\} (\S+)$",
 _STREAM_ERROR = re.compile(rb'(?:^|\n)data: ?\{"(?:error"|object": ?"error")')
 # A broken request says nothing about the replica, also when vLLM notices it late.
 _CLIENT_ERROR = re.compile(rb'"code": ?4\d\d')
-# The replica is alive but can't serve this request now; another one may.
-RETRY_STATUS = {502, 503, 504}
+# Another replica may serve it. 500 too: that is what vLLM answers when its engine
+# process has died (EngineDeadError). If the request itself is the reason, MAX_SENT
+# keeps it from visiting every replica.
+RETRY_STATUS = {500, 502, 503, 504}
 log = logging.getLogger("uvicorn.error")  # the logger that uvicorn always shows
 
 

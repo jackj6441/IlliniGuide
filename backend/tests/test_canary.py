@@ -156,7 +156,7 @@ def router(handler, share=1.0):
 async def test_a_bad_version_is_stopped_and_the_metric_says_so() -> None:
     _, canary, client = router(lambda r: httpx.Response(500 if r.url.host == "new" else 200, stream=Stream()))
     answers = [await client.post("/v1/chat/completions", json=chat(str(i))) for i in range(10)]
-    assert [a.status_code for a in answers] == [500] * MIN_FAILURES + [200] * (10 - MIN_FAILURES)
+    assert {a.status_code for a in answers} == {200}  # the old version answered instead, and the failures still count
     metrics = (await client.get("/metrics")).text
     assert canary.stopped and "router_canary_active 0.0" in metrics and "router_canary_rollbacks_total 1.0" in metrics
 
