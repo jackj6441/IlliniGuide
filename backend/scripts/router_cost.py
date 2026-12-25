@@ -178,7 +178,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("stub").add_argument("port", type=int)
     one = commands.add_parser("run")
-    one.add_argument("--rates", default="20,80,120,160,240")
+    one.add_argument("--rates", default="20,40,60,80,120,240")
     one.add_argument("--seconds", type=float, default=15)
     one.add_argument("--repeats", type=int, default=3)
     one.add_argument("--out", type=Path, required=True)
