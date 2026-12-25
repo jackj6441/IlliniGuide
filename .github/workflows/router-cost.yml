@@ -1,0 +1,32 @@
+# What a router adds: delay and CPU, next to the official vLLM router. Stub servers.
+name: Router cost
+
+on:
+  pull_request:
+    paths: ["backend/scripts/router_cost.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: router-cost-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pipx install vllm-router==0.1.18.1
+      - run: cd backend && pip install -q -c constraints.txt fastapi httpx prometheus-client opentelemetry-sdk opentelemetry-exporter-otlp-proto-http "uvicorn[standard]"
+      - run: cd backend && python -m scripts.router_cost run --out cost.jsonl
+      - run: cd backend && (lscpu | grep "Model name"; python -m scripts.router_cost table cost.jsonl) | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cost
+          path: backend/cost.jsonl
