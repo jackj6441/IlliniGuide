@@ -1,0 +1,17 @@
+# Two router pods, so that losing one does not stop the LLM. Add it to a
+# kustomization under "components:".
+#
+# Only for a client that chooses its pod by conversation, as our app does with
+# VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000. Behind the normal Service two pods are
+# worse than one: each remembers half of the traffic (docs/router.md, section 4).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources: [budget.yaml]
+patches:
+  - target: { kind: Deployment, name: vllm-router }
+    patch: |
+      - { op: replace, path: /spec/replicas, value: 2 }
+      # On different nodes if there are two; one node must not block the rollout.
+      - op: add
+        path: /spec/template/spec/topologySpreadConstraints
+        value: [{ maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { app: vllm-router } } }]

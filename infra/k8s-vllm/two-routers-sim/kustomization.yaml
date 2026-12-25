@@ -1,0 +1,6 @@
+# Two routers in front of SIMULATED engines, for scripts/k8s_routers_test.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vllm
+resources: [../base]
+components: [../two-routers, ../simulated]

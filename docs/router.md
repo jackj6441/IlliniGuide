@@ -9,12 +9,12 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 3 points). The step-time model is fitted to one GPU replay. Nine later 5-minute replays were predicted with a median error of at most 14%; under overload p95 is overestimated by about 26%.
 - **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
 - **With n-gram speculation on**, as deployed, the gain at that load is +9 ± 3 points (87 to 96%). Read as capacity, with 85% of turns within 15 s, the same replicas carry about a third more sessions (0.28 against 0.21 per second and replica).
-- **Against existing routers** (their rules re-implemented in the same simulation): equal to production-stack's `loadaware`, slightly ahead of llm-d's default weights. Use one of those in production; this one exists to be understood.
+- **Against existing routers** (their rules re-implemented in the same simulation): equal to production-stack's `loadaware`, slightly ahead of llm-d's default weights. End to end against the official `vllm-router` (simulated engines), its defaults put 46% of turns within 15 s against 96%, since they balance only above a gap of 64 requests; with that threshold lowered it is within 1–4 points. Use one of those in production; this one exists to be understood.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
 - **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. A review showed that my first windows did not cover the same minutes: after a load peak they stopped up to 100% of equally good versions, now 0% (300 simulated rollouts per case). With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
 - **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. On one real replica at 0.3 sessions/s, more than it can hold, turns answered by the model within 15 s rose from 25% to 72% (simulated beforehand: 26 to 75%); with several replicas this is only simulated.
-- **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way.
+- **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way. With two router pods, killing one with `kill -9` (8 requests in flight) and a rolling update lost 0 of 1,797 calls, because the client chooses its pod by conversation and retries what has not answered yet.
 - **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
 - **Limits:** the 8-replica gain is simulated only. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
 
@@ -48,7 +48,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - **客户端离开就取消上游请求**，包括还在 prefill 的时候，否则 GPU 在为没人看的答案工作。
 - **有活却不出字节的副本要摘除**，即使 `/health` 是 200（见 Q7）。如果只剩它一个，仍然每次试一下：它可能已经恢复，直接回 503 帮不了任何人。
 - **一次慢响应不摘除副本**，连续 3 次失败才摘；连接被拒绝是确定的，立刻摘。请求失败和健康检查失败**分开计数**：否则每 2 秒一次成功的 `/health` 会把请求失败清零，坏副本永远留在里面。因请求失败被摘的副本冷却 10 秒。恢复后清空对它的记忆，因为重启后 cache 是空的。
-- **路由器只有一个 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，收益几乎消失（见第 4 节）。它重启后从流量里重新学；这几秒里应用用规则引擎回答。
+- **默认只有一个路由器 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，收益几乎消失，除非客户端按对话固定选 Pod（见第 4 节，应用已经支持）。单个 Pod 重启后从流量里重新学；这几秒里应用用规则引擎回答。
 - **为什么不用现成的**（vLLM production-stack、llm-d、NVIDIA Dynamo）：生产里应该用。这里自己写是为了能解释每一步，也没有新的依赖。选副本的效果和它们最好的策略一样，见第 4 节。
 
 ## 3. 仿真可信吗
@@ -139,7 +139,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - 直接把 `replicas` 改成 2 比不加还差：每个 Pod 只记得一半的请求，后续调用有一半机会找错副本。
 - 我先试了不共享状态的办法：记忆分不出高下时，按对话的 hash 选副本，让两个 Pod 得出同样的答案。只补回一小部分（66% → 70%），所以没有保留。
 - 按对话固定入口就够了：每个 Pod 只看到一半的负载，但各自分得均匀，加起来也均匀。
-- Status: 固定入口 **Implemented**（有测试），多 Pod 部署 **Planned**：清单里仍是一个 Pod，没有在 Kubernetes 里跑过两个。
+- Status: 固定入口和两个 Pod 的部署都是 **Implemented**，在 kind 里用模拟引擎测过（CI 里也跑）。默认清单仍是一个 Pod，因为不经过本项目应用的客户端用两个 Pod 反而更差。
 
 **怎么固定**：由应用自己选 Pod（[router_entry.py](../backend/app/services/llm/router_entry.py)）。它从 headless Service 拿到所有就绪 Pod 的地址，对“到第一个用户问题为止的消息 + Pod 地址”算 hash，取最大的那个（rendezvous hashing）。
 
@@ -162,7 +162,17 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - 只有本项目的应用会这样选，其他客户端走普通 Service 仍是随机。
 - 金丝雀的失败统计也是每个 Pod 各算各的，发现坏版本需要的总请求数约为两倍。
 
-开两个 Pod 要改两处：`replicas: 2`，以及应用的 `VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000`。
+开两个 Pod 要改两处：清单里加上组件 [two-routers](../infra/k8s-vllm/two-routers/kustomization.yaml)（2 个 Pod、尽量分在不同节点、PodDisruptionBudget），以及应用的 `VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000`。
+
+**在 kind 里测**（`scripts/k8s_routers_test.sh`，两个模拟引擎，应用真实的 LLM client，每秒 4 个新 turn，每个 turn 3 次非流式调用，共 150 秒）：
+
+| 时间 | 事件 | 失败的调用 |
+|---|---|---:|
+| 30 s | 从节点上 `kill -9` 一个路由器，当时它有 8 个请求在途 | 0 |
+| 75 s | 滚动更新两个路由器，5 秒完成 | 0 |
+| 全程 | 1,797 次调用 | **0** |
+
+为什么在途的请求也没丢：调用是非流式的，应用还没收到任何字节，连接一断就可以安全重试。流式回答在这时会断掉。第一版测试用 `kubectl delete pod --force`，也是 0 失败，但那不算崩溃：路由器还能收到 SIGTERM。所以改成从节点上发 SIGKILL。原始记录：[run.txt](../artifacts/router/k8s_routers_simulated/run.txt)。
 
 **挂掉一个会怎样**（仿真，部署的引擎，共 8 副本，总上限 10；被拒绝的 turn 算不达标）：
 
@@ -201,6 +211,23 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - 局限：只比选副本的公式。llm-d 的队列和 KV 直接从引擎读，没有真实指标的延迟，这对它有利。`loadaware` 在这里用的是我的路由器的记忆；真正的 production-stack 要部署 LMCache controller 才知道谁有 cache，还要对每个请求调用引擎的 `/tokenize`，查不到时退回按会话或 QPS。这些成本没有算进去。
 
 完整表格：[other_routers_simulated.md](../artifacts/router/other_routers_simulated.md)。
+
+### 和官方路由器端到端对比（SIMULATED 引擎）
+
+上一节只比公式。这里把官方的 [vLLM router](https://github.com/vllm-project/router)（`vllm-router` 0.1.18.1，Rust）和我的路由器都作为真实进程运行，走 HTTP，后面是同样的 4 个模拟引擎，请求的到达时间也完全相同。
+
+| 路由器 | 15 秒内完成，共 0.8 会话/秒 | 共 1.04 会话/秒 | 一个引擎卡住时失败的 turn |
+|---|---:|---:|---:|
+| 官方，默认参数 | 46% | 36% | 167 / 175 |
+| 官方，均衡阈值调小 | 95% | 86% | 16 / 197 |
+| 我的，least-loaded | 93% | 79% | 1 / 203 |
+| 我的，前缀 + 有界负载 | 96% | 90% | 1 / 203 |
+
+- **默认参数为什么差：** `cache_aware` 先选前缀匹配最多的副本，只有两个副本的在途请求相差超过 64 时才改看负载。我们所有请求共享同一段 system prompt，每个引擎又最多同时跑 32 个，所以请求先堆在一个副本上排队。它自己的指标显示，8,305 次决策里只有 191 次是按负载分的。这个默认值适合大得多的流量，不是 bug。
+- **调小阈值以后差不多：** 只改 `--balance-abs-threshold 1 --balance-rel-threshold 1.1`，低负载差 1 ± 2 个点（分不出来），高负载差 4 个点。我的参数是在同一类流量上调的，它的只猜了一次，所以这 4 个点不能说明我的算法更好。
+- **引擎卡住时差别更大：** 卡住的引擎 `/health` 仍返回 200，官方路由器一直认为它健康，测试快结束时还有请求失败。我的路由器看的是请求本身有没有字节返回（第 6 节）。在 Kubernetes 里，会真正生成 token 的 liveness probe 会重启它；这个测试里没有 probe，而且只跑了一次。
+- **结论：** 生产里可以用官方路由器，但要按引擎的 `--max-num-seqs` 调小均衡阈值，再配一个会生成 token 的 probe。
+- 局限：引擎是模拟的，也没有比路由器自身的开销。数据：[official_router_simulated](../artifacts/router/official_router_simulated/README.md)。
 
 ## 5. 真机：同一块 GPU 上的两个副本
 
@@ -512,6 +539,9 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 
 15. *(L3) How do you run two routers without a shared store?*
    Answer: "The client picks the router with rendezvous hashing on the conversation, so each router keeps a complete memory of its own conversations. I considered Redis, but that puts a network call and a new failure in front of every request to protect a memory that is cheap to lose. What did break was the overload limit: each router counts only its own requests, so two routers with a limit of ten allow twenty per replica. In simulation that took the share of good turns from 51 to 5 percent. Halving the setting by hand fixes it until one router dies, so now each router counts its live peers and divides the limit."
+
+16. *(L3) Why write a router when the vLLM project has one?*
+   Answer: "To learn, and I would run theirs in production. I put both in front of the same simulated engines with the same traffic. Its defaults did badly, 46% of turns in time against 96%, because it balances only when two replicas are more than 64 requests apart and all my requests share a system prompt, so they pile up on one. With the threshold lowered it came within one to four points of mine. What it did not see was an engine that hangs while /health says 200, so I would pair it with a probe that generates a token."
 
 ### Failure modes
 

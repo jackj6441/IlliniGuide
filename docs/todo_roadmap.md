@@ -14,7 +14,6 @@
 | Work | Why |
 |---|---|
 | A limit per user in the router | One noisy client can take all the places that refusing leaves |
-| Two router pods in Kubernetes | The app can already choose a fixed pod per conversation (tested with two local processes); the manifests still run one. See [router.md](router.md), section 4 |
 | Student or advisor ratings of answers | All quality scores so far come from LLM judges |
 
 ## Not possible with the hardware at hand

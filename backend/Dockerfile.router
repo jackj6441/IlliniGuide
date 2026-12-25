@@ -7,7 +7,11 @@ RUN pip install --no-cache-dir -c constraints.txt fastapi httpx prometheus-clien
 COPY router/ ./router/
 COPY app/__init__.py ./app/
 COPY app/observability/__init__.py app/observability/tracing.py ./app/observability/
-COPY scripts/__init__.py scripts/vllm_sim.py scripts/vllm_bench.py ./scripts/
+# The app's LLM client, for the test with two routers: it chooses the router pod.
+COPY app/observability/request_log.py ./app/observability/
+COPY app/services/__init__.py ./app/services/
+COPY app/services/llm/ ./app/services/llm/
+COPY scripts/__init__.py scripts/vllm_sim.py scripts/vllm_bench.py scripts/router_entry_drill.py ./scripts/
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 1000
 CMD ["uvicorn", "--factory", "router.main:create_app", "--host", "0.0.0.0", "--port", "9000", "--no-access-log"]

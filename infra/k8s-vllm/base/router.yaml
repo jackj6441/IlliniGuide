@@ -32,7 +32,7 @@ metadata: { name: vllm-router }
 spec:
   # One pod, on purpose: the memory of who holds which prefix lives in it. Two
   # routers behind the normal Service see half the traffic each and match less.
-  # To run two, let the app choose the pod: VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000.
+  # To run two, add ../two-routers and let the app choose the pod.
   # A replacement starts with an empty memory and relearns it from traffic.
   replicas: 1
   selector:
