@@ -14,7 +14,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
 - **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. A review showed that my first windows did not cover the same minutes: after a load peak they stopped up to 100% of equally good versions, now 0% (300 simulated rollouts per case). With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
 - **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. On one real replica at 0.3 sessions/s, more than it can hold, turns answered by the model within 15 s rose from 25% to 72% (simulated beforehand: 26 to 75%); with several replicas this is only simulated.
-- **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way.
+- **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way. With two router pods, killing one with `kill -9` (8 requests in flight) and a rolling update lost 0 of 1,797 calls, because the client chooses its pod by conversation and retries what has not answered yet.
 - **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
 - **Limits:** the 8-replica gain is simulated only. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
 
@@ -48,7 +48,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - **客户端离开就取消上游请求**，包括还在 prefill 的时候，否则 GPU 在为没人看的答案工作。
 - **有活却不出字节的副本要摘除**，即使 `/health` 是 200（见 Q7）。如果只剩它一个，仍然每次试一下：它可能已经恢复，直接回 503 帮不了任何人。
 - **一次慢响应不摘除副本**，连续 3 次失败才摘；连接被拒绝是确定的，立刻摘。请求失败和健康检查失败**分开计数**：否则每 2 秒一次成功的 `/health` 会把请求失败清零，坏副本永远留在里面。因请求失败被摘的副本冷却 10 秒。恢复后清空对它的记忆，因为重启后 cache 是空的。
-- **路由器只有一个 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，收益几乎消失（见第 4 节）。它重启后从流量里重新学；这几秒里应用用规则引擎回答。
+- **默认只有一个路由器 Pod。** 记忆在内存里，两个 Pod 各看到一半流量，收益几乎消失，除非客户端按对话固定选 Pod（见第 4 节，应用已经支持）。单个 Pod 重启后从流量里重新学；这几秒里应用用规则引擎回答。
 - **为什么不用现成的**（vLLM production-stack、llm-d、NVIDIA Dynamo）：生产里应该用。这里自己写是为了能解释每一步，也没有新的依赖。选副本的效果和它们最好的策略一样，见第 4 节。
 
 ## 3. 仿真可信吗
@@ -139,7 +139,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - 直接把 `replicas` 改成 2 比不加还差：每个 Pod 只记得一半的请求，后续调用有一半机会找错副本。
 - 我先试了不共享状态的办法：记忆分不出高下时，按对话的 hash 选副本，让两个 Pod 得出同样的答案。只补回一小部分（66% → 70%），所以没有保留。
 - 按对话固定入口就够了：每个 Pod 只看到一半的负载，但各自分得均匀，加起来也均匀。
-- Status: 固定入口 **Implemented**（有测试），多 Pod 部署 **Planned**：清单里仍是一个 Pod，没有在 Kubernetes 里跑过两个。
+- Status: 固定入口和两个 Pod 的部署都是 **Implemented**，在 kind 里用模拟引擎测过（CI 里也跑）。默认清单仍是一个 Pod，因为不经过本项目应用的客户端用两个 Pod 反而更差。
 
 **怎么固定**：由应用自己选 Pod（[router_entry.py](../backend/app/services/llm/router_entry.py)）。它从 headless Service 拿到所有就绪 Pod 的地址，对“到第一个用户问题为止的消息 + Pod 地址”算 hash，取最大的那个（rendezvous hashing）。
 
@@ -162,7 +162,17 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - 只有本项目的应用会这样选，其他客户端走普通 Service 仍是随机。
 - 金丝雀的失败统计也是每个 Pod 各算各的，发现坏版本需要的总请求数约为两倍。
 
-开两个 Pod 要改两处：`replicas: 2`，以及应用的 `VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000`。
+开两个 Pod 要改两处：清单里加上组件 [two-routers](../infra/k8s-vllm/two-routers/kustomization.yaml)（2 个 Pod、尽量分在不同节点、PodDisruptionBudget），以及应用的 `VLLM_ROUTER_PODS=vllm-router-pods.vllm:9000`。
+
+**在 kind 里测**（`scripts/k8s_routers_test.sh`，两个模拟引擎，应用真实的 LLM client，每秒 4 个新 turn，每个 turn 3 次非流式调用，共 150 秒）：
+
+| 时间 | 事件 | 失败的调用 |
+|---|---|---:|
+| 30 s | 从节点上 `kill -9` 一个路由器，当时它有 8 个请求在途 | 0 |
+| 75 s | 滚动更新两个路由器，5 秒完成 | 0 |
+| 全程 | 1,797 次调用 | **0** |
+
+为什么在途的请求也没丢：调用是非流式的，应用还没收到任何字节，连接一断就可以安全重试。流式回答在这时会断掉。第一版测试用 `kubectl delete pod --force`，也是 0 失败，但那不算崩溃：路由器还能收到 SIGTERM。所以改成从节点上发 SIGKILL。原始记录：[run.txt](../artifacts/router/k8s_routers_simulated/run.txt)。
 
 **挂掉一个会怎样**（仿真，部署的引擎，共 8 副本，总上限 10；被拒绝的 turn 算不达标）：
 
