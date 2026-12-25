@@ -1,12 +1,14 @@
 # The official vLLM router against this one, both over HTTP, SIMULATED engines.
-# A measurement of an hour in real time, not a test: started by hand, or by a change
-# of the comparison itself.
+# A measurement of an hour in real time, not a test, so it is started by hand:
+#   gh workflow run router-compare.yml --ref BRANCH -f tests='["faults 0", "faults 1", "faults 2"]'
 name: Router comparison
 
 on:
-  pull_request:
-    paths: ["backend/scripts/router_compare.py"]
   workflow_dispatch:
+    inputs:
+      tests:
+        description: Which runs, as a JSON list
+        default: '["steady 0", "steady 1", "steady 2", "steady 3", "steady 4", "faults 0", "faults 1", "faults 2"]'
 
 permissions:
   contents: read
@@ -22,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         # Each machine runs every router, so a slow machine is slow for all of them.
-        test: [steady 0, steady 1, steady 2, steady 3, steady 4, faults 0, faults 1, faults 2]
+        test: ${{ fromJSON(inputs.tests) }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
