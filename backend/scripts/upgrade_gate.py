@@ -105,6 +105,19 @@ def check_decisions(
     return [*checks, Check("decisions", not_worse, detail)]
 
 
+def check_text(old: list[Answer], new: list[Answer], min_similarity: float) -> Check:
+    """A server that writes garbage can still call the right tools."""
+    result = compare(old, new)
+    if not result["texts"]:
+        return Check("text", True, "no written answer to compare")
+    empty = [sum(not a.get("tools") and not a.get("text") for a in answers) for answers in (old, new)]
+    similar = result["text_similarity"]
+    return Check(
+        "text", similar >= min_similarity and empty[1] <= empty[0],
+        f"similarity {similar} over {result['texts']} written answers (at least {min_similarity:g} wanted), empty answers {empty[0]} -> {empty[1]}",
+    )
+
+
 def check_labelled_errors(old: list[Answer], new: list[Answer]) -> Check:
     # Two runs that fail everywhere lose nothing against each other.
     broken = sum("error" in a for a in old) + sum("error" in a for a in new)
@@ -150,6 +163,7 @@ def main() -> None:
         parser.add_argument(f"--{name}", type=Path)
     parser.add_argument("--min-kv", type=float, default=90, metavar="PCT")
     parser.add_argument("--min-same-tool", type=float, default=95, metavar="PCT")
+    parser.add_argument("--min-text-similarity", type=float, default=0.9, metavar="RATIO", help="0.35.0 against 0.19.1: 0.98")
     parser.add_argument("--max-slower", type=float, default=10, metavar="PCT")
     parser.add_argument("--max-lost-in-time", type=float, default=5, metavar="POINTS")
     parser.add_argument("--max-net-loss", type=int, default=1, help="labelled questions that may get worse, net")
@@ -168,6 +182,7 @@ def main() -> None:
     checks = [
         check_kv(kv_tokens(old_facts), kv_tokens(new_facts), args.min_kv, compiled_at_start(old_facts), compiled_at_start(new_facts)),
         *check_decisions(read(args.old_answers), read(args.new_answers), args.min_same_tool, labelled, args.max_net_loss),
+        check_text(read(args.old_answers), read(args.new_answers), args.min_text_similarity),
     ]
     if args.cases:
         checks.append(check_labelled_errors(read(args.old_labelled), read(args.new_labelled)))

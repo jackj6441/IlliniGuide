@@ -558,9 +558,15 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 16. *(L3) Why write a router when the vLLM project has one?*
    Answer: "To learn, and I would run theirs in production. I put both in front of the same simulated engines with the same traffic. Its defaults did badly, 46% of turns in time against 95%, because it balances only when two replicas are more than 64 requests apart and all my requests share a system prompt, so they pile up on one. With the threshold lowered it was two points behind mine at the lower load and seven at the higher, and I tuned mine on this traffic, so I don't claim a better algorithm. I also ran my own router twice as a control, and the two runs differed by at most one point. What theirs did not see was an engine that hangs while /health says 200, or one that answers 200 and then streams an error, so I would pair it with a probe that generates a token."
 
+17. *(L3) Tell me about a fix of yours that made things worse.*
+   Answer: "I made a replica that had failed answer a test request before it got users again. All tests passed. Then a review tried it with a single replica under overload: with no healthy replica the router still sends requests, but my overload limit counted only healthy replicas, so it was off. The queue grew to 142, the replica was too busy to answer the test in two seconds, and an eight-second fault lasted until the load ended. That is a metastable failure: the recovery needs less load, and the failure itself keeps the load up. Now the limit also holds when nothing is healthy, and a complete answer to a user counts as the proof. The same scenario recovers in 14 seconds. I now test a protection together with overload and with the smallest number of replicas."
+
 ### Failure modes
 
 - **失败得快的副本会吸走所有请求。** 副本返回 200 后立刻发错误事件时，它的在途数总是接近 0，两种策略都会选它：评审的复现里 200 个请求全部失败，而它一直被当成健康的，因为只有 canary 会看流里的错误。现在流里的错误和 5xx 一样计数，连续 3 次就摘掉 10 秒；错误码是 4xx 时不算，那是客户端的问题。
+
+- **一个通过了全部测试的修复，造成了更大的故障。** 我让坏副本先答出一个 token 再回来，本意是保护用户。评审用单个副本、过载的流量和 8 秒的 500 错误试了一次：副本被摘掉后，路由器“没有别的可用，只好照样发给它”，而过载上限只数健康的副本，所以不再生效；队列涨到 142 个，副本忙得 2 秒内答不出测试 token，一直回不来，之后的 313 个 turn 里 262 个失败，按时完成的是 0。故障只有 8 秒，影响却一直持续到负载结束，这叫 **metastable failure**。改了两处：没有健康副本时上限照样生效；用户的请求在摘除期间得到完整回答，也算“答出来了”。同样的场景重跑：14 秒后放回，在途不超过 10，0 失败（模拟引擎，各一次）。
+- **读得慢的客户端会让空闲的副本被当成卡死。** 引擎早已生成完，只是客户端还没读，路由器却在计“有活没输出”的时间。现在只数路由器在等引擎的时间，不数在等客户端的时间。
 
 - 审查发现第一版在收到 header 后就认为成功，副本在 prefill 中途崩溃时请求会丢；现在等第一个字节。
 - 客户端在第一个 chunk 之前断开时，generator 从未启动，它的 `finally` 不会执行，在途计数永远多 1。释放现在放在 response 对象里。

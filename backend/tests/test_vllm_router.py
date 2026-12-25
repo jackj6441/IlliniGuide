@@ -679,6 +679,75 @@ async def test_without_the_api_key_health_decides(monkeypatch) -> None:
             await asyncio.sleep(0.01)
 
 
+def test_the_limit_holds_when_no_replica_is_healthy() -> None:
+    a, b = Replica("a", healthy=False, inflight=5), Replica("b", healthy=False, inflight=5)
+    assert Picker([a, b]).full(5) and not Picker([a, b]).full(6)
+    assert not Picker([a, Replica("c", inflight=1)]).full(5)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["works", "still broken"])
+async def test_an_answer_to_a_user_brings_the_only_replica_back(monkeypatch, kind) -> None:
+    """A busy replica may be too slow for the test request, and all users are waiting for it."""
+    fast(monkeypatch, EJECT_S=0.02)
+    broken = True
+
+    def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            raise httpx.ReadTimeout("too busy")
+        if request.url.path != "/v1/chat/completions":
+            return httpx.Response(200)
+        return failing("500") if broken else httpx.Response(200, stream=Stream([b"data: {}\n\n"]))
+
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client, asyncio.timeout(5):
+        for _ in range(3):
+            await client.post("/v1/chat/completions", json=chat("hi"))
+        assert not replica.healthy
+        broken = kind != "works"
+        await client.post("/v1/chat/completions", json=chat("hi"))
+        await asyncio.sleep(0.2)
+        assert replica.healthy == (kind == "works")
+
+
+def test_a_slow_client_is_not_silence_of_the_replica() -> None:
+    replica = Replica("a")
+    replica.began(0)
+    replica.made_progress(1)
+    replica.pause(1)  # the client reads for 100 s
+    assert replica.silent_s(101) == 0 and replica.inflight == 1
+    replica.wait(101)
+    assert replica.silent_s(106) == 5
+    replica.ended(106)
+    assert replica.silent_s(200) == 0 and replica.inflight == 0
+
+
+@pytest.mark.anyio
+async def test_a_client_that_leaves_while_reading_is_counted_once() -> None:
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, stream=Stream([b"x"] * 5)))))
+    body = json.dumps(chat("hi")).encode()
+    sent, left = [], asyncio.Event()
+
+    async def receive():
+        if not sent:
+            sent.append(None)
+            return {"type": "http.request", "body": body, "more_body": False}
+        await left.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message["type"] == "http.response.body":
+            left.set()
+            await asyncio.sleep(60)
+
+    scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [(b"content-type", b"application/json")], "query_string": b"", "http_version": "1.1"}
+    async with asyncio.timeout(5):
+        await app(scope, receive, send)
+    assert replica.inflight == 0 and replica._waiting == 0
+
+
 @pytest.mark.anyio
 async def test_router_pods_share_the_limit_and_take_over_that_of_a_lost_one(monkeypatch) -> None:
     fast(monkeypatch, STALL_S=60)  # the requests in flight here never end
@@ -732,12 +801,10 @@ async def test_new_turns_are_refused_when_every_replica_is_full(monkeypatch) -> 
 
 
 @pytest.mark.anyio
-async def test_nothing_is_refused_without_a_limit_or_a_healthy_replica(monkeypatch) -> None:
+async def test_nothing_is_refused_without_a_limit(monkeypatch) -> None:
     replicas, client = setup(lambda request: httpx.Response(200, stream=Stream([b"{}"])))
     replicas[0].inflight = replicas[1].inflight = 99
     assert (await client.post("/v1/chat/completions", json=chat("q"), headers={"x-sheddable": "1"})).status_code == 200
-    # All checks failing says nothing about load: route() decides what to do.
-    assert not Picker([Replica("a", healthy=False, inflight=99)]).full(1)
 
 
 @pytest.mark.anyio

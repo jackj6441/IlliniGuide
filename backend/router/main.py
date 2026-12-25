@@ -129,6 +129,16 @@ class RelayResponse(StreamingResponse):
         self._upstream, self._replica, self._finish, self._failed = upstream, replica, finish, failed
         self._status = "cancelled"
         self._waiting_since: float | None = None  # for the replica, not for a slow client
+        self._client_reads = False
+
+    def _pause(self) -> None:
+        self._client_reads = True
+        self._replica.pause(time.monotonic())
+
+    def _resume(self) -> None:
+        if self._client_reads:
+            self._client_reads = False
+            self._replica.wait(time.monotonic())
 
     async def _chunks(self) -> AsyncIterator[bytes]:
         # The start of a line may be in one chunk and its end in the next.
@@ -141,7 +151,9 @@ class RelayResponse(StreamingResponse):
                     if not _CLIENT_ERROR.search(tail + chunk):
                         self._failed(self._replica, None)
                 tail = (tail + chunk)[-32:]
+                self._pause()
                 yield chunk
+                self._resume()
                 self._waiting_since = time.monotonic()
                 chunk = await anext(self._rest, None)
                 self._waiting_since = None
@@ -160,6 +172,7 @@ class RelayResponse(StreamingResponse):
         finally:
             if self._status == "cancelled" and self._waiting_since and time.monotonic() - self._waiting_since > STALL_S:
                 self._status = "stalled"  # the client left because nothing came any more
+            self._resume()  # a client that left while it was reading
             # Count first: closing may itself be cancelled. The close ends the
             # connection, which tells vLLM to stop generating.
             self._finish(self._replica, self._status)
@@ -340,8 +353,12 @@ def create_app(
     app = FastAPI(title="vLLM router", lifespan=lifespan)
     app.state.ready = False
 
-    def finish(replica: Replica, status: str, conversation: bytes, span: Span, first_byte_s: float | None = None, waited_s: float | None = None) -> None:
-        """waited_s: how long the client waited before it left without a byte."""
+    def finish(
+        replica: Replica, status: str, conversation: bytes, span: Span,
+        first_byte_s: float | None = None, waited_s: float | None = None, last_resort: bool = False,
+    ) -> None:
+        """waited_s: how long the client waited before it left without a byte.
+        last_resort: it was sent while the replica was out, because all were."""
         replica.ended(time.monotonic())
         span.set(status=status, first_byte_s=first_byte_s)
         if status != "cancelled" and not (status.isdigit() and int(status) < 400):
@@ -363,6 +380,10 @@ def create_app(
             metrics.rollbacks.inc()
         if status.isdigit() and int(status) < 500:
             replica.request_failures = 0
+            if last_resort and int(status) < 400:
+                # A whole answer proves more than our own test request, which a busy
+                # replica may not answer in time.
+                replica.must_answer = False
         metrics.inflight.labels(replica.url).set(replica.inflight)
         metrics.requests.labels(replica.url, status).inc()
         if replica in picker.leaving and not replica.inflight:
@@ -458,7 +479,7 @@ def create_app(
                 continue
             if upstream.status_code >= 500:
                 request_failed(replica)
-            done = partial(finish, conversation=conversation, span=span, first_byte_s=time.monotonic() - sent_at)
+            done = partial(finish, conversation=conversation, span=span, first_byte_s=time.monotonic() - sent_at, last_resort=last_resort)
             return RelayResponse(upstream, first, rest, replica, done, request_failed)
         metrics.rejected.inc()
         return JSONResponse({"error": "no replica can take the request"}, 503, headers={"Retry-After": "2"})

@@ -11,7 +11,7 @@ I replayed the same recorded agent traffic against vLLM 0.19.1 and 0.35.0 (Qwen3
 - **Different, not worse:** on 60 labelled questions both versions choose the right tool 55 times.
 - By default 0.35.0 no longer enforces argument schemas for `required`; `--tool-strict-level parameter` does.
 
-The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache, on errors, on decisions that changed unless labelled questions show they are not worse, and, with replays, on a slower median, more failed turns or fewer turns in time.
+The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache, on errors, on decisions that changed unless labelled questions show they are not worse, on written answers that are empty or unlike the old ones, and, with replays, on a slower median, more failed turns or fewer turns in time.
 
 - **Method:** 268 recorded LLM calls, greedy, each configuration twice, so that the noise is known first; then paired replays with the same arrivals for latency.
 - **Limits:** one model, one GPU slice, 123 forced tool calls. 60 labelled questions show a large loss of quality, not one of a few percent. The deployment still runs 0.19.1.
@@ -111,7 +111,7 @@ The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache,
 1. 同版本跑两次，量出噪声。
 2. **启动两次**，比较两次的 KV tokens（`server_facts.txt`）。只启动一次会把冷编译当成版本差异；而如果部署里每个新 Pod 都是冷的，它们实际得到的是**第一次**的值，判断要用那个值。
 3. 比较行为。差异大时先按 `tool_choice` 拆开看原因（第一条命令）。
-4. **不同不等于变差**，用有标注的题判断。`upgrade_gate`（第二条命令）把 KV、错误、行为和标注题合成一个结论：行为变了而没有标注证据，不放行；标注题没有变差，放行并提醒先读差异。标注题“答对”指工具对，搜索时过滤条件也要对。
+4. **不同不等于变差**，用有标注的题判断。`upgrade_gate`（第二条命令）把 KV、错误、行为和标注题合成一个结论：行为变了而没有标注证据，不放行；标注题没有变差，放行并提醒先读差异。文字答案和旧版本的相似度低于 0.9，或者空答案变多，也不放行：工具全对、文字全是 `!!!!` 的版本曾经能通过；0.35.0 实测是 0.976。标注题“答对”指工具对，搜索时过滤条件也要对。
 5. 回放同样的到达，把两份 `summary.json` 也交给 gate：它看 p50、失败的 turn 和 15 秒内的比例。只看 p50 不行，失败的 turn 不在 p50 里：丢掉一半 turn 的版本反而显得更快。
 6. 用 `infra/k8s-vllm/canary` 把 5% 的 turn 给新版本；明显变差时路由器自动停掉它（[router.md](router.md) 第 7 节，只在模拟引擎上演练过）。等 `router_canary_passed` 变成 1 再继续。
 

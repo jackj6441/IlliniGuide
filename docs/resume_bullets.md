@@ -7,7 +7,7 @@ Each number has a document behind it. Keep the words "simulated", "slice" and "k
 If there is room for three:
 
 - Built an open-loop replay benchmark for multi-call agent traffic on vLLM; found decode to be the bottleneck and cut median turn latency 33% (9.9 → 6.7 s) with n-gram speculative decoding on a 16 GB H200 slice.
-- Built a vLLM upgrade check that replays recorded agent calls; from 0.19 to 0.35 it found a different tool chosen in 26% of forced calls, traced to a changed output constraint, and 24% less KV cache on a cold start (16 GB slice), traced to compiler memory counted during profiling.
+- Built a vLLM upgrade check that replays recorded agent calls; from 0.19 to 0.35 it found a different tool chosen in 26% of forced calls, traced to a changed output constraint, and 40% less KV cache on a cold start (16 GB slice), about half of it traced to compiler memory counted during profiling.
 - Wrote a prefix-aware vLLM router with retries and hung-engine detection; in simulation (8 replicas) turns within 15 s rose from 62% to 82% over least-loaded routing; failover tested on Kubernetes (kind, simulated engines).
 
 For a kernel or performance role, replace the third with the CUDA bullet below. Keep the FP8 bias bug for the interview: it was already fixed upstream.
@@ -19,7 +19,7 @@ For a kernel or performance role, replace the third with the CUDA bullet below. 
 - Built an upgrade gate for vLLM that compares KV cache, errors, latency and the agent's tool choices on recorded calls; comparing 0.19 with 0.35 showed different tool choices in 26% of forced calls, which I traced to a changed output constraint.
 - Diagnosed why vLLM 0.35.0 kept 24% less KV cache after a cold start than after a restart on a 16 GB slice: repeated cold and warm starts, then the logs, showed compiler memory counted as activation peak; confirmed it by applying the upstream fix.
 - Added overload protection to the router that refuses only new agent turns; on an overloaded GPU, refusing 21% of the turns raised those answered within 15 s from 25% to 72% of all turns, close to the 75% simulated beforehand.
-- Added canary rollouts with automatic rollback to the router; simulated rollouts of equally good versions exposed two false alarms, a fixed margin (96% stopped at 3% failures) and windows of different length (up to 100% stopped after a load peak); a binomial test over the same time span stops 2% and 0%, and still stops every version with 10% failures within 500 attempts.
+- Added canary rollouts with automatic rollback to the router; simulated rollouts of equally good versions exposed two false alarms, a fixed margin (96% stopped at 3% failures) and windows of different length (up to 100% stopped after a load peak); a binomial test over the same time span stops 2% and 0%, and still stops at least 98% of versions with 10% failures within 500 attempts.
 - Tested router and KEDA autoscaling on Kubernetes (kind, simulated engines) with fault injection: an engine that hangs while its health check still passes is taken out in 23 s and restarted automatically, with 1 of 261 requests lost; also fixed a scale-down triggered by lost metrics.
 - Traced garbage output of vLLM's online FP8 quantization to layer biases overwritten during weight loading and proved it with a one-condition patch.
 - Removed KV-cache preemption at 64 concurrent streams with an FP8 KV cache (2.3× capacity, +32% throughput on Qwen3-8B).
