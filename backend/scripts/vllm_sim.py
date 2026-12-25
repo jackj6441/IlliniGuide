@@ -27,6 +27,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from time import monotonic
 from typing import Any
+from zlib import crc32
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -293,6 +294,13 @@ def create_app() -> FastAPI:
             "kv_cache_usage_perc": engine.used / engine.total,
         } | {f"{name}_total": value for name, value in engine.counters.items()}
         return Response("".join(f'vllm:{k}{{model_name="simulated"}} {v}\n' for k, v in values.items()), media_type="text/plain")
+
+    @app.post("/v1/chat/completions/render")
+    async def render(body: dict[str, Any]) -> dict[str, Any]:
+        """The prompt as token ids, which the official router asks for. Equal text
+        gives equal ids, and that is all it needs."""
+        text = prompt_text(body)
+        return {"token_ids": [crc32(text[n : n + CHARS_PER_TOKEN].encode()) for n in range(0, len(text), CHARS_PER_TOKEN)]}
 
     @app.post("/v1/chat/completions", response_model=None)
     async def chat(body: dict[str, Any]) -> Response:

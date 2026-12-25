@@ -1,0 +1,50 @@
+# The official vLLM router against this one, both over HTTP, SIMULATED engines.
+# 40 minutes in real time, so only when the comparison itself changes, or by hand.
+name: Router comparison
+
+on:
+  pull_request:
+    paths: ["backend/scripts/router_compare.py", ".github/workflows/router-compare.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: router-compare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ matrix.router }}
+    strategy:
+      fail-fast: false
+      matrix:
+        router: [prefix, least_loaded, vllm_router, vllm_router_tuned]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      # Apart from our own packages: it brings its own versions of FastAPI and uvicorn.
+      - run: pipx install vllm-router==0.1.18.1
+      - run: cd backend && pip install -q -c constraints.txt fastapi httpx prometheus-client opentelemetry-sdk opentelemetry-exporter-otlp-proto-http "uvicorn[standard]"
+      - run: cd backend && python -m scripts.router_compare run ${{ matrix.router }} --out out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.router }}
+          path: backend/out
+  table:
+    needs: run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          path: backend/out
+      - run: cd backend && pip install -q -c constraints.txt httpx fastapi && python -m scripts.router_compare table out | tee -a "$GITHUB_STEP_SUMMARY"
