@@ -27,7 +27,7 @@ from typing import Any
 
 import httpx
 
-from scripts.agent_bench import ReplayConfig, replay
+from scripts.agent_bench import ReplayConfig, Trace, replay
 from scripts.trace_shape import load
 from scripts.vllm_bench import mean_and_ci
 
@@ -42,6 +42,27 @@ OFFICIAL = {
     "vllm_router_tuned": ["--balance-abs-threshold", "1", "--balance-rel-threshold", "1.1"],
 }
 OWN = ("prefix", "least_loaded")
+
+
+def valid(trace: Trace) -> Trace:
+    """The published shape has no real tools and no call ids. The official router
+    checks requests and refuses such ones; ours passes everything on."""
+    for call in (call for session in trace for turn in session["turns"] for call in turn):
+        body = call["request"]
+        if "tools" in body:
+            body["tools"] = [{"type": "function", "function": {"name": "tool", "description": tool["x"], "parameters": {"type": "object", "properties": {}}}} for tool in body["tools"]]
+        body["messages"] = [m | {"tool_call_id": "call"} if m["role"] == "tool" else m for m in body["messages"]]
+    return trace
+
+
+async def accepted(url: str, trace: Trace) -> None:
+    """Every kind of request must get through, or the comparison measures refusals."""
+    kinds = {(tuple(m["role"] for m in body["messages"]), body.get("tool_choice")): body for s in trace for t in s["turns"] for c in t for body in [c["request"]]}
+    async with httpx.AsyncClient(timeout=60) as client:
+        for body in kinds.values():
+            answer = await client.post(f"{url}/v1/chat/completions", json=body | {"model": "simulated", "max_tokens": 1})
+            if answer.status_code != 200:
+                raise RuntimeError(f"refused with {answer.status_code}: {answer.text[:500]}")
 
 
 def start(command: list[str], **env: str) -> subprocess.Popen[bytes]:
@@ -78,6 +99,8 @@ async def measure(name: str, replicas: int, rates: list[float], seconds: float, 
         if router.poll() is not None:
             raise RuntimeError(f"{name} stopped at once")
         await up(f"http://127.0.0.1:{ROUTER}/v1/models")
+        trace = valid(load(SHAPE))
+        await accepted(f"http://127.0.0.1:{ROUTER}", trace)
         config = ReplayConfig(
             base_url=f"http://127.0.0.1:{ROUTER}", session_rates=[rate * replicas for rate in rates], duration_s=seconds, ramp_s=0 if hang_at else seconds / 6,
             think_s=10, policy="none", repeats=repeats, seed=7, slo_s=15, label=name, server_args="SIMULATED", metrics_urls=engines,
@@ -96,7 +119,7 @@ async def measure(name: str, replicas: int, rates: list[float], seconds: float, 
                     await client.post(f"{max(load, key=load.__getitem__)}/sim/hang")
 
         hanging = asyncio.create_task(hang())
-        summary, turns = await replay(load(SHAPE), config)
+        summary, turns = await replay(trace, config)
         await hanging
         async with httpx.AsyncClient() as client:
             texts = [(await client.get(f"{url}/metrics")).text for url in engines]
