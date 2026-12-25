@@ -1,0 +1,7 @@
+SCENARIO {"kinds": ["always500", "ok"], "rate": 5, "dur": 120, "bursts": [[30, 8, [1]]]}
+t inflight up: 0:0/0UU 10:0/6.U 20:0/10.U 30:0/10.U 40:0/18.. 50:0/61.. 60:0/72.U 70:0/70.U 80:0/55.U 90:0/37.U 100:0/15.U 110:0/10.U 120:0/10.U
+  0-30s: 146 turns {'shed': 109, 'in15': 29, 'late': 1, 'failed': 7}
+  30-60s: 148 turns {'shed': 49, 'failed': 27, 'timeout': 62, 'late': 10}
+  60-90s: 160 turns {'shed': 160}
+  90-120s: 140 turns {'shed': 125, 'in15': 12, 'late': 3}
+  seconds up per replica [1, 100] of 120 max inflight 72 end state [(0, 0, 0), (0, 0, 0)]

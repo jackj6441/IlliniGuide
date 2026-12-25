@@ -200,18 +200,47 @@ async def test_no_replica_left_is_a_503_and_not_ready() -> None:
     assert (await client.get("/health")).status_code == 503
 
 
+def many(handler, number: int) -> tuple[list[Replica], httpx.AsyncClient]:
+    replicas = [Replica(f"http://{n}") for n in range(number)]
+    app = create_app(Picker(replicas), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    return replicas, httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router")
+
+
 @pytest.mark.anyio
-async def test_a_request_that_breaks_every_engine_visits_only_two() -> None:
+@pytest.mark.parametrize("number", [2, 4])
+async def test_a_request_that_breaks_every_engine_takes_none_out(number) -> None:
     hosts = []
 
     def handler(request):
         hosts.append(request.url.host)
-        return httpx.Response(500, stream=Stream([b"{}"]))
+        return httpx.Response(500, stream=Stream([b'{"error": "why"}']))
 
-    app = create_app(Picker([Replica(f"http://{n}") for n in "abcd"]), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
-        assert (await client.post("/v1/chat/completions", json=chat("hi"))).status_code == 503
+    replicas, client = many(handler, number)
+    answer = await client.post("/v1/chat/completions", json=chat("poison"))
+    assert answer.status_code == 500 and answer.json() == {"error": "why"}  # the engine's reason, not ours
     assert len(hosts) == len(set(hosts)) == 2
+    for _ in range(20):  # the client tries again and again
+        await client.post("/v1/chat/completions", json=chat("poison"))
+    assert all(r.healthy for r in replicas)
+
+
+@pytest.mark.anyio
+async def test_two_broken_replicas_do_not_hide_behind_each_other() -> None:
+    replicas, client = many(lambda _: httpx.Response(500, stream=Stream([b"{}"])), 2)
+    for n in range(10):
+        await client.post("/v1/chat/completions", json=chat(f"question {n}"))
+    assert [r.healthy for r in replicas] == [False, False]
+
+
+@pytest.mark.anyio
+async def test_the_same_request_on_the_same_broken_replica_counts_every_time() -> None:
+    """A user who repeats a question returns to the same replica."""
+    broken = httpx.ReadError("gone")
+    replicas, client = many(lambda r: httpx.Response(200, stream=Stream([b"half"], broken)), 1)
+    for _ in range(3):
+        with pytest.raises(httpx.HTTPError):
+            await client.post("/v1/chat/completions", json=chat("hi"))
+    assert not replicas[0].healthy
 
 
 @pytest.mark.anyio
@@ -741,6 +770,8 @@ async def test_without_the_api_key_health_decides(monkeypatch) -> None:
 def test_the_limit_holds_when_no_replica_is_healthy() -> None:
     a, b = Replica("a", healthy=False, inflight=5), Replica("b", healthy=False, inflight=5)
     assert Picker([a, b]).full(5) and not Picker([a, b]).full(6)
+    # A dead replica stays empty. It must not switch the limit off for the other one.
+    assert Picker([a, Replica("dead", healthy=False)]).full(5)
     assert not Picker([a, Replica("c", inflight=1)]).full(5)
 
 

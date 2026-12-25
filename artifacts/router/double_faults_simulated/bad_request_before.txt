@@ -1,0 +1,7 @@
+SCENARIO {"kinds": ["ok", "ok"], "rate": 1.5, "dur": 120, "poison": 0.2}
+t inflight up: 0:0/0UU 10:1/13.U 20:0/5.U 30:0/8.U 40:5/4.. 50:4/3.. 60:3/1UU 70:1/2UU 80:4/5UU 90:0/8.U 100:6/7.. 110:7/7.. 120:0/14.U 130:0/2..
+  0-30s: 50 turns {'in15': 38, 'shed': 12}
+  30-60s: 38 turns {'shed': 4, 'in15': 34}
+  60-90s: 37 turns {'in15': 37}
+  90-120s: 47 turns {'shed': 4, 'in15': 38, 'late': 5}
+  seconds up per replica [30, 74] of 120 max inflight 14 end state [(0, 0, 0), (0, 0, 0)]

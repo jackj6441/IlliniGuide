@@ -10,7 +10,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). Prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s.
 - **With n-gram speculation on**, as deployed, the gain at that load is +9 ± 3 points (87 to 96%). Read as capacity, with 85% of turns within 15 s, the same replicas carry about a third more sessions (0.28 against 0.21 per second and replica).
 - **Against existing routers** (their rules re-implemented in the same simulation): equal to production-stack's `loadaware`, slightly ahead of llm-d's default weights. End to end against the official `vllm-router` (simulated engines), its defaults put 46% of turns within 15 s against 95%, since they balance only above a gap of 64 requests. With that threshold lowered (one guess) it is 2 ± 1 points behind at the lower load and 7 ± 3 at the higher one, where this router was tuned and that one was not. Use one of those in production; this one exists to be understood.
-- **On traffic that is not mine** (two public Mooncake traces, prompts up to 126k tokens, simulated whole H200s): counting requests is not enough. A new policy that counts uncached tokens carries 12 ± 5% and 5 ± 4% more load than mine, as much as llm-d's weights, and lowers the p99 of the first token from 7.4 s to 4.5 and 3.7 s. On my own traffic the two are equal. Its first version won on the public traces and collapsed on mine.
+- **On traffic that is not mine** (two public Mooncake traces, prompts up to 126k tokens, simulated whole H200s): counting requests is not enough. A new policy that counts uncached tokens carries 12 ± 5% and 5 ± 4% more load than mine, as much as llm-d's weights, and lowers the p99 of the first token from 7.4 s to 4.5 and 3.7 s. On my own traffic the two are equal. Its first version won on the public traces and collapsed on mine. The gain depends on the assumed GPU: with twice the prefill speed the capacity is the same within the noise (4 ± 5% and 2 ± 3%). Past capacity the new policy is worse.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
 - **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. A review showed that my first windows did not cover the same minutes: after a load peak they stopped up to 100% of equally good versions, now 0% (300 simulated rollouts per case). With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
@@ -232,7 +232,9 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - **`work` 算的是工作量：** 副本上还没出首字节的未命中 prompt，加上这个请求在那里缺的部分 × 8，再加每个在途请求 3,000 tokens，选最小的。乘 8 是因为未命中不只让自己多算一次，还会在另一个副本里多占一份 cache。
 - **第一版 `work` 是个教训。** 它没有“在途请求”这一项，在公开 trace 上同样好，在我自己的流量上却完全垮掉：按时完成 0%，而 `prefix` 是 96%。我的 prefill 很短，瓶颈是 decode 和 KV，所以“待算的工作”总是接近 0，请求全堆到有 cache 的副本上。只在一份流量上评估，不管是谁的流量，都会选错。
 - **加上这一项以后，在我的流量上和 `prefix` 相同**（0.2/s 96% 对 96%，0.3/s 79% 对 78%）。所以部署仍用在真机上测过的 `prefix`；prompt 长短差别大时设 `ROUTER_POLICY=work`。
-- **换假设：** KV 只有 20 万 tokens 时，优势是 11 ± 5% 和 2 ± 1%；prefill 只有一半快时，是 77 ± 5% 和 36 ± 8%。prefill 越贵，越要数 token。
+- **换假设：** KV 只有 20 万 tokens 时，优势是 11 ± 5% 和 2 ± 1%；prefill 只有一半快时，是 77 ± 5% 和 36 ± 8%；**快一倍时只剩 4 ± 5% 和 2 ± 3%，分不出来**（p99 仍更低）。prefill 越贵，越要数 token。
+- **换目标：** 上面要求 90% 按时。要求 80% 时优势是 4% 和 2%，要求 95% 时是 32% 和 15%。
+- **超过容量以后 `work` 更差：** 4.5 倍负载时按时的比例，conversation 是 21% 对 `prefix` 的 33%，toolagent 是 46% 对 61%。所以它要和过载上限一起用；这组仿真没有开上限。
 - 局限：整块 H200 的速度是按切片推算的，没有测过。请求按录制的时间到达，不等上一轮回答。非流式请求要到整段回答结束才有首字节，它的 prefill 会一直算作“待算”。
 
 完整表格、预测和复现方法：[public_traces_simulated](../artifacts/router/public_traces_simulated/README.md)。
@@ -264,7 +266,7 @@ agent loop -> router :9000 -> vLLM replica 1..n
 | 返回 200，然后只有错误事件 | 4, 5, 3 | 101, 68, 103 | 官方在收到响应头时就记成功（源码 `router.rs` 的 `record_outcome`），之后流里的错误不算；坏副本总是空闲，所以吸走很多请求 |
 | 慢 5 倍 | 0, 0, 0 | 0, 0, 0 | 都没有失败，也都没有识别出慢副本；按时完成率相同（91–93%） |
 
-- **对比找出了我的一个弱点，已经改掉：** 原来 500 和错误事件两行，我失败 11–16 个，一直持续到测试结束。副本被摘掉 10 秒后，路由器用下一个真实请求去试它，每次试探就牺牲一个用户。现在副本要先答出路由器自己发的一个 token（流式，所以也看得到流里的错误），才能再接用户的请求；失败只剩摘掉之前的 3–5 个。后来又加了一条：首字节之前的 500 换一个副本再试一次（最多一次）。vLLM 的引擎进程死掉时返回的就是 500（`EngineDeadError`）。这样 500 一行变成 0；流里的错误已经发出 200，不能重试，仍是 3–5 个。
+- **对比找出了我的一个弱点，已经改掉：** 原来 500 和错误事件两行，我失败 11–16 个，一直持续到测试结束。副本被摘掉 10 秒后，路由器用下一个真实请求去试它，每次试探就牺牲一个用户。现在副本要先答出路由器自己发的一个 token（流式，所以也看得到流里的错误），才能再接用户的请求；失败只剩摘掉之前的 3–5 个。后来又加了一条：首字节之前的 500 换一个副本再试一次（最多一次）。vLLM 的引擎进程死掉时返回的就是 500（`EngineDeadError`）。但重试也带来新的风险，见 Q19。这样 500 一行变成 0；流里的错误已经发出 200，不能重试，仍是 3–5 个。
 - **结论：** 生产里可以用官方路由器，但要调小均衡阈值，再配一个会生成 token 的 liveness probe（它会重启卡住的引擎；这个测试里没有 probe）。官方也在做类似的检查，还没合并：[router#367](https://github.com/vllm-project/router/pull/367)。
 - 局限：引擎是模拟的。数据：[official_router_simulated](../artifacts/router/official_router_simulated/README.md)。
 
@@ -281,7 +283,7 @@ vLLM 默认每个 token 发一个 SSE 事件，路由器每个都要转发，所
 | 23,040 | 12 s | 26 s | 0.97 | 1 ms | 3 ms | 0.82 |
 
 - **一个进程按每秒 5,000 token 算。** 部署的切片在容量附近约 150 token/秒，所以够 30 个这样的副本；一块满载批处理的整卡每秒能出几千 token，那时一个进程只够一两块卡。
-- **不够时：** 先让 vLLM 用 `--stream-interval 4` 把几个 token 合成一个事件，再加路由器 Pod（第 4 节），或者换官方的。每个 token 我花约 110 µs，官方约 40 µs。时间主要在 httpx 和它下面的纯 Python HTTP 解析器里，不在路由策略里。
+- **不够时：** 先让 vLLM 用 `--stream-interval 4` 把几个 token 合成一个事件，再加路由器 Pod（第 4 节），或者换官方的。每个 token 我花约 120 µs，官方 40–50 µs。时间主要在 httpx 和它下面的纯 Python HTTP 解析器里，不在路由策略里。
 - **测量时发现的问题：** 每个请求开始和结束时，httpx 的连接池会对每个空闲连接做一次系统调用。我原来最多留 256 个，每秒 120 个请求时这占了 40% 的时间，首 token p99 是 3–5 秒；改成 32 个后不到 0.1 秒（笔记本，各两次）。
 
 数据：[router_cost](../artifacts/router/router_cost/README.md)。
@@ -587,7 +589,7 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: "Arrivals don't slow down, so the queue has no limit and every turn misses its deadline; the GPU stays busy producing answers nobody waits for. I refuse new turns at ten requests per replica and let the app answer from its rules engine. On one GPU at 0.3 sessions per second, that raised the turns answered by the model within 15 seconds from 25 to 72 percent; 21 percent were refused. With four replicas I only simulated it. The details matter: refuse at the start of a turn, not in the middle; use 429 so the client's circuit breaker doesn't open; and count refusals as demand, or the limit hides the load from the autoscaler."
 
 11. *(L3) You balance by the number of requests. What if one replica holds three huge prompts?*
-   Answer: "Then the count is wrong, and I would see it as queueing on one replica while others are idle. For this traffic it is good enough: prompts are 3.1k tokens at the median and 4.5k at the 95th percentile, and every request shares the first 1.8k. For mixed traffic it is wrong, and I measured how much: on two public traces with prompts up to 126k tokens, a policy that counts uncached tokens carries 12 and 5 percent more load, and cuts the p99 of the first token from 7.4 seconds to 4.5 and 3.7. Those engines are simulated. My first version forgot the cost of decoding. It won on the public traces and dropped my own traffic from 96 percent in time to zero, so now I test a policy on more than one kind of traffic before I believe it."
+   Answer: "Then the count is wrong, and I would see it as queueing on one replica while others are idle. For this traffic it is good enough: prompts are 3.1k tokens at the median and 4.5k at the 95th percentile, and every request shares the first 1.8k. For mixed traffic it is wrong, and I measured how much: on two public traces with prompts up to 126k tokens, a policy that counts uncached tokens carries 12 and 5 percent more load, and cuts the p99 of the first token from 7.4 seconds to 4.5 and 3.7. Those engines are simulated, and with prefill twice as fast the extra capacity is within the noise. Past capacity it is worse than counting requests, so it needs the overload limit. My first version forgot the cost of decoding. It won on the public traces and dropped my own traffic from 96 percent in time to zero, so now I test a policy on more than one kind of traffic before I believe it."
 12. *(L3) At a 5% share a canary needs 47 attempts to catch 10% failures. What with little traffic?*
    Answer: "That is about 940 requests in total. With a few hundred requests a day I would raise the share, or not rely on live traffic at all: replay recorded calls against the new version first, which is what the upgrade gate does. The canary is for what a replay can't show, such as real load."
 13. *(L3) A new version is fast but wrong, and it already has all the traffic. What do you do?*
@@ -606,6 +608,12 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
 
 18. *(L3) What does your router cost, and when does it become the bottleneck?*
    Answer: "Two to four milliseconds on the first token, up to about 5,000 tokens per second for one process. Tokens, not requests, because vLLM sends one event per token and the router forwards each. My replicas make about 150 tokens per second, so that is thirty of them, but only one or two fully loaded big GPUs. The official router in Rust needs about a third of the CPU per token and uses several cores. Before adding pods I would raise vLLM's stream interval so that one event carries several tokens. Measuring this also found a real bug: my connection pool kept up to 256 idle connections and the HTTP library checked every one with a system call per request, which put seconds on the p99."
+
+19. *(L3) You try a 500 again on another replica. What if the request itself is what breaks the engine?*
+   Answer: "Then the retry spreads the damage, and it did: a reviewer showed that one such request, which the client itself sends three times, took both of two healthy replicas out of traffic. Now the router remembers where a request failed first. If the same request also fails on a second replica, the request is the suspect, so that failure and its later ones count against nobody, and the client gets the engine's own error instead of my 503. Two replicas that are really broken are still taken out, because each is the first one for some requests. In the reviewer's test, with a bad request every five seconds, both replicas now stay up for all 120 seconds; before, 30 and 74."
+
+20. *(L3) Your overload limit counts requests per replica. What if one of two replicas is dead?*
+   Answer: "That was a second bug from the same review ([data](../artifacts/router/double_faults_simulated/README.md)). When no replica was healthy I refused only if all of them were at the limit, but a dead one stays at zero for ever, so nothing was refused. A burst of errors of eight seconds on the good replica then became an outage of about a minute, with 70 requests in flight instead of ten. Now, when none is healthy, one full replica is enough to refuse. The same test then peaks at 11 and serves again right after the burst. The lesson: test a protection against two faults at once, with the smallest number of replicas."
 
 ### Failure modes
 

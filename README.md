@@ -19,6 +19,12 @@ The diagram is the design. The real engine ran on one 16 GB slice of an NVIDIA H
 
 ## Results
 
+**In short:**
+
+1. Decoding, not prefill, limits this agent traffic. N-gram speculation cut the median turn from 9.9 to 6.7 s on a real GPU.
+2. Under overload, refusing 21% of the turns raised those the model answered in time from 25% to 72%, also on the GPU.
+3. The cache-aware router helps clearly only in simulation. In production I would run the official one, with a liveness probe that generates a token.
+
 ### Measured on the GPU
 
 vLLM 0.19.1 on the slice, unless a row says otherwise. A *turn* is one student question, which takes two or more LLM calls.
@@ -33,12 +39,12 @@ vLLM 0.19.1 on the slice, unless a row says otherwise. A *turn* is one student q
 
 ### Simulated
 
-Real router code, engines that follow vLLM's scheduler step by step. For the engine without n-gram speculation, step times fitted to one GPU replay were checked against nine others. The n-gram engine, used for the router results below, was fitted to all nine of its replays, so that shows a fit; its later prediction for overload held (75% predicted, 72% measured).
+Real router code, engines that follow vLLM's scheduler step by step. For the engine without n-gram speculation, step times fitted to one GPU replay were checked against nine others. The n-gram engine, used for the first router result below, was fitted to all nine of its replays, so that shows a fit; its later prediction for overload held (75% predicted, 72% measured).
 
 | Question | Result | Details |
 |---|---|---|
 | Which replica should get a request? | Following the prefix cache lets 8 replicas carry about a third more sessions with 85% of turns within 15 s. Two real replicas showed no clear latency difference | [router.md](docs/router.md) ([reproduce it](docs/router.md#reproduce)) |
-| Does that hold on other people's traffic? | Only partly. On two public traces with prompts of up to 126k tokens, counting requests is not enough: a policy that counts uncached tokens carries 12% and 5% more load than the deployed one. Its first version won there and failed completely on this project's traffic, so both are now tested | [results](artifacts/router/public_traces_simulated/README.md) |
+| Does that hold on other people's traffic? | Only partly. On two public traces with prompts of up to 126k tokens, counting uncached tokens instead of requests carries 12% and 5% more load, the same as llm-d's default rule. The GPU here is a whole H200, assumed and not measured; with twice its prefill speed the gain disappears in the noise | [results](artifacts/router/public_traces_simulated/README.md) |
 | What if an engine hangs but its health check passes? | Taken out after 23 s and restarted, 1 of 261 requests lost (one run, Kubernetes in `kind`) | [router.md](docs/router.md) |
 | Is the official vLLM router better? | With its defaults, no: 46% of turns within 15 s against 95%, because it balances only when replicas are 64 requests apart. With that threshold lowered it is 2–7 points behind a router tuned for this traffic, so I would run the official one, with a liveness probe that generates a token: it kept using a hung engine (simulated engines) | [router.md](docs/router.md) |
 | When does a rollout stop by itself? | A new version with 10% failures after about 47 of its requests when the old one fails 1%, 96 at 3%; an equally good one in 0–2% of rollouts, also after a load peak, which had fooled the first version | [router.md](docs/router.md) |

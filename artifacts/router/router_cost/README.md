@@ -27,7 +27,7 @@ router, four stub servers and the client. The stubs answer at once and then send
 | 240 | 23,040 | vllm_router_tuned | 1.9 / 2.9 | 3 / 4 | 0.82 | 0 of 10800 |
 
 - Below about 6,000 tokens/s `prefix` adds 2 to 4 ms to the first token (median). It then falls behind, and at 11,520 its one core is full.
-- The official router, written in Rust, uses about 40 µs of CPU per token against 110 µs, runs on several cores, and never fell behind here.
+- The official router, written in Rust, uses 40 to 50 µs of CPU per token against about 120 µs (`cpu_s / (requests x 96)`), runs on several cores, and never fell behind here.
 - An earlier run on another machine (51737645012) saturated sooner: at 7,680 tokens/s `prefix` was already 1.3 s late. Take 5,000 tokens/s as the limit of one process.
 - The official router also asks the server for the prompt's token ids; the stub returns them at once, which vLLM would not.
 
