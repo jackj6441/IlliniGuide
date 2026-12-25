@@ -384,6 +384,7 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 局限：
 
 - **“通过”只排除大问题。** 仿真里，失败率从 3% 变成 10% 的版本仍有 6% 能通过，从 1% 变成 5% 的有 23%，从 1% 变成 3% 的约 80%。
+- **开头完全相同的失败只算一次。** 一个客户端反复重试同一个坏请求时不该误停好版本，代价是：如果所有请求的开头都一样（固定的第一条 user 消息），1,000 次失败也只算 1 次，它不会被停。它也不会被标成“通过”，而 `router_requests_total` 的状态码仍能看到。
 - **看不见“很快但错”的答案。** 0.35.0 换了 26% 的工具选择，这里不会报警。那要靠发布前的 `upgrade_gate`。
 - 每天只有几十个请求时，5% 的流量要几天才能攒够样本。小流量应该调高比例。
 - 决定只在内存里：路由器重启后会再试一次。告警 `CanaryRolledBack` 提醒人把新版本的副本数改成 0。
@@ -544,6 +545,8 @@ cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test
    Answer: "To learn, and I would run theirs in production. I put both in front of the same simulated engines with the same traffic. Its defaults did badly, 46% of turns in time against 96%, because it balances only when two replicas are more than 64 requests apart and all my requests share a system prompt, so they pile up on one. With the threshold lowered it came within one to four points of mine. What it did not see was an engine that hangs while /health says 200, so I would pair it with a probe that generates a token."
 
 ### Failure modes
+
+- **失败得快的副本会吸走所有请求。** 副本返回 200 后立刻发错误事件时，它的在途数总是接近 0，两种策略都会选它：评审的复现里 200 个请求全部失败，而它一直被当成健康的，因为只有 canary 会看流里的错误。现在流里的错误和 5xx 一样计数，连续 3 次就摘掉 10 秒；错误码是 4xx 时不算，那是客户端的问题。
 
 - 审查发现第一版在收到 header 后就认为成功，副本在 prefill 中途崩溃时请求会丢；现在等第一个字节。
 - 客户端在第一个 chunk 之前断开时，generator 从未启动，它的 `finally` 不会执行，在途计数永远多 1。释放现在放在 response 对象里。

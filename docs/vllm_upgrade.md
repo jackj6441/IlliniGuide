@@ -1,6 +1,6 @@
 # 升级 vLLM：0.19.1 → 0.35.0 前要检查什么
 
-Status: **Partial** — 行为、显存和延迟已测；KV 一样大时的延迟待填。部署仍是 0.19.1。
+Status: **Partial** — 行为、显存和延迟已测；KV 一样大时的延迟还没有测。部署仍是 0.19.1。
 
 ## English summary
 
@@ -86,14 +86,14 @@ The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache,
 - **0.19.1 为什么冷热一样**：它的编译短得多（0.9 对 6.4 秒），但内存上的原因我没有查。
 - **在集群里的样子**：全新的 Pod 是冷启动，所以自动扩容加出来的副本可能比重启过的老副本少四分之一 KV，而且没有任何报错。清单把 `VLLM_CACHE_ROOT` 放在权重的卷上，但那个卷默认是 `emptyDir`：**只有容器重启能受益，新 Pod 仍是冷的**。要让新 Pod 也受益，得换成节点本地或共享的可写卷，或者把缓存做进镜像。共享可写卷有代价：一个 Pod 写的编译产物会被别的 Pod 加载执行，所以只能在互相信任的 Pod 之间共享。
 
-**原因二：算法变了（来自源码和日志，没有单独做对照）。** 热启动仍少 21%，约 1.03 GiB。0.19.1 要的是 0.93（14.9 GiB），`nvidia-smi` 里进程实际占了 15.7 GiB，因为 CUDA graph 等不在预算里。0.35.0 把它们算进去，并另外留出约 1 GiB 余量。给 0.35.0 指定同样大小的 KV 再比一次：**待填**。
+**原因二：算法变了（来自源码和日志，没有单独做对照）。** 热启动仍少 21%，约 1.03 GiB。0.19.1 要的是 0.93（14.9 GiB），`nvidia-smi` 里进程实际占了 15.7 GiB，因为 CUDA graph 等不在预算里。0.35.0 把它们算进去，并另外留出约 1 GiB 余量。给 0.35.0 指定同样大小的 KV 再比一次，**还没有测**。
 
 **我先前写错过两次**，留在这里，因为面试时更值得讲：
 
 1. 第一版说差别全是新算法造成的，还说“不指定显存比例就好了”。其实那一次恰好是第二次启动，缓存是热的。当时每个配置只启动过一次，顺序和配置混在一起了。
 2. 然后我以为是另一个还没合并的 PR（67155），照它改了代码，毫无效果。日志里的一行 “saved AOT compiled function” 说明走的是另一条编译路径，那段代码根本没执行。
 
-延迟，和同样调过参数的 0.19.1 配对相减（稳态，每档 300 s，3 次重复）：
+延迟，和同样用 n-gram、`--max-num-seqs 32` 的 0.19.1 配对相减（稳态，每档 300 s，3 次重复）。显存比例不同：0.19.1 是 0.93，0.35.0 是它的默认值；两次回放的 KV 和上面 0.93 的启动一样大：
 
 | 0.35.0 | 0.2/s：p50，≤15 s | 0.25/s：p95，≤15 s | 0.3/s：p50，≤15 s |
 |---|---|---|---|
@@ -164,6 +164,9 @@ cd backend && .venv/bin/python -m scripts.upgrade_gate --old-facts old/server_fa
    Answer: 先比启动日志里的 `GPU KV cache size`。0.35.0 上，全新的 Pod 冷编译，KV 少 24%，忙的时候先排队；重启后又好了，所以很容易误判成“偶发”。只有编译峰值高于前向峰值时才会这样，大卡上默认参数多半看不到。修法：编译缓存放进持久卷或镜像，或者直接用 `--kv-cache-memory` 指定大小，再对 KV 偏小的副本告警。
 7. *(L3) 怎么证明是编译造成的，而不是“第一次启动总是不一样”？*
    Answer: 三步。交替启动冷和热各 3 次，结果完全重复；日志里 vLLM 给临时显存留了 1.48 对 0.64 GiB，加上余量，和少掉的 0.94 GiB KV 对得上；最后只打上“编译后清零峰值”的补丁，冷启动就和热启动一样。
+
+8. *(L3) 0.35.0 在接近满载时更慢，是因为 KV 少，还是引擎本身慢？*
+   Answer: "I can't separate the two yet, and I say so. The pattern fits the smaller cache: at low load the versions are close, and near capacity the new one starts to queue and preempt first. Between a cold and a warm start of the same version, only the cache differs, and the smaller one was slower on average, though three repeats are too few to be sure. To settle it I would give 0.35.0 the same KV size with `--kv-cache-memory-bytes` and replay the same arrivals. If the gap closes, it was the memory."
 
 ### Failure modes
 

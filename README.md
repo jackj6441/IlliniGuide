@@ -33,7 +33,7 @@ vLLM 0.19.1 on the slice, unless a row says otherwise. A *turn* is one student q
 
 ### Simulated
 
-Real router code, engines that follow vLLM's scheduler step by step. The step times were fitted to one GPU replay and checked against nine others.
+Real router code, engines that follow vLLM's scheduler step by step. For the engine without n-gram speculation, step times fitted to one GPU replay were checked against nine others. The n-gram engine, used for the router results below, was fitted to all nine of its replays, so that shows a fit; its later prediction for overload held (75% predicted, 72% measured).
 
 | Question | Result | Details |
 |---|---|---|
