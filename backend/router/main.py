@@ -69,6 +69,10 @@ DISCOVER_S = 1.0
 # refused connections don't count.
 MAX_SENT = 2
 MAX_BODY_BYTES = 4_000_000
+# httpcore looks at every idle connection, with a system call each, whenever a request
+# starts or ends. With 256 of them that took 40% of the time at 120 requests/s, and the
+# p99 of the first token was seconds. A new connection costs one round trip.
+MAX_IDLE_CONNECTIONS = 32
 # A long answer without streaming is one silent wait. These counters still move.
 _PROGRESS = re.compile(r"^vllm:(?:generation|prompt)_tokens_total\{.*\} (\S+)$", re.M)
 # How vLLM reports an error once the stream has begun: the status is 200 by then.
@@ -202,7 +206,7 @@ def create_app(
     metrics = Metrics()
     metrics.canary.set(canary.share > 0)
     http = client or httpx.AsyncClient(
-        timeout=httpx.Timeout(None, connect=2.0), limits=httpx.Limits(max_connections=None, max_keepalive_connections=256)
+        timeout=httpx.Timeout(None, connect=2.0), limits=httpx.Limits(max_connections=None, max_keepalive_connections=MAX_IDLE_CONNECTIONS)
     )
 
     def drop(gauge: Gauge, replica: Replica) -> None:
