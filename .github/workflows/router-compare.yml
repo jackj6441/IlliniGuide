@@ -1,10 +1,8 @@
 # The official vLLM router against this one, both over HTTP, SIMULATED engines.
-# 40 minutes in real time, so only when the comparison itself changes, or by hand.
+# A measurement of 35 minutes in real time, not a test: started by hand.
 name: Router comparison
 
 on:
-  pull_request:
-    paths: ["backend/scripts/router_compare.py", ".github/workflows/router-compare.yml"]
   workflow_dispatch:
 
 permissions:
