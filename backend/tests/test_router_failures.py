@@ -16,3 +16,14 @@ def test_the_report_counts_failed_turns_and_the_time_out(tmp_path) -> None:
         fh.writelines(json.dumps({"arrived_s": t, "seconds": s, "calls": [{"error": e}]}) + "\n" for t, s, e in turns)
 
     assert "| hang | after | 1 | 4 | 1 | 22 | 110 | 2 | inf | inf | 0 |" in report(tmp_path)
+
+
+def test_a_router_that_does_not_name_its_replicas_is_not_called_blind(tmp_path) -> None:
+    run = tmp_path / "engine-official-0"
+    run.mkdir()
+    (run / "events.log").write_text("100.0 start\n140.0 fail\n200.0 api server 000\n")
+    (run / "health.log").write_text("99.0 \n130.0 OK\n162.0 OK\n")
+    with gzip.open(run / "turns.jsonl.gz", "wt") as fh:
+        fh.write(json.dumps({"arrived_s": 41, "seconds": 5, "calls": [{"error": None}]}) + "\n")
+
+    assert "| engine | official | 1 | 1 | 0 | ? | ? | 1 |" in report(tmp_path)
