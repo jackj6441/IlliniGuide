@@ -37,6 +37,13 @@ serve() {  # serve INDEX: a new process group, so that its pid names all its pro
     --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 >> "$OUT/server$1.log" 2>&1 < /dev/null &
   servers[$1]=$!
 }
+revive() {  # serve again until it answers: a start can fail, and Kubernetes would retry as well
+  for _ in 1 2 3; do
+    serve "$1"
+    while kill -0 "${servers[$1]}" 2>/dev/null; do curl -sf -m 2 "localhost:${PORTS[$1]}/health" >/dev/null && return 0; sleep 1; done
+    echo "$(date +%s.%N) restart failed" >> "$dir/events.log"; echo "a restart of replica $1 failed"
+  done
+}
 engine_of() { pgrep -g "$1" -f "EngineCore" | head -n 1; }
 
 for port in "${PORTS[@]}" 9000; do
@@ -74,12 +81,12 @@ for seed in $SEEDS; do for failure in $FAILURES; do for n in "${!versions[@]}"; 
   echo "$(date +%s.%N) start" >> "$dir/events.log"
   (cd "$REPO/backend" && "$VENV/bin/python" -m scripts.agent_bench replay "$TRACE" --base-url http://localhost:9000 --session-rate "$RATE" \
     --duration "$DURATION" --ramp 5 --repeats 1 --seed "$seed" --timeout "$TIMEOUT" --label "$failure-$label" --output-dir "$dir") > "$dir/run.log" 2>&1 & replay=$!
-  if [ "$failure" = kill ]; then wait $injector; sleep 3; serve 0; fi
+  if [ "$failure" = kill ]; then wait $injector; sleep 3; revive 0; fi
   if [ "$failure" = engine ]; then
     wait $injector; sleep "$HANG_S"
     # Did the API server leave by itself, as a pod restart needs?
     echo "$(date +%s.%N) api server $(curl -s -m 2 -o /dev/null -w '%{http_code}' localhost:8000/health)" >> "$dir/events.log"
-    end "${servers[0]}" KILL; sleep 3; serve 0
+    end "${servers[0]}" KILL; sleep 3; revive 0
   fi
   wait $replay; wait $injector; kill $watcher
   grep "^rate" "$dir/run.log" || echo "replay FAILED"
