@@ -61,6 +61,9 @@ class Canary:
     share: float
     stopped: str = ""  # the reason, once rolled back
     judged: int = 0  # attempts of the new version so far
+    # False while the new version has no healthy server. What the old one does then has
+    # no counterpart: a peak before such a gap would look like the new version's fault.
+    up: bool = True
     results: dict[str, deque[Attempt]] = field(default_factory=_results)
     _number: int = 0
 
@@ -93,7 +96,7 @@ class Canary:
 
     def record(self, group: str, ok: bool, first_byte_s: float | None = None, conversation: bytes = b"") -> str:
         """Returns the reason when this attempt ends the canary, else ""."""
-        if self.stopped:
+        if self.stopped or (group == STABLE and not self.up):
             return ""
         # A client that repeats one bad request meets the same version each time.
         # The binomial test needs independent attempts, so it counts once.

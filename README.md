@@ -39,7 +39,7 @@ Real router code, engines that follow vLLM's scheduler step by step. The step ti
 |---|---|---|
 | Which replica should get a request? | Following the prefix cache lets 8 replicas carry about a third more sessions with 85% of turns within 15 s. Two real replicas showed no clear latency difference | [router.md](docs/router.md) ([reproduce it](docs/router.md#reproduce)) |
 | What if an engine hangs but its health check passes? | Taken out after 23 s and restarted, 1 of 261 requests lost (one run, Kubernetes in `kind`) | [router.md](docs/router.md) |
-| When does a rollout stop by itself? | A new version with 10% failures after about 47 of its requests; an equally good one in 0–2% of rollouts, also after a load peak, which had fooled the first version | [router.md](docs/router.md) |
+| When does a rollout stop by itself? | A new version with 10% failures after about 47 of its requests when the old one fails 1%, 96 at 3%; an equally good one in 0–2% of rollouts, also after a load peak, which had fooled the first version | [router.md](docs/router.md) |
 
 The application itself: with the LLM, blind scores on 63 unseen questions rose from 2.44 to 2.71 of 5 ([llm_agent.md](docs/llm_agent.md)).
 

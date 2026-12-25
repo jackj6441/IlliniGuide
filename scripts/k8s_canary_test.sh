@@ -86,7 +86,9 @@ v, ok, failed, _ = read("good")
 check(f"a good version passes, {failed} of {ok + failed} requests failed", v["passed"] == 1 and v["active"] == 1 and failed == 0 and ok > 0)
 for name in ("fails", "stream_errors"):
     v, ok, failed, _ = read(name)
-    check(f"{name}: stopped, {failed} of {ok + failed} requests failed", v["rollbacks_total"] == 1 and v["active"] == 0 and v["passed"] == 0 and failed <= 12)
+    # The reason too: a rollback for slowness once hid that these versions did not fail.
+    why = (out / f"{name}.reason.txt").read_text()
+    check(f"{name}: stopped, {failed} of {ok + failed} requests failed", "attempts failed" in why and v["rollbacks_total"] == 1 and v["active"] == 0 and v["passed"] == 0 and failed <= 12)
 v, ok, failed, _ = read("crashes")
 check(f"crashes: does not pass, {failed} of {ok + failed} requests failed, {v['missed_total']:g} answered by the old version",
       v["passed"] == 0 and (v["rollbacks_total"] == 1 or v["missed_total"] > 0) and failed <= 12)

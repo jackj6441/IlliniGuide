@@ -82,14 +82,15 @@ lines = (out / "timeline.csv").read_text().splitlines()[1:]
 rows = [[int(x) for x in line.split(",")[:3]] for line in lines if not line.startswith("#")]
 killed_at = next((int(line.split()[1]) for line in lines if line.startswith("#")), None)
 ok, failed = map(int, re.findall(r"ok=(\d+) err=(\d+)", (out / "load.log").read_text())[-1])
-broken = [line for line in (out / "alerts.txt").read_text().splitlines() if " ok " not in line]
+rules = (out / "alerts.txt").read_text().splitlines()
+broken = [line for line in rules if " ok " not in line]
 back = next((t - killed_at for t, ready, desired in rows if killed_at is not None and t > killed_at + 5 and ready >= 2), None)
 checks = {
     f"scaled up to 2 or more ({max(r[1] for r in rows)})": max(r[1] for r in rows) >= 2,
     f"2 replicas again within 60 s of the kill ({back} s)": back is not None and back <= 60,
     f"scaled back to 1 ({rows[-1][2]})": rows[-1][2] == 1,
     f"only what the killed pod was streaming failed ({failed} of {ok + failed})": ok > 0 and failed <= 12,
-    f"every alert rule can be evaluated ({broken or 'all'})": not broken,
+    f"every alert rule can be evaluated ({broken or len(rules)})": bool(rules) and not broken,
 }
 for name, passed in checks.items():
     print("ok   " if passed else "FAIL ", name)

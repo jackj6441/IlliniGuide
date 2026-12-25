@@ -83,13 +83,13 @@ The new version gets a share of the turns but has no ready pod, so the old versi
 2. `Pending`: no free GPU node.
 3. Give up for now: `k scale deploy/vllm-canary --replicas=0` and set `ROUTER_CANARY_SHARE` to 0, or the alert stays.
 
-Go on with a rollout only when `router_canary_passed` is 1. It needs 300 attempts without a rollback.
+Go on with a rollout only when `router_canary_passed` is 1, on every router pod. It needs 300 attempts without a rollback. That finds large problems, not small ones: in simulation, of versions that fail 10% instead of 3%, 6% still passed; 5% instead of 1%, 23%; 3% instead of 1%, about 80%. Read the failure rates of both versions too.
 
 ## CanaryRolledBack
 
 The new version gets no more traffic; students are served by the old one. **Nothing is urgent, but don't restart the router yet:** it keeps this decision in memory and would try the canary again.
 
-1. The reason is in the router log: `k logs deploy/vllm-router | grep '"canary"'`.
+1. The reason is in the router log: `k logs -l app=vllm-router --tail=-1 | grep '"canary"'`.
 2. Make it permanent: `k scale deploy/vllm-canary --replicas=0`.
 3. "attempts failed" with status 400: the new version refuses an option the application sends. Read `k logs deploy/vllm-canary` before you delete it.
 4. "median first byte": compare "GPU KV cache size" in both startup logs. A new 0.35.0 server has 40% less than 0.19.1; after a restart, with the compile cache warm, 21% less ([vllm_upgrade.md](vllm_upgrade.md)).
