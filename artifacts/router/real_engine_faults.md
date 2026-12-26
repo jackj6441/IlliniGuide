@@ -16,4 +16,4 @@
 
 Seconds until a failed turn of a hang ended: official 30.0–42.7, ours 30.8–39.0, ended 22.2–31.3.
 
-`ended` ran after the other two, not in turn with them. A run in which the broken replica failed to restart three times was repeated (official, kill, 4 failed turns). The third runs of `engine` for both and of `kill` for ours are missing: two engines on one slice often failed to start, with an internal error of PyTorch about memory.
+`ended` ran after the other two, not in turn with them. A run in which the broken replica failed to restart three times was repeated (official, kill, 4 failed turns); the repeat ended the same way (3 failed turns) and is the one shown. The third runs of `engine` for both and of `kill` for ours are missing: two engines on one slice often failed to start, with an internal error of PyTorch about memory.
