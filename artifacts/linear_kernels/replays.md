@@ -42,3 +42,29 @@ Tool columns: calls in which either side used a tool. Text column: the other cal
 | humming_f16 | 1 | – | 99.2 | 98.4 | – | 89.2 |
 
 60 labelled questions: the right tool 55 times for all four; of the 40 searches, all filters right 38 (machete, humming_f16, humming_fp8) and 39 (humming_int8).
+
+Machete against itself, another server start: 268 of 268 calls and 1,319 of 1,319 math answers have the same text.
+
+## Low load, 0.15 sessions/s, paired with 0.35.0 machete
+
+| config | turns | errors | turn p50 s | turn p95 s | SLO points | queue s/call | prefill s/call | decode s/call | KV tokens used max % |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| machete | 148 | 0 | 6.7 | 11.4 | 99 | 0.00 | 0.34 | 2.83 | 59 |
+| humming_fp8 | 148 | 0 | 4.3 (**-2.4 ± 1.1**) | 7.6 (**-3.8 ± 1.5**) | 100 (+1 ± 3) | 0.00 | 0.27 (**-0.08 ± 0.01**) | 1.86 (**-0.97 ± 0.21**) | 45 |
+
+## The limit of humming_fp8, each run
+
+| sessions/s | turns | turn p50 s | turn p95 s | within 15 s % | queue s/call | preemptions |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.3 (again) | 117 / 115 / 128 | 8.4 / 9.0 / 8.7 | 15.7 / 15.7 / 16.5 | 92 / 90 / 91 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0.35 | 111 / 116 / 130 | 20.9 / 8.2 / 38.5 | 41.4 / 14.3 / 62.9 | 25 / 96 / 4 | 2.68 / 0.20 / 9.91 | 20 / 5 / 20 |
+| 0.4 | 134 / 114 / 148 | 30.8 / 9.9 / 50.0 | 50.5 / 17.4 / 87.2 | 19 / 88 / 3 | 6.58 / 1.07 / 15.50 | 22 / 5 / 35 |
+
+## Run again in another order, 0.25 sessions/s
+
+| config | within 15 s %, first | again | turn p50 s, first | again |
+|---|---:|---:|---:|---:|
+| machete | 57 | 59 | 13.4 | 13.3 |
+| humming_f16 | 71 | 74 | 12.1 | 11.7 |
+
+Again, humming_f16 against machete: within 15 s +15 ± 20 points, decode per call -0.75 ± 0.37 s.

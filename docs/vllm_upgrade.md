@@ -16,6 +16,7 @@ The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache,
 
 - **Method:** 268 recorded LLM calls, greedy, each configuration twice, so that the noise is known first; then paired replays with the same arrivals for latency.
 - **Limits:** one model, one GPU slice, 123 forced tool calls. 60 labelled questions show a large loss of quality, not one of a few percent. The deployment still runs 0.19.1.
+- **Later result:** all of this is for the matrix kernel that vLLM chooses by default. With FP8 activations 0.35.0 is far ahead of the deployed version ([linear_kernels.md](linear_kernels.md)); that waits for an upstream fix.
 
 ## 1. 为什么升级要测“行为”
 
@@ -107,7 +108,7 @@ The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache,
 - 0.35.0 每次调用的 prefill 在每一档都多 0.06–0.27 s，KV 一样大时，0.2/s 和 0.3/s 仍然多 0.06 和 0.25 s，所以不是命中率低造成的。
 - **接受率不能跨版本比**：0.19.1 是 38%，0.35.0 是 14%。旧版本找不到重复的片段就不草拟；新版本在 GPU 上给每个请求都草拟 4 个，没找到就用最后一个 token 填充。分母不同。
 
-**结论：部署留在 0.19.1。**
+**结论：部署留在 0.19.1。** 这只对 vLLM 默认选的 kernel 成立。同一个 0.35.0 换成 FP8 激活后，比部署的版本快得多（0.3/s 时达标率 28% → 92%），但要等一个上游修复进入正式版本：[linear_kernels.md](linear_kernels.md)。
 
 ## 5. 升级清单
 

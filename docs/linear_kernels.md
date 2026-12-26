@@ -6,11 +6,12 @@ Status: **Measured, not deployed**（2026-12-25/26，一块 H200 的 16 GB slice
 
 Qwen3-14B-AWQ stores its weights in 4 bits, but vLLM multiplies them in 16 bits. An H200 multiplies 8-bit numbers twice as fast. vLLM 0.35.0 can round the inputs of the 160 quantized layers to FP8 through its new Humming kernels, without a new checkpoint or calibration. I measured what that is worth for the recorded agent traffic, and whether the answers suffer.
 
-@@SUMMARY@@
+- **Speed:** at 0.3 sessions/s, turns within 15 s go from 28% with the deployed vLLM 0.19.1 to 92% (+64 ± 11 points; a second run gave 91%), and the median turn from 22.5 to 8.6 s. At 0.25 sessions/s: 77 to 98%.
+- **Why so much:** the deployed setup is past its limit at that load, FP8 just below its own. At half the load (0.15) both answer 99–100% in time and FP8 only shortens the median turn by 2.4 ± 1.1 s (6.7 to 4.3 s). At 0.35 FP8 breaks down too: 25, 96 and 4% in three runs.
 - **Quality:** FP8 changes answers but does not make them worse where I can measure it. 1,319 GSM8K questions, compared one by one: 95.3% right before, 95.5% after (+0.2 ± 0.7 points). 60 labelled tool calls: the same number right. It does choose another tool in 7–8% of about 130 recorded tool calls. INT8 decodes as fast but has the slower prefill (230 against 208 ms for 750 tokens), so I prefer FP8; its −0.7 ± 0.9 points on GSM8K are not a clear loss.
 - **Which part helps:** the new kernels alone (16-bit) make decoding 29% faster for one stream and prefill 8% *slower*, and move the replay by +5 ± 4 points at 0.3 sessions/s (same version, same speculation). Rounding to FP8 is what makes prefill 14% faster and carries the load.
 - **What it needs:** vLLM 0.35.0 with an open upstream fix ([PR 68304](https://github.com/vllm-project/vllm/pull/68304), not mine): without it the AWQ weights stay in memory twice and the model does not fit this slice.
-- **Not deployed** until that fix is in a release. GSM8K says nothing about course advice, and all of this is one model on one GPU slice.
+- **Not deployed:** it waits for that fix to be in a release. GSM8K says nothing about course advice, and all of this is one model on one GPU slice.
 
 ## 1. 为什么可能更快
 
@@ -60,20 +61,40 @@ vLLM 自己不会选 FP8 激活：对 AWQ 这种按组量化的权重，它的�
 | 0.35.0 `humming_f16` | 71%（−6 ± 7） | 12.1 s | 21%（**−7 ± 4**） | 26.7 s |
 | 0.35.0 `humming_fp8` | **98%（+21 ± 10）** | **7.3 s** | **92%（+64 ± 11）** | **8.6 s** |
 
-@@CAPACITY@@
+FP8 自己的上限在哪（同样的方法，另外启动的引擎）：
+
+| 新会话/秒 | 0.35.0 `machete` ≤15 s | `humming_fp8` ≤15 s，三次 | FP8 p50 |
+|---:|---:|---|---:|
+| 0.15 | 99% | 100%、100%、100% | 4.3 s（−2.4 ± 1.1） |
+| 0.25 | 57% | 99%、97%、98% | 7.3 s |
+| 0.3 | 16% | 95%、89%、92%；重跑 92%、90%、91% | 8.6 s |
+| 0.35 | – | **25%、96%、4%** | 8–39 s |
+| 0.4 | – | **19%、88%、3%** | 10–50 s |
+
+所以 FP8 能稳定承受 0.3，0.35 就要看运气：同样的平均负载，到达凑在一起就掉下去。生产里仍然需要限流（[router.md](router.md) 第 8 节）。
+
+顺序和重启的影响：0.3 的 FP8、0.25 的 `machete` 和 `humming_f16` 都换了顺序、重新启动又跑一遍，达标率只差 1–3 个百分点。
 
 和 0.35.0 自己的 `machete` 比（只换 kernel）：`humming_f16` 在 0.3/s 是 **+5 ± 4** 点，0.25/s 是 +14 ± 16；`humming_fp8` 是 **+76 ± 11** 和 **+41 ± 14**。慢的配置在同样时间里走到的 turn 更少（309 对 360）；只比两边都有的 turn，0.3/s 时 FP8 是 **+69 ± 11** 点，结论不变。0.19.1 是前一天测的；0.35.0 `machete` 那天也测过，是 59% 和 17%，和这次的 57%、16% 一致。
 
-**单步只快了 14–37%，为什么达标率差这么多？** 我的解释，没有单独做实验证明：
+**单步只快了 14–37%，为什么达标率差这么多？** 两个原因，都做了实验检验：
 
-1. 拐点附近有一个循环（[agent_serving.md](agent_serving.md) 第 3 节）：步子慢 → 请求占着 KV 更久 → KV 满、排队、抢占、cache 被淘汰 → 要重算的更多 → 更慢。0.3/s 时 Machete 每次调用排队 3.5 s，命中率掉到 64%；FP8 不排队，命中率 76%。FP8 不是把慢的变快了，而是让系统**没有掉进这个循环**。负载低时差距会小得多。
-2. 开着推测解码时，0.35.0 每步给每个请求算 5 个 token，16 路就是 80 个。这时 decode 也开始受乘法限制，FP8 的好处比上面单路的数字更大。`humming_f16` 从 8 路到 16 路变慢 20%，FP8 只慢 8%，方向一致。
+1. **差的是有没有过拐点。** 拐点附近有一个循环（[agent_serving.md](agent_serving.md) 第 3 节）：步子慢 → 请求占着 KV 更久 → KV 满、排队、抢占、cache 被淘汰 → 要重算的更多 → 更慢。0.3/s 时 Machete 每次调用排队 3.5 s，命中率掉到 64%；FP8 不排队，命中率 76%。如果这个解释对，低负载时差距应该缩回单步的水平。0.15/s 时果然如此：两边都不排队，decode 少 34%，prefill 少 22%，达标率没有差别。
+2. **推测解码让 decode 也开始受乘法限制。** 0.35.0 每步给每个请求算 5 个 token（1 个加 4 个草稿）。开着它重新计时，每**步**的毫秒数（两次）：
+
+| | 1 路，5 个 token | 8 路，40 个 token | 16 路，80 个 token |
+|---|---:|---:|---:|
+| `machete` | 33.3 / 33.3 | 35.7 / 39.0 | 50.8 / 36.9 |
+| `humming_f16` | 23.8 / 23.8 | 32.8 / 35.4 | 41.3 / 31.5 |
+| `humming_fp8` | 21.3 / 21.3 | **23.6 / 24.9** | **26.2 / 21.8** |
+
+   单路时 FP16 的 Humming 几乎和 FP8 一样快；到了 8 路，它的优势从 29% 缩到 8–9%，FP8 仍快 34–36%。这就是只换 kernel 帮助不大、换成 FP8 才有用的原因。（16 路两次相差很大，因为各路接受的草稿不同，结束时间不一；只能在同一次里比较。）
 
 排除过的解释：回放固定了每次调用的输出长度，所以不可能是答得短；草稿接受率相同（14%）；KV 一样大。
 
 ## 4. 答案变差了吗
 
-FP8 会舍入，所以**一定**改变一些答案。要问的是有没有变差。基准是 0.35.0 `machete`。前三行测了两遍（每遍重新启动引擎）：
+FP8 会舍入，所以**一定**改变一些答案。要问的是有没有变差。基准是 0.35.0 `machete`。前三行测了两遍（每遍重新启动引擎）。`machete` 自己重跑，268 次调用和 1,319 道题**逐字相同**，所以下面的差别都来自 kernel，不是噪声：
 
 | | `humming_f16` | `humming_fp8` | `humming_int8` |
 |---|---:|---:|---:|
@@ -102,6 +123,8 @@ FP8 会舍入，所以**一定**改变一些答案。要问的是有没有变差
 
 这也修正了 vllm_upgrade.md 的结论“0.35.0 更慢，所以不升”：那只对默认的 kernel 成立。
 
+**没有回答的问题：** 同样的权重和 FP16，Humming 单路为什么比 Machete 快 29%；FP8 对选课建议本身的质量有没有影响；换一块整卡或另一个模型会怎样。
+
 ## 7. 重现
 
 需要 H200、装了 vLLM 0.35.0 和补丁的 venv，以及 `nvcc`（Humming 在启动时编译 kernel）。trace 和标注题的请求在 GPU 机器上，没有公开。
@@ -112,4 +135,4 @@ VENV=/path/to/venv35 MATH=gsm8k_test.jsonl bash scripts/linear_kernels.sh trace.
 
 第 3 节的回放：`scripts/agent_matrix.sh`，参数是 `--session-rate 0.3 --duration 300 --ramp 90 --repeats 3`，每个配置写成 `名字|none|vLLM 参数`。
 
-数据：[steps.jsonl](../artifacts/linear_kernels/steps.jsonl)，[replays.md](../artifacts/linear_kernels/replays.md)。
+数据：[steps.jsonl](../artifacts/linear_kernels/steps.jsonl)，[steps_speculating.jsonl](../artifacts/linear_kernels/steps_speculating.jsonl)，[replays.md](../artifacts/linear_kernels/replays.md)。

@@ -22,8 +22,9 @@ The diagram is the design. The real engine ran on one 16 GB slice of an NVIDIA H
 **In short:**
 
 1. Decoding, not prefill, limits this agent traffic. N-gram speculation cut the median turn from 9.9 to 6.7 s on a real GPU.
-2. Under overload, refusing 21% of the turns raised those the model answered in time from 25% to 72%, also on the GPU.
-3. The cache-aware router helps clearly only in simulation. In production I would run the official one, with a liveness probe that generates a token.
+2. Multiplying the INT4 weights with 8-bit instead of 16-bit inputs raises the turns answered within 15 s from 28% to 92% at a load the deployed setup cannot hold. Measured, not deployed: it needs a vLLM fix that is not released yet.
+3. Under overload, refusing 21% of the turns raised those the model answered in time from 25% to 72%, also on the GPU.
+4. The cache-aware router helps clearly only in simulation. In production I would run the official one, with a liveness probe that generates a token.
 
 ### Measured on the GPU
 
@@ -33,7 +34,8 @@ vLLM 0.19.1 on the slice, unless a row says otherwise. A *turn* is one student q
 |---|---|---|
 | Which vLLM settings help agent traffic? | N-gram speculative decoding cut the median turn from 9.9 to 6.7 s; turns within 15 s rose from 85% to 99% | [agent_serving.md](docs/agent_serving.md) |
 | What if more students come than one replica can serve? | Refusing 21% of the turns, which then get the rules engine, lets the model answer 72% of all turns within 15 s instead of 25%; a simulation had predicted 75% | [router.md](docs/router.md) |
-| Is vLLM 0.35.0 safe to deploy? | No, the deployment stays on 0.19.1. With the same flags it keeps 21% less KV cache on this slice, and 40% less on a server's first start (traced to compiler memory counted while profiling); with equal KV cache it still answers 18 ± 14 points fewer turns in time near capacity; it also chooses another tool in 26% of forced tool calls, traced to a changed output constraint | [vllm_upgrade.md](docs/vllm_upgrade.md) |
+| Can the same model run faster on this GPU? | Yes: FP8 inputs for the INT4 model, on vLLM 0.35.0. 28% → 92% of turns within 15 s at 0.3 sessions/s, against the deployed setup. At half that load the default kernel is in time too, and the median turn takes 4.3 instead of 6.7 s. At 0.35 it breaks down as well. 1,319 math questions: +0.2 ± 0.7 points, so no loss found | [linear_kernels.md](docs/linear_kernels.md) |
+| Is vLLM 0.35.0 safe to deploy as it is? | No. With default settings it answers 18 ± 14 points fewer turns in time near capacity, keeps 21–40% less KV cache, and chooses another tool in 26% of forced tool calls | [vllm_upgrade.md](docs/vllm_upgrade.md) |
 | What if the KV cache is full? | Storing it in 8 bits gave 32% more throughput at 64 streams (Qwen3-8B). That load is past the latency target either way: for the target the limit is 8 streams | [inference report](docs/inference_optimization_report.md) |
 | What do users notice when a replica hangs? | Of about 110 turns per run, the router here loses 1–2, the official one 4–5: it watches for tokens, not `/health`. When a replica dies outright, both lose 2–4 (two real vLLM replicas on one GPU, 2–3 runs each) | [router.md](docs/router.md) |
 | Can a custom CUDA kernel help? | 2.2–2.4× faster than the two kernels it fuses, but only 4% of prefill time | [fused_ops.md](docs/fused_ops.md) |
