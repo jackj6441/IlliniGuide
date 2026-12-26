@@ -6,7 +6,7 @@ The first comparison on two real vLLM replicas ([two_real_replicas.md](two_real_
 
 ## The simulator, adjusted to these engines
 
-`scripts/router_sim.py` with step times of Qwen3-14B scaled by one factor (0.71 for the step, 0.75 per sequence; prefill 5% slower) so that least-loaded matches that first run. Everything about prefix routing below follows from it; nothing was fitted to the prefix runs.
+`scripts/router_sim.py` with three step times set by hand so that least-loaded matches that first run: 21.3 ms per step (30 for Qwen3-14B), 0.8 ms more per running sequence (0.6), 2,470 prompt tokens/s (2,600). Other combinations would fit three numbers as well. Everything about prefix routing below follows from it; nothing was fitted to the prefix runs.
 
 | 0.4 sessions/s, 3 repeats | p50 s | p95 s | <= 15 s % | prefix against least-loaded |
 |---|---:|---:|---:|---|
