@@ -50,3 +50,18 @@ no liveness probe restarts the broken engine, as Kubernetes would. `slow` means 
 
 Reproduce the table: `cd backend && python -m scripts.router_compare table ../artifacts/router/official_router_simulated`.
 An earlier comparison (three runs, each router on its own machine, wrong token length) is replaced by this one.
+
+## The policy `work` over HTTP
+
+`ROUTER_POLICY=work` had only run inside the simulator, which builds the policy itself. Started from the environment, the router gave it a wrong weight until 2026-12-26 (pull request 36). This is the fixed router, with the same engines, trace and five sets of arrivals as the steady runs above: GitHub Actions run 52000532622, `python -m scripts.router_compare policies N`.
+
+| policy | sessions/s, total | turns within 15 s, % | against prefix, points | failed turns | busiest replica, % of the prompt tokens |
+|---|---:|---:|---:|---:|---:|
+| prefix | 0.8 | 95 ± 2 | – | 0 of 2158 | 26 |
+| work | 0.8 | 95 ± 2 | +0 ± 1 | 0 of 2161 | 26 |
+| least_loaded | 0.8 | 90 ± 3 | -5 ± 2 | 0 of 2156 | 26 |
+| prefix | 1.04 | 87 ± 5 | – | 0 of 2887 | 26 |
+| work | 1.04 | 88 ± 4 | +1 ± 1 | 0 of 2888 | 26 |
+| least_loaded | 1.04 | 71 ± 14 | -17 ± 9 | 0 of 2841 | 26 |
+
+As in the simulator, the two are equal on this traffic. `work` is meant for prompts of very different lengths, which this does not test.

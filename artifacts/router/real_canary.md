@@ -32,6 +32,17 @@ Run again on the GPU with seeds that the rule was not made from:
 
 One of two. Two failures are too few to tell: an equally good version would get both of them in 13% of the rollouts. Over all four runs `ngram_gpu` failed 16 of 1,551 calls (1.0%). A version that fails so rarely needs about 1,000 attempts, as the table below shows.
 
+One longer run, seed 4, 35 minutes: **doubtful** after 1,274 calls, 19 of them failed (1.5%), against 0 of 2,297 on the old version. The verdict on the way:
+
+| seconds | verdict |
+|---:|---|
+| 517 | passed (300 attempts reached) |
+| 531 | doubtful |
+| 567 | passed |
+| 585 to the end, 2,100 | doubtful |
+
+So whoever had stopped at the first "passed" would have rolled the bug out. It is one run of one bug.
+
 The rule on random numbers, `python -m scripts.canary_drill verdicts`, 300 rollouts per row, verdict after that many attempts of the new version. The first rule would have said "passed" for "doubtful" too.
 
 | share | old fails | new fails | attempts | stopped | doubtful | passed |

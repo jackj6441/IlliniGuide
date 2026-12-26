@@ -3,6 +3,7 @@
     pip install vllm-router   # Linux only
     python -m scripts.router_compare steady 0 --out out   # 0, 1, 2...: another set of arrivals
     python -m scripts.router_compare faults 0 --out out
+    python -m scripts.router_compare policies 0 --out out   # this router only, all its settings from the environment
     python -m scripts.router_compare table out
 
 Real router processes over HTTP, SIMULATED engines, and the recorded agent traffic
@@ -43,8 +44,9 @@ OFFICIAL = {
     "vllm_router": [],
     "vllm_router_tuned": ["--balance-abs-threshold", "1", "--balance-rel-threshold", "1.1"],
 }
-OWN = {"prefix": "prefix", "prefix_again": "prefix", "least_loaded": "least_loaded"}
-STEADY = (*OWN, *OFFICIAL)
+OWN = {"prefix": "prefix", "prefix_again": "prefix", "work": "work", "least_loaded": "least_loaded"}
+STEADY = ("prefix", "prefix_again", "least_loaded", *OFFICIAL)
+POLICIES = ("prefix", "work", "least_loaded")
 # The defaults send most requests to one engine, so there a fault would measure that.
 FAULTY = ("prefix", "vllm_router_tuned")
 FAULTS = ("hang", "crash", "errors", "stream_errors", "slow")
@@ -156,10 +158,10 @@ async def measure(name: str, rates: list[float], seconds: float, seed: int, faul
 
 async def run(args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
-    names = STEADY if args.command == "steady" else FAULTY
+    names = {"steady": STEADY, "policies": POLICIES, "faults": FAULTY}[args.command]
     turn = args.number % len(names)
     for name in (*names[turn:], *names[:turn]):
-        if args.command == "steady":
+        if args.command != "faults":
             result = await measure(name, [0.2, 0.26], args.seconds, args.number)
             (args.out / f"steady-{name}-{args.number}.json").write_text(json.dumps(result))
             continue
@@ -181,7 +183,7 @@ def table(folder: Path) -> str:
     lines = ["| router | sessions/s, total | turns within 15 s, % | against prefix, points | failed turns | busiest replica, % of the prompt tokens |", "|---|---:|---:|---:|---:|---:|"]
     base = runs["steady", "prefix"]
     for place, level in enumerate(next(iter(base.values()))["levels"]):
-        for name in STEADY:
+        for name in (*OWN, *OFFICIAL):
             mine = {number: 100 * (run["levels"][place]["slo_attainment"] or 0) for number, run in sorted(runs["steady", name].items())}
             if not mine:
                 continue
@@ -209,7 +211,7 @@ def table(folder: Path) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for test, seconds in (("steady", 300), ("faults", 160)):
+    for test, seconds in (("steady", 300), ("policies", 300), ("faults", 160)):
         one = commands.add_parser(test)
         one.add_argument("number", type=int, help="which arrivals, and which router goes first")
         one.add_argument("--out", type=Path, default=Path("out"))
