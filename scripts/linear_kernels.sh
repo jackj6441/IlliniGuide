@@ -56,7 +56,7 @@ for round in $ROUNDS; do for variant in "$@"; do
     [ -z "${ADVICE:-}" ] || for set in dev heldout; do
       # A long timeout: a fallback to the rules engine would hide the model.
       env PYTHONPATH="$ADVICE/onnx" DATABASE_URL="sqlite:///$ADVICE/corpus.sqlite" EMBEDDING_BACKEND=onnx EMBEDDING_ONNX_DIR="$ADVICE/minilm" \
-        LLM_BACKEND=vllm_remote VLLM_BASE_URL=http://localhost:8000/v1 VLLM_MODEL="$MODEL" LLM_TOOLS=true LLM_TOOLS_ALL=true LLM_TIMEOUT_SECONDS=120 \
+        LLM_BACKEND=vllm_remote VLLM_BASE_URL=http://localhost:8000/v1 MODEL_NAME="$MODEL" LLM_TOOLS=true LLM_TOOLS_ALL=true LLM_TIMEOUT_SECONDS=120 \
         "$BENCH_PYTHON" -m scripts.ask_conversations "evaluation/conversations_$set.v1.json" "$OUT/advice_${set}_$variant.json" --parallel 4
     done
   else
