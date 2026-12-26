@@ -60,4 +60,29 @@ Against what was fixed in advance:
 - **Does prefix routing help on real engines?** Yes: the interval is above 0. The two repeats of a seed share their engines; with one value per seed, 4 instead of 8, it is +8.6 ± 5.2.
 - **Was the simulator right about the size?** By the rule above, yes, but barely: +8.6 lies between +8 and +20. That rule was too generous.
 
-**The stricter look, made afterwards:** the simulator with the same seeds. It meets least-loaded well (43 against 45% on average, at most 11 points off in a pair), and the cache hits too (4 points more with prefix, as measured). But it turns them into about twice the gain: +16 instead of +9 points. So its other gains for prefix routing, such as the one for 8 replicas, may be too large as well. I don't know the reason. One candidate: the two engines share a GPU, so time that one saves is partly used by the other; with a GPU for each replica the simulator could be nearer. That can't be tested here.
+**The stricter look, made afterwards:** the simulator with the same seeds. It meets least-loaded well (43 against 45% on average, at most 11 points off in a pair), and the cache hits too (4 points more with prefix, as measured). But it turns them into about twice the gain: +16 instead of +9 points. So its other gains for prefix routing, such as the one for 8 replicas, may be too large as well.
+
+## Why twice as much? Largely the shared GPU
+
+The simulator gave each engine a fixed speed. Measured the same day with `scripts/step_bench.py` on one of the two engines while the other had nothing or 4, 8 or 16 streams to decode (two rounds, within 3% of each other; first round shown):
+
+| the other engine | prefill of 750 tokens, ms | decode per token, 1 stream, ms | 8 streams | 16 streams |
+|---|---:|---:|---:|---:|
+| idle | 87 | 11.1 | 11.8 | 12.6 |
+| 4 streams | 184 | 25.0 | 26.1 | 30.4 |
+| 8 streams | 187 | 25.5 | 25.7 | 29.3 |
+| 16 streams | 185 | 25.6 | 26.3 | 29.3 |
+
+As soon as the other engine works at all, everything takes 2.1 to 2.4 times as long; how much it works does not matter. So whenever one engine runs dry, the other gets twice as fast: the GPU evens out part of what a better router would have gained.
+
+`router_sim --shared-gpu 2.2` adds this: a step takes 2.2 times as long while the other engine has work. The step times above are too short for agent traffic (guided tool calls, prefill mixed into decoding), so all of them are multiplied by one factor. Same arrivals as the measurement:
+
+| step times multiplied by | least-loaded at 0.4: p50 s | least-loaded at 0.55: <= 15 s % | gain of prefix at 0.55, points |
+|---:|---:|---:|---:|
+| 1.2 | 8.3 | 71 | +8 ± 3 |
+| 1.3 | 9.6 | 55 | +12 ± 2 |
+| 1.4 | 10.5 | 39 | +11 ± 3 |
+| 1.5 | 11.8 | 26 | +11 ± 6 |
+| *measured* | *8.6* | *45* | *+9 ± 3* |
+
+With the shared GPU the gain is +8 to +12 at every speed, instead of +16. Not explained: no single factor meets least-loaded at both loads; real engines lose more speed between 0.4 and 0.55 than simulated ones. For replicas with a GPU each this error should not exist, so it says little about the simulated gain for 8 replicas. That gain is still unconfirmed, because no second GPU was available.

@@ -55,7 +55,7 @@ def chars_per_token(trace: Trace) -> float:
     return sum(len(prompt_text(c["request"])) for c in calls) / sum(c["prompt_tokens"] for c in calls)
 
 
-def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None, max_inflight: int = 0, routers: int = 1, sticky: bool = False, lose_router: bool = False, scaler: Autoscaler | None = None, shape: list[tuple[float, float]] | None = None) -> dict[str, float]:
+def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: float, repeat: int, settings: Settings, ramp: float | None = None, max_inflight: int = 0, routers: int = 1, sticky: bool = False, lose_router: bool = False, scaler: Autoscaler | None = None, shape: list[tuple[float, float]] | None = None, shared_gpu: float = 1.0) -> dict[str, float]:
     engines = [Engine(settings) for _ in range(replicas)]
     # The router guesses with blocks of characters; the engine has its own, finer
     # blocks of tokens. So the simulated router can be wrong, as the real one.
@@ -203,6 +203,8 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
                 push(now, "step", n)
             continue
         engine, took = engines[what], engines[what].step()
+        if sum(busy) > 1:  # all engines on one GPU
+            took *= shared_gpu
         for key, (owner, seq, target, missing) in list(owners[what].items()):
             if seq.generated and missing:
                 target.pending -= missing
@@ -249,6 +251,7 @@ def main() -> None:
     parser.add_argument("--max-inflight", type=int, default=0, help="refuse new turns when every replica has this many requests (0: never)")
     parser.add_argument("--routers", type=int, default=1, help="router pods, each with its own memory")
     parser.add_argument("--sticky", action="store_true", help="a conversation always enters at the same router pod")
+    parser.add_argument("--shared-gpu", type=float, default=1.0, help="the replicas share one GPU: a step takes this many times longer while another engine works")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     trace = load(args.trace)
@@ -266,7 +269,7 @@ def main() -> None:
 
     with ProcessPoolExecutor(args.workers) as pool:
         jobs = {
-            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings, args.ramp, args.max_inflight, args.routers, args.sticky) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
+            case: [pool.submit(simulate, trace, case[2], case[0], case[1] * case[0], args.duration, repeat, settings, args.ramp, args.max_inflight, args.routers, args.sticky, shared_gpu=args.shared_gpu) for repeat in range(args.first_repeat, args.first_repeat + args.repeats)]
             for case in cases
         }
         for (n, rate, policy), futures in jobs.items():
