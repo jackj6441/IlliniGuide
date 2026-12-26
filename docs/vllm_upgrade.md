@@ -117,7 +117,7 @@ The comparison is now a gate, `scripts.upgrade_gate`: it fails on lost KV cache,
 3. 比较行为。差异大时先按 `tool_choice` 拆开看原因（第一条命令）。
 4. **不同不等于变差**，用有标注的题判断。`upgrade_gate`（第二条命令）把 KV、错误、行为和标注题合成一个结论：行为变了而没有标注证据，不放行；标注题没有变差，放行并提醒先读差异。文字答案和旧版本的相似度低于 0.9，或者空答案变多，也不放行：工具全对、文字全是 `!!!!` 的版本曾经能通过；0.35.0 实测是 0.976。标注题“答对”指工具对，搜索时过滤条件也要对。
 5. 回放同样的到达，把两份 `summary.json` 也交给 gate：它看 p50、失败的 turn 和 15 秒内的比例。只看 p50 不行，失败的 turn 不在 p50 里：丢掉一半 turn 的版本反而显得更快。
-6. 用 `infra/k8s-vllm/canary` 把 5% 的 turn 给新版本；明显变差时路由器自动停掉它（[router.md](router.md) 第 7 节，只在模拟引擎上演练过）。等 `router_canary_passed` 变成 1 再继续。
+6. 用 `infra/k8s-vllm/canary` 把 5% 的 turn 给新版本；明显变差时路由器自动停掉它（[router.md](router.md) 第 7 节；0.35.0 在两个真实引擎上通过，K8s 部署只用模拟引擎演练过）。等 `router_canary_passed` 变成 1 再继续。
 
 ```bash
 cd backend && .venv/bin/python -m scripts.agent_quality compare old_1.jsonl new_1.jsonl --trace trace.json.gz

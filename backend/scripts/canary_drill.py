@@ -1,6 +1,7 @@
 """Does the router stop a bad new version, and leave a good one alone?
 
     python -m scripts.canary_drill odds           # the rule alone, on random numbers
+    python -m scripts.canary_drill verdicts       # which versions it calls "passed"
     python -m scripts.canary_drill run            # real router over HTTP, SIMULATED engines
 
 ``run`` starts two old engines, one new engine and the router for every scenario,
@@ -54,6 +55,18 @@ def odds(old: float, new: float, slow: float, peak: int = 0, share: float = 0.05
     after = sorted(stopped)[len(stopped) // 2] if stopped else "–"
     early = sum(n <= ENOUGH for n in stopped)
     return f"| {100 * share:g}% | {100 * old:g}% | {100 * new:g}% | {slow:g}x | {peak or '–'} | {100 * early / runs:.0f}% | {100 * len(stopped) / runs:.0f}% | {after} |"
+
+
+def verdicts(old: float, new: float, share: float, attempts: int, runs: int = 300) -> str:
+    """What the router says about such a version after this many attempts of it."""
+    said = {"stopped": 0, "doubtful": 0, "passed": 0}
+    for seed in range(runs):
+        rng, canary = random.Random(seed), Canary(share)
+        while canary.judged < attempts and not canary.stopped:
+            group = CANARY if rng.random() < share else STABLE
+            canary.record(group, rng.random() >= (new if group == CANARY else old))
+        said["stopped" if canary.stopped else "doubtful" if canary.doubtful else "passed"] += 1
+    return f"| {100 * share:g}% | {100 * old:g}% | {100 * new:g}% | {attempts} | " + " | ".join(f"{100 * n / runs:.0f}%" for n in said.values()) + " |"
 
 
 async def ready(client: httpx.AsyncClient, url: str) -> None:
@@ -147,13 +160,21 @@ async def run(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("odds", "run"))
+    parser.add_argument("command", choices=("odds", "run", "verdicts"))
     parser.add_argument("--share", type=float, default=0.1)
     parser.add_argument("--rate", type=float, default=5)
     parser.add_argument("--seconds", type=float, default=60)
     args = parser.parse_args()
     if args.command == "run":
         asyncio.run(run(args))
+        return
+    if args.command == "verdicts":
+        print("| share | old fails | new fails | attempts | stopped | doubtful | passed |\n|---:|---:|---:|---:|---:|---:|---:|")
+        rates = [(0.0, 0.0), (0.01, 0.01), (0.03, 0.03), (0.0, 0.013), (0.01, 0.03), (0.01, 0.05), (0.03, 0.1)]
+        cases = [(old, new, share, attempts) for share in (0.05, 0.35) for old, new in rates for attempts in (ENOUGH, 1000)]
+        with ProcessPoolExecutor(3) as pool:
+            for row in pool.map(verdicts, *zip(*cases)):
+                print(row, flush=True)
         return
     print(f"| share | old fails | new fails | new is slower | peak, requests | stopped within {ENOUGH} attempts | within 500 | median attempts |\n|---:|---:|---:|---:|---:|---:|---:|---:|")
     cases = [(0.01, 0.01, 1), (0.03, 0.03, 1), (0.01, 0.05, 1), (0.03, 0.1, 1), (0.01, 0.1, 1), (0.01, 0.3, 1), (0.01, 0.01, 1.5), (0.01, 0.01, 2)]

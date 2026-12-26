@@ -1,10 +1,12 @@
 import asyncio
 import random
+import time
+from math import comb
 
 import httpx
 import pytest
 
-from router.canary import CANARY, ENOUGH, MIN_FAILURES, MIN_OLD, MIN_TIMES, STABLE, WINDOW, Canary, chance
+from router.canary import CANARY, ENOUGH, MIN_FAILURES, MIN_OLD, MIN_TIMES, STABLE, WINDOW, Canary, chance, chance_if_equal
 from router.main import RelayResponse, create_app
 from router.policy import Picker, Replica
 
@@ -124,6 +126,44 @@ def test_it_passes_only_after_enough_attempts() -> None:
     assert not canary.passed
 
 
+def test_rare_failures_that_only_the_new_version_has_are_no_pass() -> None:
+    """A real vLLM with a known bug: 5 of 353 attempts failed, 0 of 651 on the old one.
+    No 100 attempts in a row were bad enough to stop it, and it was called passed."""
+    canary = Canary(0.35)
+    for i in range(1, 1005):
+        new = i % 20 < 7
+        assert not canary.record(CANARY if new else STABLE, not (new and i % 200 == 1), 0.1, str(i).encode())
+    assert canary.judged > ENOUGH and canary.doubtful and not canary.passed
+    for i in range(6):  # the old version turns out to fail as often
+        canary.record(STABLE, False, None, f"old {i}".encode())
+    canary.record(CANARY, True, 0.1, b"one more")
+    assert canary.passed and not canary.doubtful
+
+
+def test_the_chance_stays_cheap_and_right_with_many_failures() -> None:
+    exact = sum(comb(300, k) * comb(5700, 60 - k) for k in range(6, 61)) / comb(6000, 60)
+    assert chance_if_equal(6, 300, 54, 5700) == pytest.approx(exact, rel=1e-5)
+    assert chance_if_equal(0, 300, 60, 5700) == pytest.approx(1, abs=1e-6)
+    began = time.perf_counter()
+    chance_if_equal(1560, 50_000, 28_500, 950_000)  # weeks of traffic at 3% failures
+    assert time.perf_counter() - began < 0.05
+
+
+def test_without_a_canary_nothing_is_remembered() -> None:
+    canary = Canary(0)
+    for i in range(10):
+        canary.record(STABLE, False, None, str(i).encode())
+    assert not canary.failures[STABLE] and not canary.results[STABLE]
+
+
+def test_a_single_failure_is_no_doubt_and_one_bad_client_is_one_failure() -> None:
+    canary = Canary(0.05)
+    for i in range(20 * (ENOUGH + 100)):
+        bad = i % 2000 == 0 and i > 0  # further apart than the window
+        canary.record(STABLE if i % 20 else CANARY, not bad, 0.1, b"same" if bad else str(i).encode())
+    assert len(canary.failures[CANARY]) == 1 and canary.passed
+
+
 def test_one_client_that_repeats_a_bad_request_counts_once() -> None:
     canary = Canary(1)
     assert not any(canary.record(CANARY, False, None, b"same") for _ in range(50))
@@ -158,6 +198,7 @@ async def test_a_bad_version_is_stopped_and_the_metric_says_so() -> None:
     answers = [await client.post("/v1/chat/completions", json=chat(str(i))) for i in range(10)]
     assert {a.status_code for a in answers} == {200}  # the old version answered instead, and the failures still count
     metrics = (await client.get("/metrics")).text
+    assert 'router_canary_failures{version="canary"} 3.0' in metrics and 'router_canary_attempts{version="stable"}' in metrics
     assert canary.stopped and "router_canary_active 0.0" in metrics and "router_canary_rollbacks_total 1.0" in metrics
 
 

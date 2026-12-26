@@ -27,6 +27,10 @@ groups:
         expr: router_canary_active == 1 and increase(router_canary_missed_total[5m]) > 0
         for: 5m
         annotations: { summary: "The new vLLM version is not up, so the old one answers its share. Not rolled back does not mean good here: nothing was tested.", runbook: "docs/runbook.md#canarynotserving" }
+      - alert: CanaryDoubtful
+        expr: router_canary_doubtful == 1
+        for: 5m
+        annotations: { summary: "The new vLLM version fails more often than the old one, but too rarely for a rollback. It keeps its share; read the errors before you go on.", runbook: "docs/runbook.md#canarydoubtful" }
       - alert: CanaryRolledBack
         expr: increase(router_canary_rollbacks_total[1h]) > 0
         annotations: { summary: "The router stopped the new vLLM version: it failed more often or answered much later than the old one.", runbook: "docs/runbook.md#canaryrolledback" }
