@@ -83,7 +83,7 @@ The new version gets a share of the turns but has no ready pod, so the old versi
 2. `Pending`: no free GPU node.
 3. Give up for now: `k scale deploy/vllm-canary --replicas=0` and set `ROUTER_CANARY_SHARE` to 0, or the alert stays.
 
-Go on with a rollout only when `router_canary_passed` is 1, on every router pod. **Choose the number of attempts before you start** and look then: whoever stops at the first "passed" lets more bad versions through than the numbers here say. It needs 300 attempts without a rollback and without clearly more failures than the old version, and a later failure can take it back. How sure that is depends on the attempts. In simulation with 5% of the traffic, of versions that fail 3% instead of 1%, 25% counted as passed after 300 attempts and none after 1,000; of 1.3% instead of 0%, 10% and none. Wait for 1,000 when rare errors matter.
+Go on with a rollout only when `router_canary_passed` is 1, on every router pod. **Choose the number of attempts before you start** and look then: whoever stops at the first "passed" lets more bad versions through than the numbers here say. It needs 300 attempts without a rollback and without clearly more failures than the old version, and a later failure can take it back. How sure that is depends on the attempts. In simulation with 5% of the traffic, of versions that fail 3% instead of 1%, 25% counted as passed after 300 attempts and none after 1,000; of 1.3% instead of 0%, 10% and none. Wait for 1,000 when rare errors matter: on real vLLM a bug that fails 1.5% of the calls read "passed" at 300, and "doubtful" from about 350 on.
 
 ## CanaryDoubtful
 

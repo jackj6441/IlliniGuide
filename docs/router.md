@@ -529,6 +529,8 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 
 **改规则之后，用新的 seed 在 GPU 上重跑：只抓到一半。** 0.35.0 两次都通过（797 次调用，0 失败）。`ngram_gpu` 一次“存疑”（368 次里 4 次失败），另一次仍然“通过”（422 次里只有 2 次失败，碰巧有这么多落在新版本上的概率约 13%）。这不是实现错了，是证据不够：四次 `ngram_gpu` 运行合起来，失败率只有 1.0%。（这是按调用算的，模型是 4B；前面说的 7% 是 14B 模型上按 turn 算的，一个 turn 有两次以上调用。）仿真也这样说：35% 流量、300 次尝试时，1.3% 的坏版本仍有 34% 算通过，1,000 次后是 0%。
 
+**所以又跑了一次更长的（35 分钟，seed 4）：** 新版本 1,274 次调用里 19 次失败，旧版本 2,297 次里 0 次，最后的结论是“存疑”，和仿真一致。但过程很说明问题：刚满 300 次时显示“通过”，14 秒后变成“存疑”，又回到“通过”18 秒，之后一直是“存疑”。一看到“通过”就继续发布的人，会把这个 bug 发出去。只有一次运行、一个 bug。
+
 原始记录：[real_canary.md](../artifacts/router/real_canary.md)。
 
 English interview phrase: "My canary called a vLLM build with a known bug 'passed', twice. Not enough evidence to roll back is not the same as evidence that it is safe, so I split the verdict: stop, doubtful, passed."
