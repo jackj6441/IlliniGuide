@@ -12,6 +12,7 @@
 # answers, so each variant answers the recorded calls and the labelled questions too.
 # The first round is for the answers, with n-gram speculation as deployed. The other
 # rounds time the steps without it: how many drafts are accepted hides the kernel.
+# MATH=gsm8k_test.jsonl also asks those questions (scripts/math_eval.py).
 # Needs vLLM 0.35 with infra/vllm-patches/humming_awq_memory.patch, and an nvcc.
 set -uo pipefail
 TRACE=$(realpath "$1") CASES=$(realpath "$2"); mkdir -p "$3"; OUT=$(realpath "$3"); shift 3
@@ -48,6 +49,7 @@ for round in $ROUNDS; do for variant in "$@"; do
   if [ "$round" = 1 ]; then
     "$BENCH_PYTHON" -m scripts.agent_quality collect "$TRACE" "$OUT/trace_$variant.jsonl"
     "$BENCH_PYTHON" -m scripts.agent_quality collect "$CASES" "$OUT/cases_$variant.jsonl"
+    [ -z "${MATH:-}" ] || "$BENCH_PYTHON" -m scripts.math_eval ask "$MATH" "$OUT/math_$variant.jsonl"
   else
     "$BENCH_PYTHON" -m scripts.step_bench http://localhost:8000 "$OUT/steps.jsonl" --label "$variant" --seed "$round"
   fi
