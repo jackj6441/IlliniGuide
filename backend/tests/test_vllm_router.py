@@ -928,3 +928,20 @@ async def test_only_a_request_that_moved_counts_as_a_retry() -> None:
     assert (await client.post("/v1/chat/completions", json=chat("q"))).status_code == 503
     text = (await client.get("/metrics")).text
     assert 'router_retries_total{replica="http://a"} 1.0' not in text and "router_rejections_total 1.0" in text
+
+
+def test_the_settings_reach_the_right_fields(monkeypatch) -> None:
+    """The cache size once went to miss_weight: with the policy "work" load hardly counted."""
+    from router.main import picker_from_env
+
+    monkeypatch.delenv("ROUTER_DISCOVER", raising=False)
+    monkeypatch.setenv("ROUTER_REPLICAS", "http://a,http://b/")
+    monkeypatch.setenv("ROUTER_CANARY_REPLICAS", "http://c")
+    monkeypatch.setenv("ROUTER_POLICY", "work")
+    monkeypatch.setenv("ROUTER_LOAD_FACTOR", "1.5")
+    monkeypatch.setenv("ROUTER_CAPACITY_BLOCKS", "228")
+    picker = picker_from_env()
+    assert (picker.policy, picker.load_factor, picker.capacity_blocks, picker.miss_weight) == ("work", 1.5, 228, Picker([]).miss_weight)
+    assert [(r.url, r.canary, r.capacity_blocks) for r in picker.replicas] == [("http://a", False, 228), ("http://b", False, 228), ("http://c", True, 228)]
+    picker.update(["http://d"])
+    assert picker.replicas[0].capacity_blocks == 228

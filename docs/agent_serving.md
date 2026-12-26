@@ -6,7 +6,7 @@ Status: Implemented（录制、回放、配对比较的工具，和一块 H200 M
 
 An agent turn is a chain of LLM calls that resend the same growing conversation. I recorded 126 real turns of the course advisor (from scripted test conversations) and replayed them open-loop against vLLM 0.19.1 with Qwen3-14B-AWQ on a 16 GB slice of an H200. Every configuration got the same arrivals, so differences are paired.
 
-- **Decode is the bottleneck:** 0.33 s prefill and 4.12 s decode per call, with about 75% of prompt tokens cached.
+- **Decode is the bottleneck while the slice keeps up:** 0.33 s prefill and 4.12 s decode per call, with about 75% of prompt tokens cached.
 - **N-gram speculation wins:** in five-minute replays at 0.2 sessions/s the median turn falls from 9.9 to 6.7 s (−3.2 ± 0.7 s) and turns within 15 s rise from 85% to 99% (+14 ± 11 points). At 0.3 sessions/s the slice is overloaded with or without it (7% and 16% within 15 s).
 - **Cost:** about $0.39 per 1,000 turns at full load, if a whole H200 rents for $5 an hour and the slice counts as a seventh. Throughput is measured, the price is an assumption, and idle hours multiply it.
 - **One flag, 22% more KV cache:** vLLM reserves memory for `--max-num-seqs` sampled requests at startup, 256 by default. With 32 the cache grew from 26.5k to 32.4k tokens; turns within 15 s rose by 9 ± 4 points at 0.25 sessions/s and did not change at 0.2.
