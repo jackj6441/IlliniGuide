@@ -107,6 +107,8 @@ class Metrics:
         self.canary = Gauge("router_canary_active", "1 while the new version gets its share.", registry=self.registry)
         self.passed = Gauge("router_canary_passed", "1 once the new version had enough attempts, was not stopped and does not fail more often than the old one.", registry=self.registry)
         self.doubtful = Gauge("router_canary_doubtful", "1 while the new version fails more often than the old one, but not enough to stop it.", registry=self.registry)
+        self.canary_attempts = Gauge("router_canary_attempts", "Attempts of the whole rollout. Sum them over the router pods.", ("version",), registry=self.registry)
+        self.canary_failures = Gauge("router_canary_failures", "Failed ones of them, a repeated conversation counted once.", ("version",), registry=self.registry)
         self.missed = Counter("router_canary_missed_total", "Requests of the canary share that the old version got: no canary was up.", registry=self.registry)
         self.rollbacks = Counter("router_canary_rollbacks_total", "The new version was stopped.", registry=self.registry)
         self.inflight = Gauge("router_inflight", "Requests in flight.", ("replica",), registry=self.registry)
@@ -418,6 +420,8 @@ def create_app(
             reason = canary.record_left(version, waited_s, conversation)
         metrics.passed.set(canary.passed)
         metrics.doubtful.set(canary.doubtful)
+        metrics.canary_attempts.labels(version).set(canary.attempts[version])
+        metrics.canary_failures.labels(version).set(len(canary.failures[version]))
         if reason:
             log.warning(json.dumps({"canary": "rolled back", "reason": reason}))
             metrics.canary.set(0)

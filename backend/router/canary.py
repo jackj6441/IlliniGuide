@@ -41,6 +41,8 @@ MIN_FAILURES = 3
 MAX_CHANCE = 0.0003
 # Below this chance, over the whole rollout, it has not passed either. Far less strict
 # than MAX_CHANCE: a wrong doubt costs a look at the logs, a wrong stop costs the rollout.
+# 5% is for a single look. An equally good version is in doubt at some moment within
+# 1,000 attempts in about 13% of the rollouts.
 DOUBT_CHANCE = 0.05
 MIN_DOUBT_FAILURES = 2  # with 5% of the traffic, a single failure is already below it
 MIN_FAILURE_RATE = 0.01  # so many are never a reason to stop
@@ -78,10 +80,16 @@ def chance_if_equal(failed: int, attempts: int, old_failed: int, old_attempts: i
 
     failures = failed + old_failed
     ways = ln_comb(attempts + old_attempts, failures)
-    return sum(
-        exp(ln_comb(attempts, k) + ln_comb(old_attempts, failures - k) - ways)
-        for k in range(max(failed, failures - old_attempts), min(attempts, failures) + 1)
-    )
+    expected = failures * attempts / max(1, attempts + old_attempts)
+    total = 0.0
+    for k in range(max(failed, failures - old_attempts), min(attempts, failures) + 1):
+        term = exp(ln_comb(attempts, k) + ln_comb(old_attempts, failures - k) - ways)
+        total += term
+        # Past the expected number the terms only shrink. After weeks there are
+        # thousands of them, and this runs between the requests of the router.
+        if k > expected and term < 1e-9:
+            break
+    return total
 
 
 @dataclass
@@ -96,6 +104,7 @@ class Canary:
     # The whole rollout, for ``passed``: attempts, and the conversations that failed.
     attempts: dict[str, int] = field(default_factory=lambda: {STABLE: 0, CANARY: 0})
     failures: dict[str, set[bytes | int]] = field(default_factory=lambda: {STABLE: set(), CANARY: set()})
+    doubtful: bool = False  # more failures over the whole rollout than an equally good version would have
     _number: int = 0
 
     def __post_init__(self) -> None:
@@ -105,13 +114,11 @@ class Canary:
     @property
     def passed(self) -> bool:
         """Seen often enough, not stopped, and not failing more often than the old one.
-        A failure after this can take it back."""
+        A failure after this can take it back. Failures of the old version never expire
+        here: an outage of it can hide a bug of the new one."""
         return bool(self.share) and not self.stopped and self.judged >= ENOUGH and not self.doubtful
 
-    @property
-    def doubtful(self) -> bool:
-        """More failures over the whole rollout than an equally good version would have,
-        but not enough to stop it."""
+    def _in_doubt(self) -> bool:
         new, old = len(self.failures[CANARY]), len(self.failures[STABLE])
         tried, old_tried = self.attempts[CANARY], self.attempts[STABLE]
         if self.stopped or self.judged < ENOUGH or new < MIN_DOUBT_FAILURES or new * old_tried <= old * tried:
@@ -138,7 +145,7 @@ class Canary:
 
     def record(self, group: str, ok: bool, first_byte_s: float | None = None, conversation: bytes = b"") -> str:
         """Returns the reason when this attempt ends the canary, else ""."""
-        if self.stopped or (group == STABLE and not self.up):
+        if not self.share or self.stopped or (group == STABLE and not self.up):
             return ""
         # A client that repeats one bad request meets the same version each time.
         # The binomial test needs independent attempts, so it counts once.
@@ -157,6 +164,7 @@ class Canary:
         if group == CANARY:
             self.judged += 1
             self.stopped = self._problem()
+            self.doubtful = self._in_doubt()
         return self.stopped
 
     def record_left(self, group: str, waited_s: float, conversation: bytes = b"") -> str:
