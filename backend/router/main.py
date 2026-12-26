@@ -587,5 +587,8 @@ def picker_from_env() -> Picker:
     new = [u.strip().rstrip("/") for u in os.getenv("ROUTER_CANARY_REPLICAS", "").split(",") if u.strip()]
     capacity = int(os.getenv("ROUTER_CAPACITY_BLOCKS", "4096"))
     return Picker(
-        [Replica(url, capacity, canary=url in new) for url in (*urls, *new)], os.getenv("ROUTER_POLICY", "prefix"), float(os.getenv("ROUTER_LOAD_FACTOR", "1.05")), capacity
+        [Replica(url, capacity, canary=url in new) for url in (*urls, *new)],
+        policy=os.getenv("ROUTER_POLICY", "prefix"),
+        load_factor=float(os.getenv("ROUTER_LOAD_FACTOR", "1.05")),
+        capacity_blocks=capacity,
     )
