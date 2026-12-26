@@ -13,7 +13,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **On traffic that is not mine** (two public Mooncake traces, prompts up to 126k tokens, simulated whole H200s): counting requests is not enough. A new policy that counts uncached tokens carries 12 ± 5% and 5 ± 4% more load than mine, as much as llm-d's weights, and lowers the p99 of the first token from 7.4 s to 4.5 and 3.7 s. On my own traffic the two are equal. Its first version won on the public traces and collapsed on mine. The gain depends on the assumed GPU: with twice the prefill speed the capacity is the same within the noise (4 ± 5% and 2 ± 3%). Past capacity the new policy is worse.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
 - **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
-- **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by a binomial test. A review showed that my first windows did not cover the same minutes: after a load peak they stopped up to 100% of equally good versions, now 0% (300 simulated rollouts per case). With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
+- **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by Fisher's exact test. A review showed that my first windows did not cover the same minutes: after a load peak they stopped up to 100% of equally good versions, now 0% (300 simulated rollouts per case). With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
 - **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. On one real replica at 0.3 sessions/s, more than it can hold, turns answered by the model within 15 s rose from 25% to 72% (simulated beforehand: 26 to 75%); with several replicas this is only simulated.
 - **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way. With two router pods, killing one with `kill -9` (8 requests in flight) and a rolling update lost 0 of 1,797 calls, because the client chooses its pod by conversation and retries what has not answered yet.
 - **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
@@ -192,6 +192,24 @@ agent loop -> router :9000 -> vLLM replica 1..n
 - 第一版的表没有开过载上限，结论写成“没有影响”。评审指出推荐配置是开着上限的，重跑后才看到这个代价。完整表格：[router_loss_simulated.md](../artifacts/router/router_loss_simulated.md)。
 
 重现：在第 9 节的命令后面加 `--routers 2`，再加 `--sticky`。
+
+### 要不要接 vLLM 的 KV 事件（SIMULATED，决定不做）
+
+路由器靠**自己的记忆**猜每个副本缓存了什么。生产级路由器（例如 llm-d）可以订阅 vLLM 的 KV cache events，知道真实的内容。动手之前先算上限：让仿真里的路由器在每次选择时直接看到引擎真实的 cache（策略 `known`），没有延迟，也不丢事件。8 个副本，部署的引擎，≤15 s：
+
+| 每副本负载 | 路由器 Pod | least-loaded | 猜 | 知道真实内容 |
+|---:|---|---:|---:|---:|
+| 0.2/s | 1 个 | 87% | 96% | 96% |
+| 0.25/s | 1 个 | 64% | 91% | 91% |
+| 0.3/s | 1 个 | 14% | 77% | 78% |
+| 0.3/s | 2 个，随机进入 | 8% | **18%** | **64%** |
+| 0.3/s | 2 个，按对话固定（已实现） | 13% | 76% | 77% |
+
+- **猜得已经够准。** 所有请求都经过它，它的 LRU 和引擎的淘汰顺序又一样，所以它预计的命中率和真实的只差 1–2 个百分点。
+- **真实内容只在路由器看不到全部流量时有用**：多个 Pod、普通 Service、客户端不会固定入口。那时 18% → 64%，但仍不如固定入口的 76%，因为各 Pod 还是不知道别人的在途请求。
+- 所以这个项目不接。什么时候会改主意：不能控制客户端怎么选 Pod，或者有流量绕过路由器。那时直接用现成的路由器。
+
+完整的表：[known_cache_simulated.md](../artifacts/router/known_cache_simulated.md)。
 
 ### 和现成路由器的策略比
 
@@ -394,18 +412,18 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 | 新版本出错，重试去旧版本；旧版本出错，**不**去新版本 | 新版本不能因为旧版本有麻烦就拿到超过 5% 的流量 |
 | 4xx 也算失败 | 升级时常见的错误是新版本不认识某个旧参数。客户端自己的错误两边都有；同一个对话反复发同一个坏请求只算一次失败（评审发现：同一客户端重试 3–5 次就能误停一个好版本，因为它每次都被分到新版本） |
 | 客户端等不及走了，也算“慢” | 新版本慢到超过客户端的 30 秒超时，就没有任何请求“完成”，第一版对此一无所知。只有等待超过旧版本中位数 2 倍才算，因为人也会随手关掉网页 |
-| 用二项检验，不用“高 5 个百分点” | 见下 |
+| 用 Fisher 精确检验，不用“高 5 个百分点” | 见下 |
 
 **第一版规则是错的，算过误报率才知道。** “最近 50 次里至少 3 次失败，而且比旧版本高 5 个百分点”听起来合理。但每次请求后都检查一次，偶然性就有很多次机会：两个**一样好**的版本，失败率 3% 时有 96% 会被误停。现在的规则问的是：如果新版本和旧版本一样好，出现这么多失败的概率是多少？低于 0.03% 才停。
 
 | 旧版本失败率 | 新版本失败率 | 新版本慢几倍 | 500 次内被停 | 中位数：第几次 |
 |---:|---:|---:|---:|---:|
 | 1% | 1% | 1 | 0% | – |
-| 3% | 3% | 1 | 2% | 325 |
-| 1% | 5% | 1 | 91% | 146 |
-| 1% | 10% | 1 | 100% | 47 |
-| 3% | 10% | 1 | 100% | 96 |
-| 1% | 30% | 1 | 100% | 10 |
+| 3% | 3% | 1 | 1% | 342 |
+| 1% | 5% | 1 | 90% | 149 |
+| 1% | 10% | 1 | 100% | 48 |
+| 3% | 10% | 1 | 99% | 111 |
+| 1% | 30% | 1 | 100% | 12 |
 | 1% | 1% | 2 | 100% | 21 |
 
 **第二个错误：两个窗口长度不同。** 新版本看最近 100 次，旧版本看最近 500 次。流量占 5% 时，新版本的 100 次相当于旧版本的 1,900 次，所以负载高峰过去后，旧版本已经忘了高峰，新版本还记得，于是一样好的版本被停掉。评审读代码时发现了它；我原来的误报率表只测了平稳的流量，所以没看见。现在旧版本保留从“新版本最早一次还算数的尝试”开始的全部记录。
@@ -420,6 +438,16 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 | 4,000 | 100% | 0% |
 
 真的有 10% 失败的版本，在 1,500 个请求的高峰之后仍然 100% 被停。
+
+**第三个错误：把旧版本的失败率当成精确值。** 上面的表只算了 5% 流量，而我自己的文档又建议流量少时调高比例，kind 测试就用 50%。两边各一半时，同一段时间里旧版本也只有约 100 次尝试，它的失败率本身就不准，碰巧偏低就会误停好版本。评审把比例换成 50% 重算，发现了它。现在用 Fisher 精确检验：两边一样好时，所有失败里有这么多落在新版本上的概率是多少？它把两边的样本量都算进去。
+
+| 给新版本的流量 | 两个版本都失败 | 误停：二项检验 | 误停：Fisher | 1% 对 10%，真的坏版本被停（Fisher） |
+|---:|---:|---:|---:|---:|
+| 5% | 3% / 7% | 2% / 1% | 1% / 没算 | 100%，中位数第 48 次 |
+| 20% | 3% / 7% | 4% / 3% | 1% / 1% | 100%，第 73 次 |
+| 50% | 3% / 7% | **12% / 29%** | 0% / 1% | **87%**，第 158 次 |
+
+代价在最后一列：流量各半时，旧版本的样本少，证据也少，所以发现坏版本需要新版本更多次尝试。结论是**不要用高比例**：5% 伤害的用户更少，同样次数的尝试判断得也更准，只是要等更久。
 
 端到端演练（真实路由器和 HTTP，**模拟引擎**，10% 流量，每秒 5 个请求）：
 
@@ -453,10 +481,10 @@ agent turn -> hash(第一条用户消息) -> 95% 旧版本
 
 局限：
 
-- **“通过”只排除大问题。** 仿真里，失败率从 3% 变成 10% 的版本仍有 6% 能通过，从 1% 变成 5% 的有 23%，从 1% 变成 3% 的约 80%。
+- **“通过”只排除大问题。** 仿真里，5% 流量下，失败率从 3% 变成 10% 的版本仍有 8% 能通过，从 1% 变成 5% 的有 24%，从 1% 变成 3% 的约 80%（最后一个数是用旧规则算的）。
 - **开头完全相同的失败只算一次。** 一个客户端反复重试同一个坏请求时不该误停好版本，代价是：如果所有请求的开头都一样（固定的第一条 user 消息），1,000 次失败也只算 1 次，它不会被停。它也不会被标成“通过”，而 `router_requests_total` 的状态码仍能看到。
 - **看不见“很快但错”的答案。** 0.35.0 换了 26% 的工具选择，这里不会报警。那要靠发布前的 `upgrade_gate`。
-- 每天只有几十个请求时，5% 的流量要几天才能攒够样本。小流量应该调高比例。
+- 每天只有几十个请求时，5% 的流量要几天才能攒够样本。可以调到 20%，再高就更难发现坏版本（见上面的表）；更好的办法是多等几天。
 - 决定只在内存里：路由器重启后会再试一次。告警 `CanaryRolledBack` 提醒人把新版本的副本数改成 0。
 - 慢的判断不考虑负载：新版本只有一个副本，比例给太大时会因为排队而变慢。
 
@@ -560,13 +588,14 @@ cd backend && ROUTER_REPLICAS=http://localhost:8000,http://localhost:8100 .venv/
 cd backend && .venv/bin/python -m pytest -q tests/test_vllm_router.py tests/test_vllm_sim.py tests/test_router_sim.py tests/test_public_trace_sim.py
 ```
 
-后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_POLICY` 是 `prefix`（默认）、`work`（prompt 长短差别大时）、`least_loaded` 或 `round_robin`。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 142（一块 512 字符，这个负载每 token 约 3.6 字符），记得太多会去追已经被淘汰的 cache。vLLM 开了 `--api-key` 时，路由器也要设 `VLLM_API_KEY`，否则它无法向坏副本要 token，只能凭 `/health` 放回。
+后端只需把 `VLLM_BASE_URL` 指向路由器。`ROUTER_POLICY` 是 `prefix`（默认）、`work`（prompt 长短差别大时）、`least_loaded` 或 `round_robin`。`ROUTER_CAPACITY_BLOCKS` 设为单副本 KV tokens / 142（一块 512 字符，这个负载每 token 约 3.6 字符），记得太多会去追已经被淘汰的 cache。vLLM 要 API key 时，用环境变量 `VLLM_API_KEY` 设在 vLLM 和路由器两边，不要用 `--api-key`：liveness 探针在 vLLM 容器里读同一个变量，读不到就会得到 401，把空闲的健康引擎重启。路由器没有它就无法向坏副本要 token，只能凭 `/health` 放回。
 
 ## 10. 踩过的坑
 
 - **失败得快的副本会吸走所有请求。** 副本返回 200 后立刻发错误事件时，它的在途数总是接近 0，两种策略都会选它：评审的复现里 200 个请求全部失败，而它一直被当成健康的，因为只有 canary 会看流里的错误。现在流里的错误和 5xx 一样计数，连续 3 次就摘掉 10 秒；错误码是 4xx 时不算，那是客户端的问题。
 
 - **一个通过了全部测试的修复，造成了更大的故障。** 我让坏副本先答出一个 token 再回来，本意是保护用户。评审用单个副本、过载的流量和 8 秒的 500 错误试了一次：副本被摘掉后，路由器“没有别的可用，只好照样发给它”，而过载上限只数健康的副本，所以不再生效；队列涨到 142 个，副本忙得 2 秒内答不出测试 token，一直回不来，之后的 313 个 turn 里 262 个失败，按时完成的是 0。故障只有 8 秒，影响却一直持续到负载结束，这叫 **metastable failure**。改了两处：没有健康副本时上限照样生效；用户的请求在摘除期间得到完整回答，也算“答出来了”。同样的场景重跑：14 秒后放回，在途不超过 10，0 失败（模拟引擎，各一次）。
+- **副本卡死时，已经开始的回答没有人结束。** 我只处理了“还没有首字节”的请求：它们会换一个副本。已经在输出的流不能换（没有别的副本能接着写半个回答），我就把它忘了，客户端只能等自己的超时，没有超时就永远等。评审复现了它。现在副本确认卡死后，路由器在流里发一个 vLLM 格式的错误事件并结束，不用等客户端的 30 秒；不是流式的回答则直接断开连接，让客户端看到 body 不完整。
 - **读得慢的客户端会让空闲的副本被当成卡死。** 引擎早已生成完，只是客户端还没读，路由器却在计“有活没输出”的时间。现在只数路由器在等引擎的时间，不数在等客户端的时间。
 
 - 审查发现第一版在收到 header 后就认为成功，副本在 prefill 中途崩溃时请求会丢；现在等第一个字节。
