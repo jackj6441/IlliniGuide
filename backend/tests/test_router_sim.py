@@ -86,3 +86,11 @@ def test_a_lost_routers_share_of_the_limit_goes_to_the_others() -> None:
     assert run()["shed"] > 0 and run()["shed_after"] > 0
     pair, lost = run(routers=2, sticky=True), run(routers=2, sticky=True, lose_router=True)
     assert abs(lost["shed"] - pair["shed"]) < 10
+
+
+def test_engines_on_one_gpu_slow_each_other_down() -> None:
+    def p50(replicas: int, rate: float, factor: float) -> float:
+        return simulate(_trace(), "prefix", replicas, rate, 200, 1, Settings(), shared_gpu=factor)["p50"]
+
+    assert p50(2, 0.4, 2.2) > 1.3 * p50(2, 0.4, 1.0)
+    assert p50(1, 0.2, 2.2) == p50(1, 0.2, 1.0)  # alone, there is nobody to share with

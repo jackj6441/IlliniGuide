@@ -7,7 +7,7 @@ Status: Implemented（路由器、测试、kind 部署）；多副本的效果�
 A small router in front of several vLLM replicas. It hashes each prompt in 512-character blocks, remembers which blocks it sent where, and prefers the replica with the longest match unless that replica is above 1.05 times its fair share.
 
 - **Simulated, 8 replicas:** 82% of agent turns finish within 15 s, against 62% for least-loaded and 42% for round-robin (5 paired runs, +20 ± 3 points). The step-time model is fitted to one GPU replay. Nine later 5-minute replays were predicted with a median error of at most 14%; under overload p95 is overestimated by about 26%.
-- **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). At 0.4 sessions/s prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s. **Near capacity (0.55) prefix routing helped: 45 to 53% of turns within 15 s, +8.6 ± 3.4 points, better in 8 of 8 pairs.** The prediction was committed before the run ([data](../artifacts/router/two_replicas_prediction.md)). On the same arrivals the simulator gives +16, so treat the simulated gains here as too large, perhaps twofold.
+- **Real, 2 replicas sharing one H200 slice:** cache hit rate 67 / 73 / 76% (round-robin / least-loaded / prefix; simulated 67 / 71 / 75%). At 0.4 sessions/s prefix routing and least-loaded had the same latency within the noise: p50 −0.6 ± 0.8 s. **Near capacity (0.55) prefix routing helped: 45 to 53% of turns within 15 s, +8.6 ± 3.4 points, better in 8 of 8 pairs.** The prediction was committed before the run ([data](../artifacts/router/two_replicas_prediction.md)). On the same arrivals the simulator gives +16. Most of the excess comes from the shared GPU: an engine is 2.1–2.4 times slower while the other one works, and with that in the simulator the gain is +8 to +12.
 - **With n-gram speculation on**, as deployed, the gain at that load is +9 ± 3 points (87 to 96%). Read as capacity, with 85% of turns within 15 s, the same replicas carry about a third more sessions (0.28 against 0.21 per second and replica).
 - **Against existing routers** (their rules re-implemented in the same simulation): equal to production-stack's `loadaware`, slightly ahead of llm-d's default weights. End to end against the official `vllm-router` (simulated engines), its defaults put 46% of turns within 15 s against 95%, since they balance only above a gap of 64 requests. With that threshold lowered (one guess) it is 2 ± 1 points behind at the lower load and 7 ± 3 at the higher one, where this router was tuned and that one was not. Use one of those in production; this one exists to be understood.
 - **On traffic that is not mine** (two public Mooncake traces, prompts up to 126k tokens, simulated whole H200s): counting requests is not enough. A new policy that counts uncached tokens carries 12 ± 5% and 5 ± 4% more load than mine, as much as llm-d's weights, and lowers the p99 of the first token from 7.4 s to 4.5 and 3.7 s. On my own traffic the two are equal. Its first version won on the public traces and collapsed on mine. The gain depends on the assumed GPU: with twice the prefill speed the capacity is the same within the noise (4 ± 5% and 2 ± 3%). Past capacity the new policy is worse.
@@ -17,7 +17,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. On one real replica at 0.3 sessions/s, more than it can hold, turns answered by the model within 15 s rose from 25% to 72% (simulated beforehand: 26 to 75%); with several replicas this is only simulated.
 - **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way. With two router pods, killing one with `kill -9` (8 requests in flight) and a rolling update lost 0 of 1,797 calls, because the client chooses its pod by conversation and retries what has not answered yet.
 - **Method:** the real routing code runs against a step-by-step model of vLLM's scheduler and prefix cache, on recorded agent traffic; every policy gets the same arrivals.
-- **Limits:** the 8-replica gain is simulated only, and the simulator overstated the gain on two real replicas about twofold. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
+- **Limits:** the 8-replica gain is simulated only, and on two real replicas the simulator overstated the gain about twofold until it knew that they share a GPU. No multi-GPU machine and no Kubernetes GPU node was available, and there is no production traffic. The two real replicas ran a smaller model (Qwen3-4B) at another load.
 
 ## 1. 解决什么问题
 
@@ -331,7 +331,10 @@ vLLM 默认每个 token 发一个 SSE 事件，路由器每个都要转发，所
 | 仿真，同样的到达（事后算） | 43% | 59% | +16 ± 5 |
 
 - **结论：** 按缓存路由在真实引擎上有用，前提是负载接近满载。
-- **仿真高估了约一倍。** 按事先的标准，幅度勉强算对；但用同样的到达重放就看得更清楚：least-loaded 对得很准，缓存命中多 4 个点也对，可是换算成延迟时放大了约一倍。所以第 4 节 8 副本的收益也可能偏大。原因还不知道；一个可能是两个引擎共用 GPU，一个省下的时间被另一个用掉了一部分，这里没法验证。
+- **仿真高估了约一倍。** 按事先的标准，幅度勉强算对；但用同样的到达重放就看得更清楚：least-loaded 对得很准，缓存命中多 4 个点也对，可是换算成延迟时放大了约一倍。
+- **高估的主要原因是共用 GPU，已测量。** 只要另一个引擎在工作，这个引擎的 prefill 和 decode 都慢 2.1–2.4 倍（每 token 11 → 25 ms），和另一个有多忙无关。反过来，一个引擎空下来，另一个就快一倍，所以 GPU 自己抹平了一部分差别，路由器能赚的就少了。把这个倍数加进仿真（`--shared-gpu 2.2`），收益从 +16 变成 +8 到 +12，和实测的 +8.6 接近。
+- **没解释的部分：** 用一个系数没法同时对上两档负载的 least-loaded。
+- **对第 4 节的意义：** 8 个副本各有自己的 GPU 时，这个误差不应该存在。但那个收益仍然没有真机证实。
 - 数据：[two_replicas_prediction.md](../artifacts/router/two_replicas_prediction.md)。
 
 English interview phrase: "I committed the prediction before the run. The direction held in eight of eight pairs, but the simulator was about twice too optimistic, so I now quote the measured number first."
