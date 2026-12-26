@@ -25,7 +25,7 @@ The diagram is the design. The real engine ran on one 16 GB slice of an NVIDIA H
 2. **Hung engine:** with two real vLLM replicas, the router here lost 1–2 of about 110 turns per run, the official one 4–5. It watches for tokens, not `/health`.
 3. **Speculation:** n-gram speculative decoding cut the median turn from 9.9 to 6.7 s at 0.2 sessions/s.
 4. **FP8 inputs for the INT4 model:** 28% to 92% of turns in time at 0.3 sessions/s. Not deployed: it needs a vLLM fix that is not released yet and that I did not write.
-5. **Prefix routing:** a clear gain only in simulation. In production I would use the official router, with a liveness probe that generates a token.
+5. **Prefix routing:** on two real replicas near capacity, 45% to 53% of turns in time (+8.6 ± 3.4 points, 8 pairs), with the prediction committed before the run. The simulator had promised about twice as much. In production I would still use the official router, with a liveness probe that generates a token.
 
 Each document opens with an English summary. The notes below it are mostly in Chinese.
 
@@ -41,6 +41,7 @@ vLLM 0.19.1 on the slice, unless a row says otherwise.
 | Is vLLM 0.35.0 safe to deploy as it is? | No. With default settings it answers 18 ± 14 points fewer turns in time near capacity, keeps 21–40% less KV cache, and chooses another tool in 26% of forced tool calls | [vllm_upgrade.md](docs/vllm_upgrade.md) |
 | What if the KV cache is full? | Storing it in 8 bits gave 32% more throughput at 64 streams (Qwen3-8B). That load is past the latency target either way: for the target the limit is 8 streams | [inference report](docs/inference_optimization_report.md) |
 | What do users notice when a replica hangs? | Of about 110 turns per run, the router here loses 1–2, the official one 4–5: it watches for tokens, not `/health`. When a replica dies outright, both lose 2–4 (two real vLLM replicas on one GPU, 2–3 runs each) | [router.md](docs/router.md) |
+| Does routing by prefix cache help real engines? | Yes, near capacity: 45% → 53% of turns in time, better in 8 of 8 pairs (Qwen3-4B, two replicas on one GPU). At a lower load there was no clear difference. The simulator overstated the gain about twofold | [prediction and result](artifacts/router/two_replicas_prediction.md) |
 | Does the canary judge real vLLM versions correctly? | Mostly. It passed 0.35.0 in 4 of 4 runs and stopped a slow setup in 2 of 2. It missed a vLLM bug that fails 1% of the calls in 3 of 4 runs, one of them after I improved the rule. Errors that rare need about 1,000 requests to the new version, not 300: a longer run caught it, after saying "passed" for a moment | [results](artifacts/router/real_canary.md) |
 | Can a custom CUDA kernel help? | 2.2–2.4× faster than the two kernels it fuses, but only 4% of prefill time | [fused_ops.md](docs/fused_ops.md) |
 
@@ -50,7 +51,7 @@ Real router code, engines that follow vLLM's scheduler step by step. For the eng
 
 | Question | Result | Details |
 |---|---|---|
-| Which replica should get a request? | With 8 replicas, prefix routing carries about a third more sessions than least-loaded, with 85% of turns in time. Two real replicas showed no clear latency difference | [router.md](docs/router.md) ([reproduce it](docs/router.md#reproduce)) |
+| Which replica should get a request? | With 8 replicas, prefix routing carries about a third more sessions than least-loaded, with 85% of turns in time. This is probably too high: on two real replicas the simulator overstated the gain about twofold | [router.md](docs/router.md) ([reproduce it](docs/router.md#reproduce)) |
 | Does that hold on other people's traffic? | Only partly. On two public traces with prompts of up to 126k tokens, counting uncached tokens instead of requests carries 12% and 5% more load, the same as llm-d's default rule. The GPU here is a whole H200, assumed and not measured; with twice its prefill speed the gain disappears in the noise | [results](artifacts/router/public_traces_simulated/README.md) |
 | What if an engine hangs but its health check passes? | Taken out after 23 s, its pod restarted after about 2.5 minutes, 1 of 261 requests lost (one run, Kubernetes in `kind`) | [router.md](docs/router.md) |
 | Is the official vLLM router better? | For production, yes. With its default threshold only 46% of turns finish within 15 s here, against 95% for mine; with a lower one it is 2–7 points behind a router tuned for this traffic. It is in Rust and never fell behind at 23,000 tokens/s, where one process of mine stops at about 5,000. Add a liveness probe that generates a token: it kept using a hung engine, also with real vLLM | [router.md](docs/router.md) |
@@ -94,7 +95,7 @@ Open http://127.0.0.1:8080. For a self-hosted model, HTTPS, monitoring and Kuber
 | Agent load benchmark | Implemented | Paired open-arrival replays of recorded turns |
 | Quantization, KV cache and speculation study | Implemented | Speed results must pass a quality gate |
 | Fused CUDA operator | Implemented | A vLLM graph pass inserts it; 4% less prefill time end to end |
-| Router for several vLLM replicas | Implemented | Its latency gain is shown in simulation only |
+| Router for several vLLM replicas | Implemented | Measured on two replicas that share one GPU; more replicas only in simulation |
 | vLLM on Kubernetes | Partial | Autoscaling and failures tested in `kind` with simulated engines, no GPU node |
 | Observability | Partial | Dashboards work; the vLLM panels have not been seen with vLLM data |
 | Answer evaluation | Partial | Blind LLM judges, no students or advisors |
