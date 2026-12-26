@@ -83,13 +83,13 @@ The new version gets a share of the turns but has no ready pod, so the old versi
 2. `Pending`: no free GPU node.
 3. Give up for now: `k scale deploy/vllm-canary --replicas=0` and set `ROUTER_CANARY_SHARE` to 0, or the alert stays.
 
-Go on with a rollout only when `router_canary_passed` is 1, on every router pod. It needs 300 attempts without a rollback and without clearly more failures than the old version, and a later failure can take it back. That finds large problems, not small ones: in simulation, of versions that fail 10% instead of 3%, 6% still passed; 5% instead of 1%, 23%; 3% instead of 1%, about 80%. Read the failure rates of both versions too.
+Go on with a rollout only when `router_canary_passed` is 1, on every router pod. It needs 300 attempts without a rollback and without clearly more failures than the old version, and a later failure can take it back. How sure that is depends on the attempts. In simulation with 5% of the traffic, of versions that fail 3% instead of 1%, 25% counted as passed after 300 attempts and none after 1,000; of 1.3% instead of 0%, 10% and none. Wait for 1,000 when rare errors matter.
 
 ## CanaryDoubtful
 
 Over the whole rollout the new version fails more often than the old one (an equally good version would look like this less than 5% of the time), but too rarely to be stopped. It keeps its share, so a few students still meet the errors. **Don't go on with the rollout.**
 
-1. Read what fails: `k logs -l app=vllm-canary --tail=-1 | grep -i error`. Errors that the old version's log never shows are a bug of the new one, however rare. A real vLLM failed about 1.3% of its calls this way ([the runs](../artifacts/router/real_canary.md)).
+1. Read what fails: `k logs -l app=vllm-canary --tail=-1 | grep -i error`. Errors that the old version's log never shows are a bug of the new one, however rare. A real vLLM failed about 1% of its calls this way ([the runs](../artifacts/router/real_canary.md)).
 2. A bug: `k scale deploy/vllm-canary --replicas=0`, set `ROUTER_CANARY_SHARE` to 0.
 3. The same errors on both versions: wait. With more attempts the doubt goes away by itself if the versions are equally good.
 
