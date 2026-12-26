@@ -40,12 +40,13 @@ def read_run(directory: Path) -> dict[str, Any]:
     with gzip.open(directory / "turns.jsonl.gz", "rt") as fh:
         turns = [json.loads(line) for line in fh]
     out, back = seconds_out(health, events["fail"])
-    # The replay starts a moment after "start", which is good enough for a window.
+    # The replay's own clock starts 2 to 3 s after "start". A turn that fails with its
+    # replica ends just before "begin" for that reason, and must not be missed.
     begin = events["fail"] - events["start"]
     failed = [t for t in turns if any(c["error"] for c in t["calls"])]
     hit = [
         float("inf") if t in failed else t["seconds"]
-        for t in turns if t["arrived_s"] + t["seconds"] >= begin and t["arrived_s"] < begin + WINDOW_S
+        for t in turns if t in failed or (t["arrived_s"] + t["seconds"] >= begin and t["arrived_s"] < begin + WINDOW_S)
     ]
     return {"known": bool(health), "out_after": out, "back_after": back, "turns": turns, "failed": failed, "hit": hit}
 
