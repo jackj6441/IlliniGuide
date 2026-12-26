@@ -13,6 +13,8 @@
 # The first round is for the answers, with n-gram speculation as deployed. The other
 # rounds time the steps without it: how many drafts are accepted hides the kernel.
 # SPECULATE=1 speculates in the timing rounds too, for the time per step.
+# ADVICE=DIR (made by scripts/icrn_agent_env.sh) also has the agent answer the student
+# conversations in backend/evaluation, all of them with the LLM; judge them with blind_pairs.
 # MATH=gsm8k_test.jsonl also asks those questions (scripts/math_eval.py).
 # Needs vLLM 0.35 with infra/vllm-patches/humming_awq_memory.patch, and an nvcc.
 set -uo pipefail
@@ -51,6 +53,12 @@ for round in $ROUNDS; do for variant in "$@"; do
     "$BENCH_PYTHON" -m scripts.agent_quality collect "$TRACE" "$OUT/trace_$variant.jsonl"
     "$BENCH_PYTHON" -m scripts.agent_quality collect "$CASES" "$OUT/cases_$variant.jsonl"
     [ -z "${MATH:-}" ] || "$BENCH_PYTHON" -m scripts.math_eval ask "$MATH" "$OUT/math_$variant.jsonl"
+    [ -z "${ADVICE:-}" ] || for set in dev heldout; do
+      # A long timeout: a fallback to the rules engine would hide the model.
+      env PYTHONPATH="$ADVICE/onnx" DATABASE_URL="sqlite:///$ADVICE/corpus.sqlite" EMBEDDING_BACKEND=onnx EMBEDDING_ONNX_DIR="$ADVICE/minilm" \
+        LLM_BACKEND=vllm_remote VLLM_BASE_URL=http://localhost:8000/v1 VLLM_MODEL="$MODEL" LLM_TOOLS=true LLM_TOOLS_ALL=true LLM_TIMEOUT_SECONDS=120 \
+        "$BENCH_PYTHON" -m scripts.ask_conversations "evaluation/conversations_$set.v1.json" "$OUT/advice_${set}_$variant.json" --parallel 4
+    done
   else
     "$BENCH_PYTHON" -m scripts.step_bench http://localhost:8000 "$OUT/steps.jsonl" --label "$variant" --seed "$round"
   fi
