@@ -1,6 +1,8 @@
-# Prediction: prefix routing against least-loaded on two real replicas, near capacity
+# Prefix routing against least-loaded on two real replicas, near capacity: prediction and result
 
-Written on 2026-12-26, **before** the measurement. Status: not measured yet.
+**Result: prefix routing helped.** 45% of turns within 15 s with least-loaded, 53% with prefix: +8.6 ± 3.4 points, better in all 8 pairs. The simulator had said +14 and got the size only roughly: on exactly these arrivals it gives +16, about twice the real gain. Details [at the end](#result).
+
+Everything between here and the result was written on 2026-12-26, before the measurement (in the branch: commits 331bcf7 and dcbd9ab).
 
 The first comparison on two real vLLM replicas ([two_real_replicas.md](two_real_replicas.md)) ran at 0.4 sessions/s, where nothing queued, and found no clear latency difference. The simulator says that this was the wrong load to look at.
 
@@ -36,3 +38,26 @@ The first comparison on two real vLLM replicas ([two_real_replicas.md](two_real_
 - All 8 repeats are published, whatever they say. A run that fails for a technical reason is repeated and mentioned.
 
 What could make it wrong: the two engines share one GPU, so the steps of each get longer when the other is busy too. The simulator takes their speed at 0.4 sessions/s as constant. If they slow down further, both policies are past capacity at 0.55 and the difference shrinks towards the last row.
+
+## Result
+
+2026-12-26, vLLM 0.19.1, Qwen3-4B-AWQ, two engines with 28,624 KV tokens each on one 16 GB slice of an H200, `scripts/router_near_capacity.sh`. No failed turns, no run repeated.
+
+| seed, repeat | least-loaded <= 15 s % | prefix <= 15 s % | difference | p50 s | cached prompt tokens % | the simulator, same arrivals, afterwards |
+|---|---:|---:|---:|---|---|---|
+| 0, 0 | 58.7 | 65.9 | +7.2 | 13.2 → 12.4 | 70 → 74 | 56 → 67 |
+| 0, 1 | 38.0 | 52.7 | +14.7 | 17.5 → 14.7 | 65 → 70 | 34 → 57 |
+| 1, 0 | 43.8 | 51.0 | +7.2 | 16.1 → 14.8 | 66 → 69 | 46 → 56 |
+| 1, 1 | 45.1 | 53.8 | +8.7 | 15.7 → 14.3 | 67 → 71 | 48 → 61 |
+| 2, 0 | 38.5 | 52.3 | +13.8 | 17.4 → 14.3 | 67 → 72 | 38 → 64 |
+| 2, 1 | 44.7 | 53.2 | +8.5 | 15.9 → 14.4 | 69 → 73 | 33 → 52 |
+| 3, 0 | 27.4 | 29.4 | +2.0 | 23.5 → 20.8 | 63 → 65 | 23 → 37 |
+| 3, 1 | 61.1 | 67.5 | +6.4 | 12.8 → 11.9 | 72 → 76 | 62 → 76 |
+| **mean** | **44.7** | **53.2** | **+8.6 ± 3.4** | **-1.8 ± 0.8** | 67 → 71 | 43 → 59 (+16 ± 5) |
+
+Against what was fixed in advance:
+
+- **Does prefix routing help on real engines?** Yes: the interval is above 0. The two repeats of a seed share their engines; with one value per seed, 4 instead of 8, it is +8.6 ± 5.2.
+- **Was the simulator right about the size?** By the rule above, yes, but barely: +8.6 lies between +8 and +20. That rule was too generous.
+
+**The stricter look, made afterwards:** the simulator with the same seeds. It meets least-loaded well (43 against 45% on average, at most 11 points off in a pair), and the cache hits too (4 points more with prefix, as measured). But it turns them into about twice the gain: +16 instead of +9 points. So its other gains for prefix routing, such as the one for 8 replicas, may be too large as well. I don't know the reason. One candidate: the two engines share a GPU, so time that one saves is partly used by the other; with a GPU for each replica the simulator could be nearer. That can't be tested here.
