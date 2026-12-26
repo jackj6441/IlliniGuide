@@ -138,6 +138,17 @@ class RelayResponse(StreamingResponse):
         self._status = "cancelled"
         self._waiting_since: float | None = None  # for the replica, not for a slow client
         self._client_reads = False
+        self._wait: asyncio.Timeout | None = None
+
+    @property
+    def replica(self) -> Replica:
+        return self._replica
+
+    def end_if_silent(self, now: float) -> None:
+        """Its replica is stalled. No other one can go on with half an answer, but the
+        client should know now, and not when its own timeout ends, if it has one."""
+        if self._wait and self._waiting_since and now - self._waiting_since > STALL_S:
+            self._wait.reschedule(0)
 
     def _pause(self) -> None:
         self._client_reads = True
@@ -163,10 +174,17 @@ class RelayResponse(StreamingResponse):
                 yield chunk
                 self._resume()
                 self._waiting_since = time.monotonic()
-                chunk = await anext(self._rest, None)
-                self._waiting_since = None
+                async with asyncio.timeout(None) as self._wait:
+                    chunk = await anext(self._rest, None)
+                self._waiting_since = self._wait = None
                 if chunk is not None:
                     self._replica.made_progress(time.monotonic())
+        except TimeoutError:
+            self._status, self._waiting_since = "stalled", None
+            if not (self.media_type or "").startswith("text/event-stream"):
+                raise  # closes the connection: the client sees that the body is not complete
+            yield b'data: {"error": {"message": "the model server stopped answering", "type": "ServiceUnavailable", "code": 503}}\n\ndata: [DONE]\n\n'
+            return
         except httpx.HTTPError as exc:
             self._status = "broken_stream"
             self._failed(self._replica, exc)
@@ -241,6 +259,8 @@ def create_app(
         if isinstance(error, httpx.ConnectError) or replica.failures >= MAX_FAILURES:
             set_health(replica, False)
 
+    relays: set[RelayResponse] = set()  # answers that have begun
+
     # Where a request failed first; None once it failed on a second replica too.
     suspects: OrderedDict[int, Replica | None] = OrderedDict()
 
@@ -297,6 +317,9 @@ def create_app(
             replica.out_until, replica.must_answer = time.monotonic() + EJECT_S, True
             metrics.stalls.labels(replica.url).inc()
             set_health(replica, False)
+        if stalled(replica) and not replica.healthy:
+            for relay in [r for r in relays if r.replica is replica]:
+                relay.end_if_silent(time.monotonic())
         if time.monotonic() < replica.out_until:
             return
         try:
@@ -505,19 +528,22 @@ def create_app(
             if upstream.status_code >= 500:
                 request_failed(replica, request=request)
             done = partial(finish, conversation=conversation, span=span, first_byte_s=time.monotonic() - sent_at, last_resort=last_resort, request=request)
-            return RelayResponse(upstream, first, rest, replica, done, partial(request_failed, request=request))
+            relay = RelayResponse(upstream, first, rest, replica, done, partial(request_failed, request=request))
+            relays.add(relay)
+            return relay
         if answer:
             return answer
         metrics.rejected.inc()
         return JSONResponse({"error": "no replica can take the request"}, 503, headers={"Retry-After": "2"})
 
     @app.get("/v1/models")
-    async def models() -> Response:
+    async def models(request: Request) -> Response:
+        headers = {k: v for k, v in request.headers.items() if k == "authorization"}
         tried: list[Replica] = []
         while (replica := picker.pick([], tried)) is not None:
             tried.append(replica)
             try:
-                answer = await http.get(f"{replica.url}/v1/models", timeout=2.0)
+                answer = await http.get(f"{replica.url}/v1/models", headers=headers, timeout=2.0)
             except httpx.HTTPError:  # the health check decides whether it is down
                 continue
             return Response(answer.content, answer.status_code, media_type="application/json")

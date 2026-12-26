@@ -17,6 +17,7 @@ import time
 import urllib.request
 
 URL = os.getenv("PROBE_URL", "http://localhost:8000")
+KEY = os.getenv("VLLM_API_KEY", "")  # the variable that vLLM itself reads
 STATE = os.getenv("PROBE_STATE", "/tmp/liveness.json")
 QUIET_S = float(os.getenv("PROBE_QUIET_S", "60"))
 ANSWER_S = float(os.getenv("PROBE_ANSWER_S", "20"))
@@ -25,7 +26,8 @@ TOKENS = re.compile(r"^vllm:(?:generation|prompt)_tokens_total(?:\{.*\})? (\S+)$
 
 def get(path: str, body: dict | None = None, timeout: float = 5) -> str:
     data = None if body is None else json.dumps(body).encode()
-    request = urllib.request.Request(URL + path, data, {"content-type": "application/json"})
+    headers = {"content-type": "application/json"} | ({"authorization": f"Bearer {KEY}"} if KEY else {})
+    request = urllib.request.Request(URL + path, data, headers)
     with urllib.request.urlopen(request, timeout=timeout) as answer:
         return answer.read().decode()
 

@@ -14,25 +14,36 @@
 
 Requests are sent for 60 s; a stop after 89 s means that the clients were still waiting then. These runs were made before a slowdown also had to be at least 0.2 s (`MIN_EXTRA_S`); every slow version here was slower by more than that.
 
-`python -m scripts.canary_drill odds`: the rule alone on random numbers, 300 rollouts per row, 5% share. First-byte times are log-normal (sigma 0.6). During the first "peak" requests both versions are 4 times slower and fail 10 points more.
+`python -m scripts.canary_drill odds`, 2026-12-25: the rule alone on random numbers, 300 rollouts per row. First-byte times are log-normal (sigma 0.6). During the first "peak" requests both versions are 4 times slower and fail 10 points more. "Share" is the part of the traffic that the new version gets.
 
-| old fails | new fails | new is slower | peak, requests | stopped within 300 attempts | within 500 | median attempts |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1% | 1% | 1x | – | 0% | 0% | – |
-| 3% | 3% | 1x | – | 1% | 2% | 325 |
-| 1% | 5% | 1x | – | 77% | 91% | 146 |
-| 3% | 10% | 1x | – | 94% | 100% | 96 |
-| 1% | 10% | 1x | – | 100% | 100% | 47 |
-| 1% | 30% | 1x | – | 100% | 100% | 10 |
-| 1% | 1% | 1.5x | – | 8% | 9% | 23 |
-| 1% | 1% | 2x | – | 99% | 100% | 21 |
-| 1% | 1% | 1x | 500 | 0% | 0% | – |
-| 1% | 1% | 1x | 1000 | 0% | 0% | – |
-| 1% | 1% | 1x | 1500 | 0% | 0% | – |
-| 1% | 1% | 1x | 4000 | 0% | 0% | – |
-| 1% | 10% | 1x | 1500 | 100% | 100% | 128 |
+| share | old fails | new fails | new is slower | peak, requests | stopped within 300 attempts | within 500 | median attempts |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 5% | 1% | 1% | 1x | – | 0% | 0% | – |
+| 5% | 3% | 3% | 1x | – | 0% | 1% | 342 |
+| 5% | 1% | 5% | 1x | – | 76% | 90% | 149 |
+| 5% | 3% | 10% | 1x | – | 92% | 99% | 111 |
+| 5% | 1% | 10% | 1x | – | 100% | 100% | 48 |
+| 5% | 1% | 30% | 1x | – | 100% | 100% | 12 |
+| 5% | 1% | 1% | 1.5x | – | 8% | 9% | 23 |
+| 5% | 1% | 1% | 2x | – | 99% | 100% | 21 |
+| 5% | 1% | 1% | 1x | 500 | 0% | 0% | – |
+| 5% | 1% | 1% | 1x | 1000 | 0% | 0% | – |
+| 5% | 1% | 1% | 1x | 1500 | 0% | 0% | – |
+| 5% | 1% | 1% | 1x | 4000 | 0% | 0% | – |
+| 5% | 1% | 10% | 1x | 1500 | 100% | 100% | 132 |
+| 20% | 1% | 1% | 1x | – | 0% | 0% | 23 |
+| 20% | 3% | 3% | 1x | – | 1% | 1% | 244 |
+| 20% | 7% | 7% | 1x | – | 0% | 1% | 456 |
+| 50% | 1% | 1% | 1x | – | 0% | 0% | – |
+| 50% | 3% | 3% | 1x | – | 0% | 0% | 60 |
+| 50% | 7% | 7% | 1x | – | 1% | 1% | 11 |
+| 20% | 1% | 10% | 1x | – | 100% | 100% | 73 |
+| 20% | 1% | 30% | 1x | – | 100% | 100% | 14 |
+| 50% | 1% | 10% | 1x | – | 71% | 87% | 158 |
+| 50% | 1% | 30% | 1x | – | 100% | 100% | 15 |
 
 Earlier versions of the rule:
 
 - 3 failures, and 5 points more than the old version, in a window of 50: stopped 24% of equally good versions at 1% failures and 96% at 3%, over 500 attempts (400 rollouts per row).
 - The binomial test with the last 500 attempts of the old version and the last 100 of the new one: with a peak of 500, 1,000, 1,500 and 4,000 requests it stopped 44%, 100%, 100% and 100% of equally good versions (300 rollouts each).
+- The binomial test over the same minutes, with the measured failure rate of the old version taken as exact. At a share of 5% it did as well as the rule above. At 50% the old version shows only about 100 attempts in that time, and equally good versions were stopped within 500 attempts in 12% (3% failures) and 29% (7% failures) of 300 rollouts, as a reviewer measured. The HTTP runs above were made with this rule.
