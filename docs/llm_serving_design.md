@@ -162,7 +162,7 @@ Notes and gotchas discovered during the first ICRN run (folded back into `docs/v
 - A few Prometheus metric names differ across vLLM versions; the snapshot script tolerates missing metrics rather than crashing.
 - Postgres is not running on ICRN by default. On the first end-to-end test, `get_course_profile` and `search_course_docs` failed with `psycopg.OperationalError`. The dispatcher's per-tool error isolation held: the request did not 500; the LLM was invoked with empty evidence; the grounding constraint in the system prompt made the model respond honestly with "insufficient information" instead of hallucinating. Wiring Postgres on ICRN (or switching to a local SQLite-shaped alternative for demo) is a separate task, not a C4 blocker.
 
-Target machine: **ICRN H200** (141 GB VRAM, free to UIUC students via https://jupyter.ncsa.illinois.edu/). Full step-by-step manual lives in `docs/vllm_setup.md`.
+Target machine: **ICRN H200** (141 GB VRAM in July 2026, a 16 GB slice since December; free to UIUC students via https://jupyter.ncsa.illinois.edu/). Full step-by-step manual lives in `docs/vllm_setup.md`.
 
 Verified baseline model: **`Qwen/Qwen2.5-7B-Instruct`**, FP16, no quantization, tensor parallel size 1 (vLLM default; no `--tensor-parallel-size` override), 8192-token maximum model length, and prefix caching enabled. Its weights are roughly 14 GB; `--gpu-memory-utilization 0.85` gives vLLM a roughly 120 GB total weights-and-cache budget on a 141 GB H200 allocation, not 120 GB of KV cache alone.
 

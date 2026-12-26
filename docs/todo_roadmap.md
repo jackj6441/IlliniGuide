@@ -2,16 +2,11 @@
 
 **Last reviewed:** 2026-12-24. What exists today, with evidence and limits: [status.md](status.md). The July plan is in the [archive](archive/roadmap_2026-07.md).
 
-## Prepared, waiting for GPU time
-
-| Work | Done when |
-|---|---|
-| FP8 activations for the INT4 model | [inference report](inference_optimization_report.md) says how much faster prefill gets and whether the answers change |
-
 ## Planned
 
 | Work | Why |
 |---|---|
+| vLLM 0.35 with FP8 activations in the deployment | 92% of turns in time instead of 28% at 0.3 sessions/s ([linear_kernels.md](linear_kernels.md)). Waits for [PR 68304](https://github.com/vllm-project/vllm/pull/68304) to be released; then a canary |
 | Student or advisor ratings of answers | All quality scores so far come from LLM judges |
 
 ## Decided against

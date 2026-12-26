@@ -47,3 +47,10 @@ def test_only_turns_of_both_runs_in_the_window_count_and_a_failure_never_ends(tm
     _write(tmp_path / "b", [(1, 5, 1, None), (2, 60, 8, None), (3, 70, 9, None), (4, 80, 1, "failed")])
     text = compare_same_turns([(n, read_turns(tmp_path / n, 60, 100)) for n in "ab"], slo_s=15)
     assert "| 0.2 | b | 3 (4 / 3) | 12.0 → 9.0 | -3.0 | 67 → 67 | +0 |" in text
+
+
+def test_only_the_loads_that_both_runs_measured_are_compared() -> None:
+    base, other = _run("x", [10.0], session_rates=[0.2, 0.3]), _run("x", [8.0])
+    assert compare([base, other]).count("sessions/s**") == 1
+    with pytest.raises(ValueError, match="no load in common"):
+        compare([_run("x", [10.0], session_rates=[0.3]), other])

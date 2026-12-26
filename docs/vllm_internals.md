@@ -54,6 +54,17 @@ API 和引擎分属两个进程，分词和 JSON 处理不会挡住 GPU 循环�
 
 **本项目里看到的**：0.3 sessions/s 时前一个比值是 57–60%；同样到达序列的仿真按 “每个请求一次” 计算是 68–70%。我一开始把前者当成 cache 被淘汰的证据，结论下得过头。
 
+**换一种淘汰策略值得吗？（SIMULATED，决定不做）** vLLM 用的是 LRU：一段只用过一次的长 prompt，也能把反复用到的对话历史挤走。常见的改法是优先留下被命中过的块。动手改 vLLM 之前先算了上限：
+
+| 检验 | 结果 |
+|---|---|
+| 只模拟 cache，公开的 agent 流量（Mooncake），25k tokens 的 KV | 命中率 24% → 32%，和预知未来的最优策略（Belady，32.5%）几乎一样 |
+| 同上，KV 大于约 400k tokens | 没有差别 |
+| 连排队和 decode 一起模拟，公开流量 | 达标率最多 +2 点 |
+| 同上，本项目自己的流量 | 达标率 **−1 到 −4 点** |
+
+命中率好看，turn 却不变快。同一个仿真里，0.3 sessions/s 的达标率是 45%：KV 翻倍升到 68%，再大到十倍也不再涨；prefill 快 30% 升到 81%。显存加不了，所以下一步去看矩阵乘法的 kernel，见 [inference report](inference_optimization_report.md)。
+
 ## 3. 抢占：便宜地丢，昂贵地算
 
 `_preempt_request` 释放所有块，把 `num_computed_tokens` 清零，再放回 waiting 的**最前面**。已经生成的 token 保留，但 KV 要重算（recompute）。
