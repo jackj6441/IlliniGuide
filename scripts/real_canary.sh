@@ -55,7 +55,7 @@ for seed in $SEEDS; do for variant in "$@"; do
   (cd "$REPO/backend" && "$VENV/bin/python" -m scripts.agent_bench replay "$TRACE" --base-url http://localhost:9000 --session-rate "$RATE" --duration "$DURATION" --ramp 5 \
     --repeats 1 --seed "$seed" --timeout 30 --label "$variant" --output-dir "$dir") > "$dir/run.log" 2>&1
   kill $watcher; grep "^rate" "$dir/run.log" | cut -c1-120 || echo "replay FAILED"
-  curl -s localhost:9000/metrics | grep "^router_" > "$dir/router_metrics.txt"; grep -E "canary_(active|passed|rollbacks_total|missed_total)" "$dir/router_metrics.txt"
+  curl -s localhost:9000/metrics | grep "^router_" > "$dir/router_metrics.txt"; grep -E "canary_(active|passed|doubtful|rollbacks_total|missed_total)" "$dir/router_metrics.txt"
   grep -i "canary" "$dir/router.log" | tail -n 2
   end "$router"; router=; end "$new"; new=
 done; done

@@ -124,6 +124,27 @@ def test_it_passes_only_after_enough_attempts() -> None:
     assert not canary.passed
 
 
+def test_rare_failures_that_only_the_new_version_has_are_no_pass() -> None:
+    """A real vLLM with a known bug: 5 of 353 attempts failed, 0 of 651 on the old one.
+    No 100 attempts in a row were bad enough to stop it, and it was called passed."""
+    canary = Canary(0.35)
+    for i in range(1, 1005):
+        new = i % 20 < 7
+        assert not canary.record(CANARY if new else STABLE, not (new and i % 200 == 1), 0.1, str(i).encode())
+    assert canary.judged > ENOUGH and canary.doubtful and not canary.passed
+    for i in range(6):  # the old version turns out to fail as often
+        canary.record(STABLE, False, None, f"old {i}".encode())
+    assert canary.passed and not canary.doubtful
+
+
+def test_a_single_failure_is_no_doubt_and_one_bad_client_is_one_failure() -> None:
+    canary = Canary(0.05)
+    for i in range(20 * (ENOUGH + 100)):
+        bad = i % 2000 == 0 and i > 0  # further apart than the window
+        canary.record(STABLE if i % 20 else CANARY, not bad, 0.1, b"same" if bad else str(i).encode())
+    assert len(canary.failures[CANARY]) == 1 and canary.passed
+
+
 def test_one_client_that_repeats_a_bad_request_counts_once() -> None:
     canary = Canary(1)
     assert not any(canary.record(CANARY, False, None, b"same") for _ in range(50))

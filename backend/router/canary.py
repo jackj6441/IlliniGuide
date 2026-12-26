@@ -8,6 +8,12 @@ version since the oldest one of the new version that still counts. With a window
 500 for the old version, it forgot a load peak that the new one, with its 5% share,
 still remembered: equally good versions were stopped after every peak.
 
+"Stop" and "pass" need different evidence. Failures of 1% rarely stand out among the last
+100 attempts, and a real vLLM with a known bug was called passed twice that way, with
+all ten failures on the new version. So ``passed`` looks at the whole rollout, and a
+version that fails more often than the old one there is ``doubtful``: it keeps its
+share and a person decides.
+
 What this can see: failures, refused requests, hangs, a much slower first byte.
 What it can't: an answer that is fast and wrong. That is the job of
 ``scripts.upgrade_gate``, before the rollout.
@@ -33,6 +39,10 @@ MIN_FAILURES = 3
 # margin ("5 points worse") stopped 96% of equally good versions within 500 attempts
 # at 3% failures: the check runs after every attempt, so chance gets many tries.
 MAX_CHANCE = 0.0003
+# Below this chance, over the whole rollout, it has not passed either. Far less strict
+# than MAX_CHANCE: a wrong doubt costs a look at the logs, a wrong stop costs the rollout.
+DOUBT_CHANCE = 0.05
+MIN_DOUBT_FAILURES = 2  # with 5% of the traffic, a single failure is already below it
 MIN_FAILURE_RATE = 0.01  # so many are never a reason to stop
 MIN_TIMES = 20
 MAX_SLOWDOWN = 2.0  # of the median time to the first byte
@@ -83,6 +93,9 @@ class Canary:
     # no counterpart: a peak before such a gap would look like the new version's fault.
     up: bool = True
     results: dict[str, deque[Attempt]] = field(default_factory=_results)
+    # The whole rollout, for ``passed``: attempts, and the conversations that failed.
+    attempts: dict[str, int] = field(default_factory=lambda: {STABLE: 0, CANARY: 0})
+    failures: dict[str, set[bytes | int]] = field(default_factory=lambda: {STABLE: set(), CANARY: set()})
     _number: int = 0
 
     def __post_init__(self) -> None:
@@ -91,8 +104,19 @@ class Canary:
 
     @property
     def passed(self) -> bool:
-        """Not stopped, and seen often enough for that to mean something."""
-        return bool(self.share) and not self.stopped and self.judged >= ENOUGH
+        """Seen often enough, not stopped, and not failing more often than the old one.
+        A failure after this can take it back."""
+        return bool(self.share) and not self.stopped and self.judged >= ENOUGH and not self.doubtful
+
+    @property
+    def doubtful(self) -> bool:
+        """More failures over the whole rollout than an equally good version would have,
+        but not enough to stop it."""
+        new, old = len(self.failures[CANARY]), len(self.failures[STABLE])
+        tried, old_tried = self.attempts[CANARY], self.attempts[STABLE]
+        if self.stopped or self.judged < ENOUGH or new < MIN_DOUBT_FAILURES or new * old_tried <= old * tried:
+            return False
+        return chance_if_equal(new, tried, old, old_tried) < DOUBT_CHANCE
 
     @staticmethod
     def conversation(body: dict[str, Any]) -> bytes:
@@ -121,6 +145,10 @@ class Canary:
         if not ok and conversation and any(not worked and conversation == other for worked, _, other, _ in self.results[group]):
             return ""
         self._number += 1
+        if ok or not conversation or conversation not in self.failures[group]:
+            self.attempts[group] += 1
+        if not ok:
+            self.failures[group].add(conversation or self._number)
         self.results[group].append((ok, first_byte_s, conversation, self._number))
         new, old = self.results[CANARY], self.results[STABLE]
         since = new[0][3] if new else self._number

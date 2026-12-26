@@ -15,7 +15,8 @@ ROUTER_CANARY_REPLICAS (or ROUTER_CANARY_DISCOVER) with ROUTER_CANARY_SHARE=0.05
 sends 5% of the agent turns to a new version until router/canary.py stops it.
 The decision is kept in memory: a restarted router tries the canary again.
 "Not stopped" can also mean "never tested", so router_canary_passed turns 1 only
-after enough attempts, and router_canary_missed_total counts the turns that the old
+after enough attempts without more failures than the old version (else
+router_canary_doubtful is 1), and router_canary_missed_total counts the turns that the old
 version answered because the new one was not up.
 
 ROUTER_MAX_INFLIGHT=10 answers 429 when every replica has that many requests, but
@@ -104,7 +105,8 @@ class Metrics:
             buckets=(0.1, 0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 60), registry=self.registry,
         )
         self.canary = Gauge("router_canary_active", "1 while the new version gets its share.", registry=self.registry)
-        self.passed = Gauge("router_canary_passed", "1 once the new version had enough attempts and was not stopped.", registry=self.registry)
+        self.passed = Gauge("router_canary_passed", "1 once the new version had enough attempts, was not stopped and does not fail more often than the old one.", registry=self.registry)
+        self.doubtful = Gauge("router_canary_doubtful", "1 while the new version fails more often than the old one, but not enough to stop it.", registry=self.registry)
         self.missed = Counter("router_canary_missed_total", "Requests of the canary share that the old version got: no canary was up.", registry=self.registry)
         self.rollbacks = Counter("router_canary_rollbacks_total", "The new version was stopped.", registry=self.registry)
         self.inflight = Gauge("router_inflight", "Requests in flight.", ("replica",), registry=self.registry)
@@ -415,6 +417,7 @@ def create_app(
         elif waited_s is not None:
             reason = canary.record_left(version, waited_s, conversation)
         metrics.passed.set(canary.passed)
+        metrics.doubtful.set(canary.doubtful)
         if reason:
             log.warning(json.dumps({"canary": "rolled back", "reason": reason}))
             metrics.canary.set(0)
