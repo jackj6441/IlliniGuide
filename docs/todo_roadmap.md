@@ -6,7 +6,6 @@
 
 | Work | Done when |
 |---|---|
-| Real engines that hang, die or lose their engine process, behind this router and the official one | [router.md](router.md), section 5 |
 | FP8 activations for the INT4 model | [inference report](inference_optimization_report.md) says how much faster prefill gets and whether the answers change |
 
 ## Planned
