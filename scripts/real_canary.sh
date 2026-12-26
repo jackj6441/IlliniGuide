@@ -24,9 +24,11 @@ trap 'end "$router"; end "$new"; end "$old"' EXIT
 for port in 8000 8100 9000; do curl -s -m 2 localhost:$port/health > /dev/null && { echo "port $port is in use" >&2; exit 3; }; done
 
 serve() {  # serve PORT VENV [flags]: sets $started; a start can fail when memory is tight
-  local port=$1 venv=$2; shift 2
+  local port=$1 venv=$2 nvcc; shift 2
+  # torch.compile calls nvcc for flags that it has not compiled before.
+  nvcc=$(command -v nvcc || find "$venv"/lib/python3*/site-packages/nvidia -name nvcc -path '*/bin/*' | head -n 1)
   for _ in 1 2 3; do
-    PATH="$venv/bin:$PATH" setsid "$venv/bin/vllm" serve "$MODEL" --host 127.0.0.1 --port "$port" --max-model-len 12288 --gpu-memory-utilization 0.45 --max-num-seqs 32 \
+    PATH="$venv/bin:$(dirname "$nvcc"):$PATH" setsid "$venv/bin/vllm" serve "$MODEL" --host 127.0.0.1 --port "$port" --max-model-len 12288 --gpu-memory-utilization 0.45 --max-num-seqs 32 \
       --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 "$@" >> "$OUT/server$port.log" 2>&1 < /dev/null &
     started=$!
     while kill -0 $started 2>/dev/null; do curl -sf -m 2 localhost:$port/health > /dev/null && return 0; sleep 1; done
