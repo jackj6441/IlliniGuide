@@ -12,7 +12,7 @@ A small router in front of several vLLM replicas. It hashes each prompt in 512-c
 - **Against existing routers** (their rules re-implemented in the same simulation): equal to production-stack's `loadaware`, slightly ahead of llm-d's default weights. End to end against the official `vllm-router` (simulated engines), its defaults put 46% of turns within 15 s against 95%, since they balance only above a gap of 64 requests. With that threshold lowered (one guess) it is 2 ± 1 points behind at the lower load and 7 ± 3 at the higher one, where this router was tuned and that one was not. Use one of those in production; this one exists to be understood.
 - **On traffic that is not mine** (two public Mooncake traces, prompts up to 126k tokens, simulated whole H200s): counting requests is not enough. A new policy that counts uncached tokens carries 12 ± 5% and 5 ± 4% more load than mine, as much as llm-d's weights, and lowers the p99 of the first token from 7.4 s to 4.5 and 3.7 s. On my own traffic the two are equal. Its first version won on the public traces and collapsed on mine. The gain depends on the assumed GPU: with twice the prefill speed the capacity is the same within the noise (4 ± 5% and 2 ± 3%). Past capacity the new policy is worse.
 - **When it does not help:** under overload, with few replicas, or when prefill is cheap (+3 points at twice the prefill speed, 4 replicas).
-- **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. The replica must produce a token before it gets traffic again.
+- **Hung engine:** when vLLM hangs, `/health` still answers 200, so the router watches for tokens instead. In kind with simulated engines it took the hung replica out after 23 s, a liveness probe restarted the pod after about 2.5 minutes, and 1 of 261 requests failed. With two real vLLM replicas it lost 1–2 of about 110 turns per run and the official router 4–5; when a replica dies outright the two are equal. The replica must produce a token before it gets traffic again.
 - **Canary:** a share of the agent turns goes to a new vLLM version, compared with the old one over the same minutes by Fisher's exact test. A review showed that my first windows did not cover the same minutes: after a load peak they stopped up to 100% of equally good versions, now 0% (300 simulated rollouts per case). With simulated engines a version that fails 30% of its requests was stopped within 13 s and a hung one after 23 s; an equally good one was kept, also while one client repeated a bad request 116 times. A version so slow that clients give up took 88 s. It cannot see answers that are fast and wrong.
 - **Overload:** above 10 requests per replica the router refuses *new* agent turns at once, and the app uses its rules engine; later calls of a turn are never refused. On one real replica at 0.3 sessions/s, more than it can hold, turns answered by the model within 15 s rose from 25% to 72% (simulated beforehand: 26 to 75%); with several replicas this is only simulated.
 - **Kubernetes:** scaling, a killed pod and lost metrics were tested the same way. With two router pods, killing one with `kill -9` (8 requests in flight) and a rolling update lost 0 of 1,797 calls, because the client chooses its pod by conversation and retries what has not answered yet.
@@ -321,6 +321,28 @@ vLLM 默认每个 token 发一个 SSE 事件，路由器每个都要转发，所
 - round-robin 明显更差：decode 每次比 least-loaded 多 0.38 ± 0.08 s，因为请求分布不均，而且被重复的 prefill 打断。
 - 完整的表：[two_real_replicas.md](../artifacts/router/two_real_replicas.md)。
 - 两个引擎抢同一块 GPU，所以这里**没有**测到“加副本能加吞吐”。8 副本 +20 点的结论仍然只来自仿真。
+
+### 弄坏其中一个副本
+
+`scripts/router_failures.sh`：同样的两个真实 vLLM，0.3 sessions/s，每次 150 秒、104–119 个 turn，第 40 秒弄坏一个副本，60 秒后恢复。客户端等 30 秒没有新内容就放弃。每个 seed 里各路由器收到同样的到达，先后顺序轮换。官方的 `vllm-router` 用调低过的均衡阈值，和第 4 节一样。
+
+| 故障 | 路由器 | 每次失败的 turn | 失败的用户等了多久 | 多久后不再送流量 |
+|---|---|---|---:|---:|
+| **引擎卡死**，`/health` 仍是 200 | 官方 | 5、5、4 | 30–43 s | 一直没有移出 |
+| | 这个，改动前 | 2、3、2 | 31–39 s | 20–22 s |
+| | **这个，现在** | **2、1、2** | **22–31 s**，收到明确的错误 | 22 s |
+| 整个副本被 `SIGKILL` | 官方 | 2、3、4 | – | – |
+| | 这个 | 2、2（只有两次） | – | 1–2 s |
+| 只杀引擎进程 | 官方 | 3、2（只有两次） | – | – |
+| | 这个 | 2、2（只有两次） | – | 1 s |
+
+- **只有卡死时有差别。** 官方路由器在卡死近 30 秒后仍把新 turn 送过去（失败的 turn 里有第 63 和第 68 秒才到达的），因为它只看 `/health`。这个路由器看的是 token。
+- **副本真的死掉时，两者一样**：每次 2–4 个，都是当时正在生成的请求。已经发给客户端的文字不能悄悄重来，所以这几个谁也救不了。
+- **第三种不需要路由器帮忙**：引擎进程被杀后，vLLM 的 API server 自己退出，请求收到 “EngineCore encountered an issue”，Kubernetes 会重启容器。
+- **现在的版本多做了一件事**：副本被判为卡死时，立刻结束还开着的流，返回 503。失败的 turn 数没有可靠的变化（2.3 → 1.7 个），但用户早约 9 秒知道，应用可以改用规则引擎。
+- **不能说明的**：两个副本共用一块 GPU，坏掉一个时另一个变快，所以这里看不出容量损失。每次只有几个失败，1 个的差别没有意义。有几次副本重启失败（两个引擎挤在 16 GB 里，PyTorch 报显存相关的内部错误），脚本会再试。
+
+数据：[real_engine_faults.md](../artifacts/router/real_engine_faults.md)。
 
 ## 6. Kubernetes（kind，模拟引擎）
 
