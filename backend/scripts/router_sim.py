@@ -36,6 +36,20 @@ BASELINE = "least_loaded"  # what a normal load balancer can do
 Trace = list[dict[str, Any]]
 
 
+class KnownReplica(Replica):
+    """For the policy "known": prefix, but told what the engine has cached, and not
+    guessing. The most that vLLM's KV cache events could give a router."""
+
+    real = 0
+
+    def matched(self, chain: Any) -> int:
+        return min(self.real, len(chain))
+
+
+def cached_blocks(engine: Engine, chain: list[bytes]) -> int:
+    return next((n for n, block in enumerate(chain) if block not in engine.refs and block not in engine.idle), len(chain))
+
+
 def chars_per_token(trace: Trace) -> float:
     calls = [call for session in trace for turn in session["turns"] for call in turn]
     return sum(len(prompt_text(c["request"])) for c in calls) / sum(c["prompt_tokens"] for c in calls)
@@ -48,11 +62,12 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
     ratio = chars_per_token(trace)
     engine_block = round(BLOCK_TOKENS * ratio)
     # Router pods share nothing: each remembers and counts only its own requests.
-    views = [[Replica(str(n), int(settings.kv_tokens * ratio / BLOCK_CHARS)) for n in range(replicas)] for _ in range(routers)]
+    known = choice == "known"
+    views = [[(KnownReplica if known else Replica)(str(n), int(settings.kv_tokens * ratio / BLOCK_CHARS)) for n in range(replicas)] for _ in range(routers)]
     # "prefix:1.1" sets the load factor, "work:3000" the tokens a request in flight counts for.
     policy, _, value = choice.partition(":")
     other = OTHERS.get(policy)
-    pickers = [Picker(view, "prefix" if other else policy, **({"request_weight": float(value) * ratio / BLOCK_CHARS} if policy == "work" and value else {"load_factor": float(value)} if value else {})) for view in views]
+    pickers = [Picker(view, "prefix" if other or known else policy, **({"request_weight": float(value) * ratio / BLOCK_CHARS} if policy == "work" and value else {"load_factor": float(value)} if value else {})) for view in views]
     entry = random.Random(f"entry-{rate}-{repeat}")  # a Service picks a pod at random
 
     # Halfway pod 0 dies. With others left they take over; alone, it comes back at
@@ -170,6 +185,9 @@ def simulate(trace: Trace, choice: str, replicas: int, rate: float, duration: fl
             name, conversation, chain, seq = value
             pod = router_for(conversation, now)
             targets, picker = views[pod], pickers[pod]
+            if known:
+                for replica, engine in zip(targets, engines, strict=True):
+                    replica.real = cached_blocks(engine, seq.chain) * engine_block // BLOCK_CHARS
             chosen_target = targets[other(targets, engines, chain, name, next(asked))] if other else picker.pick(chain)
             assert chosen_target is not None
             target, n = chosen_target, targets.index(chosen_target)
@@ -220,7 +238,7 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=600)
     parser.add_argument("--ramp", type=float, help="seconds left out at both ends (default: a sixth)")
     parser.add_argument("--repeats", type=int, default=5)
-    parser.add_argument("--policies", default=",".join(POLICIES), help=f"also {', '.join(OTHERS)}: see scripts/other_routers.py")
+    parser.add_argument("--policies", default=",".join(POLICIES), help=f"also known (prefix with the real cache contents) and {', '.join(OTHERS)}: see scripts/other_routers.py")
     parser.add_argument("--first-repeat", type=int, default=0, help="a repeat is a new set of arrivals: tune on others than you report")
     parser.add_argument("--kv-tokens", type=int, default=Settings.kv_tokens)
     parser.add_argument("--workers", type=int, default=4)

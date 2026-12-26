@@ -57,6 +57,11 @@ def test_the_rules_of_other_routers() -> None:
     assert simulate(_trace(), "llmd", 2, 0.4, 120, 1, Settings())["turns"] > 0
 
 
+def test_the_real_cache_contents_tell_no_more_than_the_guess() -> None:
+    guess, known = (simulate(_trace(), p, 4, 1.2, 200, 1, Settings()) for p in ("prefix", "known"))
+    assert known["turns"] and abs(known["hit"] - guess["hit"]) < 5
+
+
 def test_two_routers_need_a_sticky_entry() -> None:
     def hit(**more) -> float:
         return simulate(_trace(), "prefix", 4, 1.2, 200, 1, Settings(), **more)["hit"]
