@@ -49,7 +49,11 @@ def differences(base: Sequence[Level], other: Sequence[Level], read: Callable[[L
 
 def compare(results: Sequence[dict[str, Any]]) -> str:
     base = results[0]
-    keys = ("session_rates", "duration_s", "ramp_s", "think_s", "seed", "slo_s", "natural_length")
+    # Runs may have measured different loads: the arrivals of one do not depend on the others.
+    rates = [r for r in base["config"]["session_rates"] if all(r in result["config"]["session_rates"] for result in results)]
+    if not rates:
+        raise ValueError("these runs have no load in common")
+    keys = ("duration_s", "ramp_s", "think_s", "seed", "slo_s", "natural_length")
     for result in results[1:]:
         if any((result["config"].get(k) or 0) != (base["config"].get(k) or 0) for k in keys):
             raise ValueError(f"{result['label']} did not replay the same sessions as {base['label']}")
@@ -57,7 +61,7 @@ def compare(results: Sequence[dict[str, Any]]) -> str:
         if any(k in result and k in base and result[k] != base[k] for k in ("model", "trace_sha")):
             raise ValueError(f"{result['label']} used another model or trace than {base['label']}")
     rows = []
-    for rate in base["config"]["session_rates"]:
+    for rate in rates:
         rows += [f"**{rate:g} sessions/s**", "", f"| config | turns | errors | {' | '.join(COLUMNS)} | prompt cached % | acceptance % | external hit % | KV tokens used max % |",
                  "|---|---:|---:|" + "---:|" * (len(COLUMNS) + 4)]
         same = [[lv for lv in result["levels"] if lv["session_rate"] == rate] for result in results]
