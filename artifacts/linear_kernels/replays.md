@@ -27,3 +27,18 @@ Qwen3-14B-AWQ on a 16 GB slice of an H200, `--max-num-seqs 32`, n-gram speculati
 | humming_f16 | 95.3% | 95.4% | 0 | 1 | +0.1 ± 0.1 | 1.00 | 92% | 194 |
 | humming_fp8 | 95.3% | 95.5% | 10 | 12 | +0.2 ± 0.7 | 0.83 | 29% | 195 |
 | humming_int8 | 95.3% | 94.6% | 21 | 12 | -0.7 ± 0.9 | 0.16 | 9% | 187 |
+
+## Recorded calls, greedy; share of calls with the same result as 0.35.0 machete
+
+Tool columns: calls in which either side used a tool. Text column: the other calls. Two rounds, each with a new server start.
+
+| candidate | round | tool calls | same tool % | same arguments % | texts | same text % |
+|---|---:|---:|---:|---:|---:|---:|
+| humming_f16 | 2 | 129 | 99.2 | 96.9 | 139 | 92.1 |
+| humming_fp8 | 1 | – | 92.3 | 67.7 | – | 26.8 |
+| humming_fp8 | 2 | 130 | 93.1 | 70.0 | 138 | 28.3 |
+| humming_int8 | 1 | – | 93.1 | 61.1 | – | 10.9 |
+| humming_int8 | 2 | 131 | 92.4 | 55.0 | 137 | 10.9 |
+| humming_f16 | 1 | – | 99.2 | 98.4 | – | 89.2 |
+
+60 labelled questions: the right tool 55 times for all four; of the 40 searches, all filters right 38 (machete, humming_f16, humming_fp8) and 39 (humming_int8).

@@ -5,7 +5,7 @@
 
 The questions are public (github.com/openai/grade-school-math, MIT) and have one
 right number. They say nothing about course advice. They show damage that 60
-labelled questions of our own are too few to show: 1,319 pairs resolve about 2 points.
+labelled questions of our own are too few to show: with 1,319 pairs the interval is about one point wide on each side.
 """
 
 from __future__ import annotations
