@@ -37,23 +37,23 @@ SCENARIOS: dict[str, dict[str, str]] = {
 PORT = 19100
 
 
-def odds(old: float, new: float, slow: float, peak: int = 0, attempts: int = 500, runs: int = 300) -> str:
+def odds(old: float, new: float, slow: float, peak: int = 0, share: float = 0.05, attempts: int = 500, runs: int = 300) -> str:
     """How often, and how soon, a version with these properties is stopped. During the
     first ``peak`` requests both versions are 4 times slower and fail 10 points more."""
-    stopped = []
+    stopped, every = [], round(1 / share)
     for seed in range(runs):
-        rng, canary = random.Random(seed), Canary(0.05)
-        for n in range(attempts * 20):
-            group = STABLE if n % 20 else CANARY
+        rng, canary = random.Random(seed), Canary(share)
+        for n in range(attempts * every):
+            group = STABLE if n % every else CANARY
             rate, factor = (new, slow) if group == CANARY else (old, 1.0)
             if n < peak:
                 rate, factor = rate + 0.1, factor * 4
             if canary.record(group, rng.random() > rate, rng.lognormvariate(1, 0.6) * factor):
-                stopped.append(n // 20 + 1)
+                stopped.append(n // every + 1)
                 break
     after = sorted(stopped)[len(stopped) // 2] if stopped else "–"
     early = sum(n <= ENOUGH for n in stopped)
-    return f"| {100 * old:g}% | {100 * new:g}% | {slow:g}x | {peak or '–'} | {100 * early / runs:.0f}% | {100 * len(stopped) / runs:.0f}% | {after} |"
+    return f"| {100 * share:g}% | {100 * old:g}% | {100 * new:g}% | {slow:g}x | {peak or '–'} | {100 * early / runs:.0f}% | {100 * len(stopped) / runs:.0f}% | {after} |"
 
 
 async def ready(client: httpx.AsyncClient, url: str) -> None:
@@ -155,11 +155,13 @@ def main() -> None:
     if args.command == "run":
         asyncio.run(run(args))
         return
-    print(f"| old fails | new fails | new is slower | peak, requests | stopped within {ENOUGH} attempts | within 500 | median attempts |\n|---:|---:|---:|---:|---:|---:|---:|")
+    print(f"| share | old fails | new fails | new is slower | peak, requests | stopped within {ENOUGH} attempts | within 500 | median attempts |\n|---:|---:|---:|---:|---:|---:|---:|---:|")
     cases = [(0.01, 0.01, 1), (0.03, 0.03, 1), (0.01, 0.05, 1), (0.03, 0.1, 1), (0.01, 0.1, 1), (0.01, 0.3, 1), (0.01, 0.01, 1.5), (0.01, 0.01, 2)]
     cases += [(0.01, 0.01, 1, peak) for peak in (500, 1000, 1500, 4000)] + [(0.01, 0.1, 1, 1500)]
+    cases += [(rate, rate, 1, 0, share) for share in (0.2, 0.5) for rate in (0.01, 0.03, 0.07)]
+    cases += [(0.01, new, 1, 0, share) for share in (0.2, 0.5) for new in (0.1, 0.3)]
     with ProcessPoolExecutor(3) as pool:
-        for row in pool.map(odds, *zip(*((*case, 0)[:4] for case in cases))):
+        for row in pool.map(odds, *zip(*((*case, 0, 0.05)[:5] if len(case) == 3 else (*case, 0.05)[:5] for case in cases))):
             print(row, flush=True)
 
 

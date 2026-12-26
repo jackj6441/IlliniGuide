@@ -70,7 +70,7 @@ API 和引擎分属两个进程，分词和 JSON 处理不会挡住 GPU 循环�
 `_preempt_request` 释放所有块，把 `num_computed_tokens` 清零，再放回 waiting 的**最前面**。已经生成的 token 保留，但 KV 要重算（recompute）。
 它的块刚被放进 free 队列，如果很快又轮到它，prefix cache 可能还能救回一部分。
 
-**本项目里看到的**：Qwen3-8B、64 个并发时有 82 次抢占，首 token 中位数 3.8 s。把 KV 量化成 FP8 后，同样显存放下 2.3 倍的 token，抢占归零，吞吐 +32%。
+**本项目里看到的**：Qwen3-8B、64 个并发时有 82 次抢占，首 token 中位数 3.8 s。把 KV 量化成 FP8 后，KV 能放下 2.3 倍的 token（8 位存储占 2 倍，其余是启动时多分到的 0.6 GiB），抢占归零，吞吐 +32%。
 
 ## 4. Async scheduling：不等采样结果就排下一步
 

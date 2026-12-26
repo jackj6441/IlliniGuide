@@ -95,7 +95,7 @@ vllm serve <block-FP8 model> --compilation-config '{"cudagraph_capture_sizes": [
 
 质量检查（50 个真实 RAG prompt，temperature 0，参照为 off）：
 
-| 并发 | 开 vs 关：完全一致 | 关 vs 关：完全一致 | 引用正确的课程（开 / 关） |
+| 并发 | 开 vs 关：完全一致 | 关 vs 关：完全一致 | 提到所问的课程（开 / 关） |
 |---:|---:|---:|---:|
 | 1 | 100% | 100% | 100% / 100% |
 | 16 | 86% | 90% | 100% / 100% |
