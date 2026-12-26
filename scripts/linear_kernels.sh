@@ -12,6 +12,7 @@
 # answers, so each variant answers the recorded calls and the labelled questions too.
 # The first round is for the answers, with n-gram speculation as deployed. The other
 # rounds time the steps without it: how many drafts are accepted hides the kernel.
+# SPECULATE=1 speculates in the timing rounds too, for the time per step.
 # MATH=gsm8k_test.jsonl also asks those questions (scripts/math_eval.py).
 # Needs vLLM 0.35 with infra/vllm-patches/humming_awq_memory.patch, and an nvcc.
 set -uo pipefail
@@ -33,7 +34,7 @@ stop() { [ -n "$server" ] && kill -- "-$server" 2>/dev/null; for _ in $(seq 40);
 trap stop EXIT
 for round in $ROUNDS; do for variant in "$@"; do
   flags=() activations= speculation=()
-  [ "$round" = 1 ] && speculation=(--speculative-config "$NGRAM")
+  [ "$round" = 1 ] || [ -n "${SPECULATE:-}" ] && speculation=(--speculative-config "$NGRAM")
   case $variant in machete) ;; humming_f16) flags=(--quantization humming) ;; humming_fp8) flags=(--quantization humming) activations='{"dtype":"float8_e4m3"}' ;;
     humming_int8) flags=(--quantization humming) activations='{"dtype":"int8"}' ;; *) echo "unknown variant $variant" >&2; exit 2 ;; esac
   log="$OUT/server_${variant}_$round.log"; began=$SECONDS

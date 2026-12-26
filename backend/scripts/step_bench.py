@@ -5,6 +5,8 @@
 The agent replay shows what users notice, but mixes everything. Here prompts are random
 token ids, so nothing is cached and n-gram speculation finds nothing to copy:
 prefill is the time of a request for one token, decode the time between later tokens.
+A server that speculates also gets the time per step: vLLM 0.35 computes the last token
+and every draft in each step, whether or not a draft is accepted.
 """
 
 from __future__ import annotations
@@ -43,6 +45,12 @@ async def complete(client: httpx.AsyncClient, model: str, ids: list[int], tokens
     return first - began, last - first
 
 
+async def drafts(client: httpx.AsyncClient) -> float:
+    """How often the engine has drafted: once per request and step. 0 without speculation."""
+    lines = (await client.get("/metrics")).text.splitlines()
+    return sum(float(line.rsplit(" ", 1)[1]) for line in lines if line.startswith("vllm:spec_decode_num_drafts_total"))
+
+
 async def measure(url: str, rounds: int, seed: int) -> dict[str, Any]:
     rng = random.Random(seed)
     async with httpx.AsyncClient(base_url=url, timeout=300) as client:
@@ -54,11 +62,16 @@ async def measure(url: str, rounds: int, seed: int) -> dict[str, Any]:
             times = [(await complete(client, model, prompt(size, rng), 1))[0] for _ in range(rounds)]
             result["prefill_ms"][size] = 1000 * statistics.median(times)
         for streams in STREAMS:
-            each = []
+            each, steps = [], []
             for _ in range(3):
+                before = await drafts(client)
                 runs = await asyncio.gather(*(complete(client, model, prompt(64, rng), 129) for _ in range(streams)))
                 each.append(statistics.median(decode for _, decode in runs) / 128)
+                if drafted := await drafts(client) - before:
+                    steps.append(128 * each[-1] * streams / drafted)
             result["decode_ms_per_token"][streams] = 1000 * statistics.median(each)
+            if steps:
+                result.setdefault("decode_ms_per_step", {})[streams] = 1000 * statistics.median(steps)
     return result
 
 
