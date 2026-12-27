@@ -143,8 +143,9 @@ class VLLMRemoteClient:
         tool_choice: Literal["auto", "required", "none"] = "auto",
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
+        json_schema: dict[str, Any] | None = None,
     ) -> ChatMessage:
-        """One turn with function calling.
+        """One turn with function calling, or with an answer that must fit ``json_schema``.
 
         vLLM must run with ``--enable-auto-tool-choice`` and a
         ``--tool-call-parser`` that matches the model (``hermes`` for Qwen).
@@ -159,6 +160,8 @@ class VLLMRemoteClient:
         payload["messages"] = messages
         if tools:
             payload |= {"tools": tools, "tool_choice": tool_choice}
+        if json_schema:
+            payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": json_schema, "strict": True}}
         with self._guard():
             raw = await self._post_with_retry(payload)
         try:
