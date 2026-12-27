@@ -1079,3 +1079,61 @@ async def test_nothing_is_left_after_many_clients_and_faults(monkeypatch) -> Non
     left = [o for o in gc.get_objects() if isinstance(o, RelayResponse) and any(o.replica is r for r in replicas)]
     assert not left
 
+
+@pytest.mark.anyio
+async def test_a_hung_replica_that_leaves_the_service_still_ends_its_streams(monkeypatch) -> None:
+    """The readiness probe can remove the pod before the router calls it stalled."""
+    fast(monkeypatch)
+    pods = ["http://a"]
+
+    async def discover(_: str) -> list[str]:
+        return pods
+
+    monkeypatch.setattr("router.main.discover", discover)
+    server = lambda request: httpx.Response(  # noqa: E731
+        200, stream=HangsAfterOne() if request.url.path == "/v1/chat/completions" else Stream([b"{}"]), headers={"content-type": "text/event-stream"}
+    )
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(server)), target="vllm:8000")
+    async with app.router.lifespan_context(app), asyncio.timeout(5):
+        stream = asyncio.create_task(ask_and_leave(app, 60))
+        while not replica.inflight:
+            await asyncio.sleep(0.001)
+        pods[:] = ["http://b"]
+        assert b"stopped answering" in (await stream)[-1]
+    assert replica.inflight == 0
+
+
+@pytest.mark.anyio
+async def test_an_old_health_answer_does_not_let_a_failing_replica_back(monkeypatch) -> None:
+    """/health was asked before the requests failed and answered after."""
+    fast(monkeypatch)
+    asked, answer = asyncio.Event(), asyncio.Event()
+
+    async def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            asked.set()
+            await answer.wait()
+            return httpx.Response(200)
+        return httpx.Response(503, stream=Stream([b"{}"]))
+
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client, asyncio.timeout(5):
+        await asked.wait()
+        for n in range(3):
+            await client.post("/v1/chat/completions", json=chat(f"question {n}"))
+        assert not replica.healthy
+        answer.set()
+        await asyncio.sleep(0.05)
+        assert not replica.healthy and replica.must_answer
+
+
+def test_a_stable_pod_with_the_old_address_of_a_canary_is_stable() -> None:
+    """The canary is gone and its name no longer resolves, so the router keeps its last address."""
+    picker = Picker([])
+    picker.update(["http://a"], ["http://c"])
+    for _ in range(3):
+        picker.update(["http://c"], [r.url for r in picker.replicas if r.canary])
+        assert [(r.url, r.canary) for r in picker.replicas] == [("http://c", False)]
+

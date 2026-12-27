@@ -12,6 +12,10 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+# When one of several replicas is lost, all its streams end at about the same time.
+# That is one incident: the other replicas still work.
+SAME_INCIDENT_S = 3.0
+
 
 @dataclass
 class CircuitBreaker:
@@ -20,6 +24,7 @@ class CircuitBreaker:
     clock: Callable[[], float] = time.monotonic
     _failures: int = field(default=0, init=False)
     _next_probe_at: float = field(default=0.0, init=False)
+    _last_failure_at: float | None = field(default=None, init=False)
 
     @property
     def is_open(self) -> bool:
@@ -39,7 +44,13 @@ class CircuitBreaker:
     def record_success(self) -> None:
         self._failures = 0
 
-    def record_failure(self) -> None:
+    def record_failure(self, began: float | None = None) -> None:
+        """``began``: when the call started, on ``clock``. A call that ran at the time of
+        the last failure and fails right after it tells nothing new."""
+        now, last = self.clock(), self._last_failure_at
+        if began is not None and last is not None and began < last and now - last < SAME_INCIDENT_S:
+            return
+        self._last_failure_at = now
         self._failures += 1
         if self.is_open:
-            self._next_probe_at = self.clock() + self.cooldown_s
+            self._next_probe_at = now + self.cooldown_s

@@ -334,10 +334,13 @@ def create_app(
                 relay.end_if_silent(time.monotonic())
         if time.monotonic() < replica.out_until:
             return
+        ejected = replica.out_until
         try:
             answer = await (one_token(replica) if replica.must_answer else http.get(f"{replica.url}/health", timeout=2.0))
         except httpx.HTTPError as exc:
             check_failed(replica, exc)
+            return
+        if replica.out_until != ejected:  # taken out while we waited: the answer is older than that
             return
         if answer.status_code == 200:
             replica.must_answer = False
@@ -408,7 +411,7 @@ def create_app(
                 except Exception:
                     metrics.check_errors.inc()
                     log.exception("looking up the servers failed")
-                await asyncio.gather(*(check_safely(r) for r in picker.replicas))
+                await asyncio.gather(*(check_safely(r) for r in (*picker.replicas, *picker.leaving)))
                 app.state.checked_at = time.monotonic()
                 await asyncio.sleep(HEALTH_INTERVAL_S)
 

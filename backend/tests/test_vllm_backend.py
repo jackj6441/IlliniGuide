@@ -1,7 +1,10 @@
+import asyncio
 import json
+
 import httpx
 import pytest
 
+from app.services.llm.circuit_breaker import CircuitBreaker
 from app.services.llm.schemas import LLMMessage
 from app.services.llm.vllm_backend import (
     CHAT_COMPLETIONS_PATH,
@@ -434,4 +437,48 @@ async def test_generate_raises_when_content_is_null() -> None:
     client = _client(lambda _: httpx.Response(200, json={"choices": [{"message": {"content": None}}]}))
     with pytest.raises(VLLMServerError):
         await client.generate(_messages())
+
+
+def test_calls_that_fail_together_are_one_incident() -> None:
+    """One lost replica ends all its streams at once; the others still work."""
+    now = 0.0
+    breaker = CircuitBreaker(clock=lambda: now)
+    now = 20.0
+    for began in (1.0, 5.0, 9.0):
+        breaker.record_failure(began)
+    assert not breaker.is_open
+    for began in (21.0, 22.0):  # new calls fail too: it is down
+        now = began + 0.1
+        breaker.record_failure(began)
+    assert breaker.is_open
+
+
+def test_an_outage_opens_the_breaker_although_the_calls_overlap() -> None:
+    """Every call waits 30 s for its timeout, and there is one every 4 s."""
+    now = 0.0
+    breaker = CircuitBreaker(clock=lambda: now)
+    for began in (0.0, 4.0, 8.0):
+        assert not breaker.is_open
+        now = began + 30
+        breaker.record_failure(began)
+    assert breaker.is_open
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("tokens", [0, 1])
+async def test_a_probe_whose_reader_leaves_counts_when_the_server_had_answered(tokens) -> None:
+    async def body():
+        for _ in range(tokens):
+            yield _sse_chunk("Hi")
+        await asyncio.sleep(60)
+
+    client = _client(lambda _: httpx.Response(200, content=body()))
+    client.breaker._failures = client.breaker.failure_threshold  # open, and the next call is the probe
+    stream = client.stream_generate(_messages())
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.05):
+            async for _ in stream:
+                pass
+    await stream.aclose()
+    assert client.breaker.is_open == (tokens == 0)
 

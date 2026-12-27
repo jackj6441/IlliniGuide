@@ -205,10 +205,11 @@ class VLLMRemoteClient:
         payload["stream_options"] = {"include_usage": True}
 
         thinking = ThinkingFilter()
-        with self._guard():
+        with self._guard() as answered:
             for left in range(self.max_retries if self.entry else 0, -1, -1):
                 try:
                     async for delta in self._stream_deltas(payload, on_usage):
+                        answered[:] = [delta]
                         visible = thinking.feed(delta)
                         if visible:
                             yield visible
@@ -257,15 +258,23 @@ class VLLMRemoteClient:
                 raise VLLMServerError("vLLM stream ended before the answer did")
 
     @contextmanager
-    def _guard(self) -> Iterator[None]:
-        """Fail fast while the server is down and record the call's outcome."""
+    def _guard(self) -> Iterator[list[str]]:
+        """Fail fast while the server is down and record the call's outcome.
+
+        A stream puts its first delta into the list. If its reader leaves after that,
+        the server had answered; before that, nobody knows."""
         assert self.breaker is not None
         if not self.breaker.allow():
             raise VLLMUnavailableError("LLM server marked down; not contacted")
+        began, answered = self.breaker.clock(), []
         try:
-            yield
+            yield answered
         except (VLLMServerError, httpx.HTTPError):
-            self.breaker.record_failure()
+            self.breaker.record_failure(began)
+            raise
+        except (GeneratorExit, asyncio.CancelledError):
+            if answered:
+                self.breaker.record_success()
             raise
         except VLLMClientError:
             # A 4xx proves the server is up.
