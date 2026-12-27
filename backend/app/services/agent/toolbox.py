@@ -75,7 +75,7 @@ def asked_to_avoid(topic: str, said: str) -> bool:
 
 
 def _how_low(share_higher: float) -> str:
-    """A number like "lower than 87%" was read as praise every time it was used, so say it in words."""
+    """Say it in words: "lower than in 87% of courses" became "easier than 87%" in 2 of 3 uses on new questions."""
     return "among the lowest" if share_higher >= 0.8 else "on the low side" if share_higher >= 0.6 else "about average" if share_higher > 0.4 else "on the high side" if share_higher > 0.2 else "among the highest"
 
 
