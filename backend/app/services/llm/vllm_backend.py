@@ -242,9 +242,10 @@ class VLLMRemoteClient:
                         f"vLLM server returned {response.status_code}: {body[:500]}"
                     )
 
+                done = False
                 async for line in response.aiter_lines():
                     if _DONE.match(line):
-                        return
+                        done = True  # and read on: closing early would end the connection
                     _raise_stream_error(line)
                     if on_usage is not None:
                         usage = _parse_sse_usage_line(line)
@@ -254,8 +255,8 @@ class VLLMRemoteClient:
                     delta = _parse_sse_data_line(line)
                     if delta is not None:
                         yield delta
-                # Every whole answer ends with [DONE].
-                raise VLLMServerError("vLLM stream ended before the answer did")
+                if not done:  # every whole answer ends with it
+                    raise VLLMServerError("vLLM stream ended before the answer did")
 
     @contextmanager
     def _guard(self) -> Iterator[list[str]]:

@@ -482,3 +482,18 @@ async def test_a_probe_whose_reader_leaves_counts_when_the_server_had_answered(t
     await stream.aclose()
     assert client.breaker.is_open == (tokens == 0)
 
+
+@pytest.mark.anyio
+async def test_a_stream_is_read_to_its_end() -> None:
+    """Leaving at [DONE] would close the connection, and look like a user who left."""
+    ended = []
+
+    async def body():
+        yield _sse_stream_body(["Hi"])
+        await asyncio.sleep(0.01)
+        ended.append(True)
+
+    client = _client(lambda _: httpx.Response(200, content=body()))
+    assert [delta async for delta in client.stream_generate(_messages())] == ["Hi"]
+    assert ended
+
