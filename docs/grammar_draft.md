@@ -9,7 +9,8 @@ With a JSON schema, much of an answer is decided before the model runs: after `{
 The idea is not mine. SGLang calls it jump-forward decoding, and vLLM [pull request 74201](https://github.com/vllm-project/vllm/pull/74201) does it for all drafters. This is the smallest version that works with the n-gram drafter, written to find out what it is worth for the requests of this project.
 
 - **JSON answers** (which courses has the student completed?): median 1.0 to 0.83 s for one stream; at 8 streams 20% more tokens per second, against the same server without the plugin.
-- **Without free whitespace it doubles:** if the grammar may not choose between `, ` and `,`, everything after a value is decided. Median 1.03 to 0.48 s, and at 8 streams 279 to 422 tokens/s. <!-- ACC_EN -->
+- **With a fixed layout as well, it takes half the time and the answers stay right.** If the grammar also decides where the spaces go, everything after a value is known. On 80 labelled messages: 0.83 to 0.39 s for one stream and 1.38 to 0.61 s at 8, against vLLM's defaults, with 77 of 80 right in every setup. At 8 streams about half of that comes from turning asynchronous scheduling off.
+- **The obvious fixed layout is wrong.** vLLM's own switch (`disable_any_whitespace`) forces compact JSON. It looked twice as fast too, until I scored the answers: 49 of 80 right instead of 77. One space after `:` and `,`, which is how the model writes JSON by itself, costs nothing. The cause is one token: with the space forbidden, the model picks `"c`, a quote and a letter in one, and has then already said "completed". Banning that token alone brings compact JSON back to 77.
 - **Forced tool calls:** median −13 to −14%, 8% more tokens per second. **Recorded agent traffic:** 3%. Free text is where the grammar has nothing to say.
 - **My first benchmark hid the gain for tools.** Its 40 prompts did not fit in the KV cache, so it timed prefill. I had blamed the token masks, measured them, and found 0.3–0.7% of a step.
 - **Asynchronous scheduling, vLLM's default, is the slower choice for the JSON requests** at 8 streams: 1.61 s against 1.22 s without it. The plugin needs it off anyway.
@@ -63,22 +64,59 @@ The idea is not mine. SGLang calls it jump-forward decoding, and vLLM [pull requ
 - 用 40 个 JSON 请求再测一次：1 路 1020 → 827 ms，8 路 1221 → 1084 ms，吞吐 301 → 362（+20%）。
 - 同一批 40 个 JSON 请求，vLLM 默认的 async scheduling 在 8 路时是 1615 ms，比关掉它（1221 ms）还慢。所以**只能和“关掉 async”比**；和默认配置比，8 路是 −33%，但其中一大半来自关掉 async。
 
-## 4. 去掉随意的空白
+## 4. 固定空白：快一倍，但格式要选对
 
-JSON 允许 `", "` 也允许 `","`，还允许换行。所以每个值后面，语法都说“有好几种可能”，一次起草只能到这里为止。vLLM 可以关掉这种自由：`--structured-outputs-config '{"backend":"xgrammar","disable_any_whitespace":true}'`。
+JSON 允许 `", "` 也允许 `","`，还允许换行。所以每个值后面，语法都说“有好几种可能”，一次起草只能到这里为止。空白也定死之后，除了状态词，整个答案都是确定的。
 
-| 40 个 JSON 请求 | 1 路 p50 (ms) | 8 路 p50 (ms) | 8 路 tokens/s | 每步 token 数 |
+vLLM 自带一个开关：`--structured-outputs-config '{"backend":"xgrammar","disable_any_whitespace":true}'`。它写的是紧凑格式（`{"CS 225":"completed","CS 233":"not_taken"}`）。40 个请求上，加插件后 1 路 p50 从 1.03 s 降到 0.48 s，看起来已经成功了。
+
+**然后我测了准确率。** 同一个服务器（插件都开着），三组有标注的题，只换格式（最后一列是第二组的 1 路 p50）：
+
+| 格式 | 开发题 80 条 | 留出题 80 条 | 对话 60 段 | p50 (ms) |
 |---|---:|---:|---:|---:|
-| 自由空白，插件关 | 1039 / 1001 | 1248 / 1193 | 297 / 306 | 1.75 |
-| 自由空白，插件开 | 827 / 826 | 1084 / 1084 | 361 / 362 | 2.29 |
-| 固定空白，插件关 | 1028 / 1029 | 1144 / 1142 | 279 / 278 | 1.43 |
-| **固定空白，插件开** | **484 / 482** | **709 / 707** | **420 / 424** | **2.87** |
+| 自由空白 | 73 | 77 | 57 | 576 |
+| **一行，`: ` 和 `, `** | **73** | **77** | **57** | **403** |
+| 分行，缩进两格 | 73 | 77 | 55 | 472 |
+| 紧凑 | 50 | 49 | 29 | 454 |
 
-- 只去掉空白没有用：输出短了（1,736 对 2,129 个 token），但 n-gram 草稿变得更难猜中，两者抵消。
-- 两个一起用，1 路快了一倍多。
-- 插件本身不改变答案（40/40 相同），但**换成紧凑格式会**：40 个里只有 26 个判断一致。所以要单独看准确率：
+紧凑格式把没修的课说成修过（留出题上 30 门，自由空白时 2 门）。语法只保证格式合法，不保证答案对；而每一条紧凑的答案都是合法 JSON，不看标注就发现不了。
 
-<!-- ACC -->
+### 为什么紧凑格式会答错
+
+逐个 token 看 80 条留出题的 283 个判断（不开推测解码，结果一样是 49/80，所以和起草无关）：
+
+| 紧凑格式里状态词的写法 | 判断数 | 判错 |
+|---|---:|---:|
+| `":` → `"c` → `om…` | 82 | **30** |
+| 其他切法，例如 `":"` → `not`，或 `":` → `"` → `completed` | 201 | 1 |
+
+1. 模型习惯在 `":` 后面接 ` "`（空格和引号是一个 token）。紧凑语法不许有空格，这个 token 被掩掉。
+2. 剩下以引号开头的 token 里，词表正好有 `"c`，引号和字母连在一起。而 `"n`、`"t` 都没有。
+3. 于是模型在“引号”和“引号加 c”之间选，而不是在“修过”和“没修过”之间选。选了 `"c`，语法就只允许 completed。在一个判错的例子里，`"c` 的概率是 88%。
+
+**因果验证**：其他都不变，只用 `logit_bias` 禁掉 `"c` 这一个 token：
+
+| 紧凑格式 | 留出题 80 条 | 对话 60 段 |
+|---|---:|---:|
+| 原样 | 49 | 29 |
+| 禁掉 `"c` | **77** | **55** |
+
+这类问题叫 token misalignment，[DOMINO 论文](https://arxiv.org/abs/2403.06988)（Beurer-Kellner 等，2024）早已指出它会降低准确率。这里做的是在自己的请求里定位到那个 token。
+
+中途走错过一次。第一次追踪时，我把修过的课都排在前面，模型几乎全对，差点得出“推测解码改变了答案”，也就是 vLLM 有 bug 的结论。换回原文顺序，并在不开推测解码的服务器上跑同一套题，才排除了它。**复现问题时，输入要和出错时完全一样。** 现在的脚本 `backend/scripts/json_layout_trace.py` 直接走评测的同一条调用路径，`--ban 96946` 就是上面的验证。
+
+所以用带空格的那种。做法是给每个请求发一个正则表达式，而不是 JSON schema（`backend/scripts/course_history_eval.py --layout spaced`），服务器不用改设置。
+
+提速来自哪里？80 条留出题，每种服务器起两次，每一格都答对 77 条：
+
+| 服务器 | 自由空白，1 路 p50 | 固定空格，1 路 p50 | 自由空白，8 路 p50 | 固定空格，8 路 p50 |
+|---|---:|---:|---:|---:|
+| vLLM 默认 | 834 / 833 | 832 / 833 | 1380 / 1381 | 1377 / 1377 |
+| 关掉 async scheduling | 823 / 823 | 826 / 826 | 980 / 982 | 963 / 962 |
+| 再加插件 | 568 / 570 | **392 / 392** | 749 / 751 | **609 / 609** |
+
+- **只改格式没有用，插件加格式才有用。** 位置确定了，还要有人去起草。
+- 和默认设置比，1 路 −53%，8 路 −56%。8 路的差距里约一半（1380 → 980）来自关掉 async，不是插件的功劳。
 
 ## 5. 一个猜错的瓶颈，和一个测错的基准
 
@@ -102,7 +140,9 @@ JSON 允许 `", "` 也允许 `","`，还允许换行。所以每个值后面，�
 
 ## 6. 面试怎么说
 
-> "Constrained decoding already knows some tokens in advance, so I let the grammar propose them as a speculative draft and the model verify them. With compact JSON it halved the latency of a schema-constrained call; tool calls gained 13%, because their arguments are mostly free text. The idea is known from SGLang and an open vLLM PR; my part was making it work with the n-gram drafter as a plugin and measuring where it pays."
+> "Constrained decoding already knows some tokens in advance, so I let the grammar propose them as a speculative draft and the model verify them. With the white space fixed as well, a schema-constrained call takes half the time, 0.83 to 0.39 seconds, with the same 77 of 80 labelled answers right. Tool calls gained 13%, because their arguments are mostly free text. The idea is known from SGLang and an open vLLM PR; my part was making it work with the n-gram drafter as a plugin and measuring where it pays."
+
+**What went wrong on the way?** vLLM's own switch for fixed white space forces compact JSON. It was as fast as I had hoped, and 28 more of 80 answers were wrong. Every one of them was valid JSON, so only labelled data could show it. I traced it to one token. The grammar forbade the space the model wanted, the closest token left was `"c`, and after that "completed" was the only legal answer. Banning that token alone brought accuracy from 49 back to 77 of 80. This is known as token misalignment (DOMINO, 2024).
 
 **Why not write the forced tokens straight into the output?** Tokenization: the grammar fixes characters, not tokens. A split the model would not choose changes what follows. As a draft, a wrong split is simply rejected.
 

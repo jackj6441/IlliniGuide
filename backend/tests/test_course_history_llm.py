@@ -22,6 +22,7 @@ from app.services.rag.embeddings import MockEmbeddingClient
 from app.services.tools.trace import ToolTraceCollector
 from scripts.build_serverless_db import build
 from scripts.course_history_eval import fixed_layout, score
+from scripts.json_layout_trace import spellings
 
 
 @pytest.fixture(scope="module")
@@ -212,3 +213,11 @@ def test_a_subject_from_another_school_opens_courses_and_is_called_an_assumption
 def test_a_fixed_layout_is_the_same_json(layout, form):
     answer = json.dumps({"CS 225": "completed", "C++ (x)": "not_taken"}, **form)
     assert re.fullmatch(fixed_layout(schema_for(["CS 225", "C++ (x)"]), layout), answer)
+
+
+def test_spellings_start_at_the_token_that_closes_the_course_name():
+    # The same compact JSON in two splits: only the second decides the status with the quote.
+    tokens = ['{"', "CS", " 225", '":"', "not", "_taken", '","', "CS", " 233", '":', '"c', "om", "pleted", '"}']
+    assert spellings(tokens, ["CS 225", "CS 233", "CS 374"]) == {
+        "CS 225": ('":"', "not", "_taken"), "CS 233": ('":', '"c', "om"),
+    }
