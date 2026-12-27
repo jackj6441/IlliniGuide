@@ -55,7 +55,8 @@ while :; do
   if [ "$(k get scaledobject vllm -o jsonpath='{.status.conditions[?(@.type=="Fallback")].status}')" = True ]; then
     echo "KEDA can't read its metric and uses the fallback" >&2; exit 1
   fi
-  if [ -z "$killed" ] && [ "$t" -ge "$KILL_AT" ]; then
+  # One of several: killing the only one is an outage, which no router can hide.
+  if [ -z "$killed" ] && [ "$t" -ge "$KILL_AT" ] && [ "${ready:-0}" -ge 2 ]; then
     killed=$(k get pod -l app=vllm --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
     k delete pod "$killed" --grace-period=0 --force > /dev/null 2>&1; echo "# $t s: killed $killed" | tee -a "$OUT/timeline.csv"
   fi

@@ -1075,5 +1075,7 @@ async def test_nothing_is_left_after_many_clients_and_faults(monkeypatch) -> Non
             await asyncio.sleep(0.01)
     assert [(r.inflight, r._waiting, r.pending) for r in replicas] == [(0, 0, 0)] * 3
     gc.collect()
-    assert sum(isinstance(o, RelayResponse) for o in gc.get_objects()) == 0
+    # Only of this test: the ones before it may have left some, in saved tracebacks.
+    left = [o for o in gc.get_objects() if isinstance(o, RelayResponse) and any(o.replica is r for r in replicas)]
+    assert not left
 
