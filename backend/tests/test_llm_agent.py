@@ -17,7 +17,7 @@ from app.services.agent import run_agent, to_chinese
 from app.services.advisor.phrases import letter
 from app.services.advising_service import _choices
 from app.services.advisor.phrases import Reply
-from app.services.agent.grounding import problems_in
+from app.services.agent.grounding import _outside_the_limit, problems_in
 from app.services.agent.toolbox import Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, ToolCall
 from app.services.llm.vllm_backend import VLLMRemoteClient, VLLMServerError
@@ -630,3 +630,15 @@ def test_a_new_subject_is_not_limited_to_the_courses_before():
     assert _choices("what about security, thats the one i really care about", reply) == ()
     assert _choices("ok just one then. pick for me", reply) == ["CS 436", "CS 423"]
     assert _choices("CS 436 or CS 423 for security?", reply) == ["CS 436", "CS 423"]
+
+
+@pytest.mark.parametrize(("text", "wrong"), [
+    ("Courses with an average GPA over 3.5:\n- **CS 411** (3.77)\n- **ECE 444** (3.43)", ["ECE 444"]),
+    ("Here are ECE courses with an average GPA under 3.5:\n\n1. **ECE 444** (3.43)\n2. **CS 411** (3.77)", ["CS 411"]),
+    ("No course has an average GPA over 3.5. The closest:\n- **ECE 444** (3.43)", []),
+    ("Courses with an average GPA over 3.5:\n- **CS 411** (3.77)\n\nThese come close:\n- **ECE 444** (3.43)", []),
+    ("Courses with an average GPA over 3.4:\n- **ECE 444** (3.43)", []),
+])
+def test_a_list_keeps_the_limit_in_its_heading(box, text, wrong):
+    found = _outside_the_limit(text, box)
+    assert [item.split(" averages")[0] for item in found] == wrong

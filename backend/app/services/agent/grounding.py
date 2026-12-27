@@ -84,7 +84,32 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
         found += _wrong_topics(sentence, box)
         found += _wrong_titles(sentence, box)
         found += _wrong_prerequisites(sentence, box)
+    found += _outside_the_limit(answer, box)
     return list(dict.fromkeys(found))
+
+
+# "Courses with an average GPA over 3.5:" and then a list.
+_GPA_LIMIT = re.compile(
+    r"(?:average|GPA)\w*(?: \w+){0,2} (?:(?P<low>over|above|at least|higher than|greater than)|(?P<high>under|below|at most|lower than|less than)) \**(?P<n>[1-4]\.\d+|[34])\b", re.I
+)
+_NOT_WITHIN = re.compile(r"\b(?:no|none|not|n't|closest|just|slightly|almost|nearly|near|but|however|although|though|other|others|instead|while)\b", re.I)
+
+
+def _outside_the_limit(answer: str, box: Toolbox) -> list[str]:
+    """Courses listed under a heading that states a GPA limit they do not meet."""
+    wrong, limit = [], None
+    for line in filter(str.strip, answer.splitlines()):
+        item = re.match(r"\s*(?:[-*•]|\d+[.)])\s", line)
+        if not item:
+            limit = None if _NOT_WITHIN.search(line) or not line.rstrip(" *").endswith((":", ".")) else _GPA_LIMIT.search(line)
+            continue
+        course = next((c for i in extract_course_ids(line)[:1] if (c := box.catalog.get(i))), None)
+        if limit is None or course is None or course.gpa is None or _NOT_WITHIN.search(line):
+            continue
+        bound = float(limit["n"])
+        if course.gpa < bound - 0.005 if limit["low"] else course.gpa > bound + 0.005:
+            wrong.append(f"{course.course_id} averages {course.gpa:.2f}, so it does not belong under \"{limit.group().strip()}\"")
+    return wrong
 
 
 def _wrong_gpas(sentence: str, ids: list[str], box: Toolbox, evidence: set[str]) -> list[str]:
