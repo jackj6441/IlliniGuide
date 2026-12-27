@@ -43,6 +43,20 @@ Undoing the first change makes the mixed run fail. Undoing it together with the 
 
 The router ends a cut-off stream with an error event. The application ignored that event, so a student saw half an answer marked as complete, and the circuit breaker counted a success. Now an error in the stream, or a stream that stops without its end marker, counts as a failure, and the page says that the answer was cut off.
 
+## Looking for more of the same kind
+
+After the fix, a second review searched only for sequences of two events. It reproduced five more, all fixed:
+
+| Sequence | What went wrong | Fix |
+|---|---|---|
+| One replica is lost while it streams three answers | The application's circuit breaker counted three failures and stopped using the model for 15 s, although the other replica worked | Calls that overlap and fail within 3 s are one incident |
+| A replica hangs, then its pod leaves DNS | It was no longer checked, so its open streams never ended | Replicas that still have requests are checked until they are done |
+| A health check is sent, the replica fails three requests and is taken out, then the old check is answered with 200 | It came back at once, without the token test | An answer that is older than the ejection is ignored |
+| The canary is removed, and a stable pod gets its old address | The pod counted as canary; as the only stable pod it got no traffic at all | An address in the stable list is stable |
+| The breaker's test request works, and the user closes the page | The breaker stayed open for another 15 s | A stream that had begun counts as an answer |
+
+For the first one I did not take the proposed fix, which counted only calls that began after the last failure. With a hung engine and a 30 s timeout the breaker would have needed 90 s to open.
+
 ## Lessons
 
 - A background task needs an owner. If its death is silent, the liveness probe has to notice it.

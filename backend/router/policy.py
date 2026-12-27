@@ -134,6 +134,8 @@ class Picker:
         """Follow the set of running servers. A known replica keeps its memory;
         a new one takes no traffic before its first health check."""
         known = {r.url: r for r in (*self.leaving, *self.replicas)}
+        # The old address of a canary that is gone may belong to a stable pod now.
+        canary = [url for url in canary if url not in urls]
         both = [*urls, *canary]
         self.leaving = [r for url, r in known.items() if r.inflight and url not in both]
         self.replicas = [known.get(url) or Replica(url, self.capacity_blocks, healthy=False) for url in both]
