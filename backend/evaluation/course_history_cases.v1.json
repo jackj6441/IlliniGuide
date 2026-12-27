@@ -1,0 +1,1601 @@
+{
+ "about": "Messages in which a student mentions courses. done: completed or being taken now. not_done: everything else mentioned. Written by LLM agents that had not seen the code. 'dev' was used to write the rules; 'heldout' was scored once, after they were final.",
+ "dev": [
+  {
+   "text": "yo i took 225 last sem, is 374 gonna destroy me",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 374"
+   ]
+  },
+  {
+   "text": "I finished CS 128 in the spring and I'm wondering whether I'm ready for CS 225.",
+   "done": [
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 225"
+   ]
+  },
+  {
+   "text": "did ok in 220 but 391 scares me ngl",
+   "done": [
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "I'm currently taking ECE 210. Should I register for ECE 310 next semester, or wait a term?",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 310"
+   ]
+  },
+  {
+   "text": "took cs 173 n got a B-.. my friend took 374 and said its brutal",
+   "done": [
+    "CS 173"
+   ],
+   "not_done": [
+    "CS 374"
+   ]
+  },
+  {
+   "text": "I completed CS 357 with an A after choosing it over CS 361, so I never took 361. Is that going to be a problem for CS 446?",
+   "done": [
+    "CS 357"
+   ],
+   "not_done": [
+    "CS 361",
+    "CS 446"
+   ]
+  },
+  {
+   "text": "dropped 233 halfway thru, but i did pass 225. can i still take 341?",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 233",
+    "CS 341"
+   ]
+  },
+  {
+   "text": "So far I have CS 124 (fall, A), CS 128 (spring, B+, the MPs took forever), and CS 173. What should come next? I keep hearing about CS 225.",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173"
+   ],
+   "not_done": [
+    "CS 225"
+   ]
+  },
+  {
+   "text": "ive done 124 128 173 and 225. thinking about 222 or 233, which one",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 222",
+    "CS 233"
+   ]
+  },
+  {
+   "text": "My roommate took ECE 385 and basically lived in the lab. I've only finished ECE 220. Is 385 a reasonable next step?",
+   "done": [
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 385"
+   ]
+  },
+  {
+   "text": "im in 374 rn and its pain. is 421 any easier??",
+   "done": [
+    "CS 374"
+   ],
+   "not_done": [
+    "CS 421"
+   ]
+  },
+  {
+   "text": "I withdrew from ECE 329 last fall. I did get through ECE 210 though. Should I retake 329 this spring?",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 329"
+   ]
+  },
+  {
+   "text": "passed 110 and 120, 220 is on my schedule for next term. how bad is it",
+   "done": [
+    "ECE 110",
+    "ECE 120"
+   ],
+   "not_done": [
+    "ECE 220"
+   ]
+  },
+  {
+   "text": "I took MATH 241 over the summer. Do I still need MATH 257 before CS 357, or can I take them together?",
+   "done": [
+    "MATH 241"
+   ],
+   "not_done": [
+    "MATH 257",
+    "CS 357"
+   ]
+  },
+  {
+   "text": "failed math 257 the first time lol. got a C in 231 tho so idk",
+   "done": [
+    "MATH 231"
+   ],
+   "not_done": [
+    "MATH 257"
+   ]
+  },
+  {
+   "text": "Is CS 440 worth it if I've already done CS 361?",
+   "done": [
+    "CS 361"
+   ],
+   "not_done": [
+    "CS 440"
+   ]
+  },
+  {
+   "text": "heard 411 is free A. i took 225 should i do it",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 411"
+   ]
+  },
+  {
+   "text": "Here's my history: ECE 110 freshman fall, ECE 120 same term, then ECE 220 (A-, loved it), then PHYS 212. I'm trying to decide between ECE 385 and ECE 391 for next semester.",
+   "done": [
+    "ECE 110",
+    "ECE 120",
+    "ECE 220",
+    "PHYS 212"
+   ],
+   "not_done": [
+    "ECE 385",
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "just finished 210!!",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "I've completed CS 124 and CS 128. What electives can I take now?",
+   "done": [
+    "CS 124",
+    "CS 128"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "took 313 instead of 361 so dont tell me to take 361. what about 440",
+   "done": [
+    "ECE 313"
+   ],
+   "not_done": [
+    "CS 361",
+    "CS 440"
+   ]
+  },
+  {
+   "text": "I'm registered for CS 341 in the spring. I've done CS 233 already, but I haven't touched any theory. Should I worry about pairing it with CS 374?",
+   "done": [
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 341",
+    "CS 374"
+   ]
+  },
+  {
+   "text": "bro 233 was rough but i survived. 341 next or nah",
+   "done": [
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 341"
+   ]
+  },
+  {
+   "text": "I got a D+ in ECE 313 and had to drop it from my plan, meaning I never finished it. I did finish MATH 241. Can I retry 313?",
+   "done": [
+    "MATH 241"
+   ],
+   "not_done": [
+    "ECE 313"
+   ]
+  },
+  {
+   "text": "ok so: cs124 A, cs128 A-, cs173 B (that final omg), math 221 done, math 231 done. whats next",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "MATH 221",
+    "MATH 231"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "Would ECE 342 be manageable alongside ECE 310? I've taken ECE 210, but neither of those two yet.",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 342",
+    "ECE 310"
+   ]
+  },
+  {
+   "text": "my friend did 446 and wont shut up about it. i only have 225",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 446"
+   ]
+  },
+  {
+   "text": "I've already taken CS 225. Now I'm comparing CS 340 and CS 341 for systems.",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 340",
+    "CS 341"
+   ]
+  },
+  {
+   "text": "340 or 341?? i did 225 and thats it for upper cs stuff",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 340",
+    "CS 341"
+   ]
+  },
+  {
+   "text": "I planned to take CS 421 last year but never did. I have finished CS 374, so is it still useful?",
+   "done": [
+    "CS 374"
+   ],
+   "not_done": [
+    "CS 421"
+   ]
+  },
+  {
+   "text": "took ece 220. also taking ece 120 again?? no wait i mean i took 120 before 220, both done. 391 worth it?",
+   "done": [
+    "ECE 220",
+    "ECE 120"
+   ],
+   "not_done": [
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "I'm doing PHYS 211 right now and finished MATH 221 last term. Can I take PHYS 212 next?",
+   "done": [
+    "PHYS 211",
+    "MATH 221"
+   ],
+   "not_done": [
+    "PHYS 212"
+   ]
+  },
+  {
+   "text": "How hard is ECE 330 for someone who only just completed ECE 210?",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 330"
+   ]
+  },
+  {
+   "text": "ngl i regret skipping 357 and doing 411 instead",
+   "done": [
+    "CS 411"
+   ],
+   "not_done": [
+    "CS 357"
+   ]
+  },
+  {
+   "text": "Completed courses: CS 124, CS 128, CS 173, CS 225. Please suggest a schedule for the fall.",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "CS 225"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "i finished 385 n 391, any hardware stuff left thats fun",
+   "done": [
+    "ECE 385",
+    "ECE 391"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "I took CS 225 in fall 2025 and received a B. A friend took CS 374 at the same time and struggled a lot, so I am nervous about taking it.",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 374"
+   ]
+  },
+  {
+   "text": "currently in 173, also currently in 128. is 225 ok over summer",
+   "done": [
+    "CS 173",
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 225"
+   ]
+  },
+  {
+   "text": "I've done ECE 110 and ECE 120.",
+   "done": [
+    "ECE 110",
+    "ECE 120"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "dropped 310 cuz of my schedule, still have 210 tho. should i try again",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 310"
+   ]
+  },
+  {
+   "text": "I've finished a bunch already: MATH 221 (AP credit), MATH 231 last fall, MATH 241 this spring, plus PHYS 211. Is MATH 257 something I should squeeze in over summer?",
+   "done": [
+    "MATH 221",
+    "MATH 231",
+    "MATH 241",
+    "PHYS 211"
+   ],
+   "not_done": [
+    "MATH 257"
+   ]
+  },
+  {
+   "text": "i did 124 then switched into ece, took 120. do i need 110 still",
+   "done": [
+    "CS 124",
+    "ECE 120"
+   ],
+   "not_done": [
+    "ECE 110"
+   ]
+  },
+  {
+   "text": "Can you compare CS 440 with CS 446 for me? I've taken CS 225 but neither of the AI ones.",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 440",
+    "CS 446"
+   ]
+  },
+  {
+   "text": "taking 391 rn send help. thinking of 341 after, is it redundant",
+   "done": [
+    "ECE 391"
+   ],
+   "not_done": [
+    "CS 341"
+   ]
+  },
+  {
+   "text": "I was going to take CS 431 but picked CS 484 instead, which I'm in now.",
+   "done": [
+    "CS 484"
+   ],
+   "not_done": [
+    "CS 431"
+   ]
+  },
+  {
+   "text": "got an A in 128 lets gooo",
+   "done": [
+    "CS 128"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "Since I already have credit for CS 124 and am currently enrolled in CS 128, should I plan on CS 173 alongside CS 225 next term?",
+   "done": [
+    "CS 124",
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 173",
+    "CS 225"
+   ]
+  },
+  {
+   "text": "lowkey terrified of 329. i did 210 and it was fine i guess",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 329"
+   ]
+  },
+  {
+   "text": "I took ECE 310 and ECE 313. Both are done. What pairs well with them?",
+   "done": [
+    "ECE 310",
+    "ECE 313"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "so i took 225 (B+), 233 (C, pls dont ask), 357, and 361 last year. 374 or 421 first?",
+   "done": [
+    "CS 225",
+    "CS 233",
+    "CS 357",
+    "CS 361"
+   ],
+   "not_done": [
+    "CS 374",
+    "CS 421"
+   ]
+  },
+  {
+   "text": "Is it a bad idea to take ECE 391 without ECE 385? I completed ECE 220 with a B.",
+   "done": [
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 391",
+    "ECE 385"
+   ]
+  },
+  {
+   "text": "my buddy took 391 as a sophomore n now i feel behind, ive only done 220",
+   "done": [
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "I withdrew from CS 374 in week nine. I'd like to know whether taking CS 421 first is sensible, given that I have CS 225 done.",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 374",
+    "CS 421"
+   ]
+  },
+  {
+   "text": "took phys 211 and 212 both done. 329 next?",
+   "done": [
+    "PHYS 211",
+    "PHYS 212"
+   ],
+   "not_done": [
+    "ECE 329"
+   ]
+  },
+  {
+   "text": "Before ECE, I did CS 124 at a community college and it transferred. Then I took ECE 120 here, and this term I'm finishing ECE 220. What about CS 225?",
+   "done": [
+    "CS 124",
+    "ECE 120",
+    "ECE 220"
+   ],
+   "not_done": [
+    "CS 225"
+   ]
+  },
+  {
+   "text": "have 128, 173. 225 next sem already registered. anything else light to add",
+   "done": [
+    "CS 128",
+    "CS 173"
+   ],
+   "not_done": [
+    "CS 225"
+   ]
+  },
+  {
+   "text": "I really enjoyed ECE 385. Are there similar courses you'd recommend?",
+   "done": [
+    "ECE 385"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "planned on 342 but idk, i did 210 and thats it for circuits",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 342"
+   ]
+  },
+  {
+   "text": "I've completed CS 225, CS 233, and CS 341. I never got around to CS 340, which I assume overlaps too much now?",
+   "done": [
+    "CS 225",
+    "CS 233",
+    "CS 341"
+   ],
+   "not_done": [
+    "CS 340"
+   ]
+  },
+  {
+   "text": "math 257 rn. am i good for 446 or do i need something else",
+   "done": [
+    "MATH 257"
+   ],
+   "not_done": [
+    "CS 446"
+   ]
+  },
+  {
+   "text": "I failed CS 173 last semester. I did pass CS 128. What am I blocked from?",
+   "done": [
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 173"
+   ]
+  },
+  {
+   "text": "took 374, hated it. will i hate 473 too",
+   "done": [
+    "CS 374"
+   ],
+   "not_done": [
+    "CS 473"
+   ]
+  },
+  {
+   "text": "Could you tell me whether CS 361 counts if I already took ECE 313?",
+   "done": [
+    "ECE 313"
+   ],
+   "not_done": [
+    "CS 361"
+   ]
+  },
+  {
+   "text": "i got MATH 231 out of the way, still havent done 221 bc AP credit didnt go thru... jk it did, both done",
+   "done": [
+    "MATH 231",
+    "MATH 221"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "After CS 124 (A), a gap semester, then CS 128 (B) and CS 173 during the same spring, I feel rusty. Should I jump into CS 225 or take something easier like CS 222 first?",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173"
+   ],
+   "not_done": [
+    "CS 225",
+    "CS 222"
+   ]
+  },
+  {
+   "text": "yo is 340 hard? i only got 128 done so far",
+   "done": [
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 340"
+   ]
+  },
+  {
+   "text": "My advisor mentioned CS 411. I have only completed CS 225; would you say it is a reasonable first upper-level course?",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 411"
+   ]
+  },
+  {
+   "text": "gonna fail 391 prob. thank god i finished 220 at least... still in 391 tho",
+   "done": [
+    "ECE 220",
+    "ECE 391"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "My lab partner is taking ECE 342. I have just completed ECE 110 and was wondering how far away that is for me.",
+   "done": [
+    "ECE 110"
+   ],
+   "not_done": [
+    "ECE 342"
+   ]
+  },
+  {
+   "text": "did 220. friend says skip 385 and go straight to 391?",
+   "done": [
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 385",
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "I'm taking CS 357 now. Does it help much for CS 450, which I'm considering for next fall?",
+   "done": [
+    "CS 357"
+   ],
+   "not_done": [
+    "CS 450"
+   ]
+  },
+  {
+   "text": "finished 210, 220, 313 and phys 212 (barely lol). whats a good 5th semester",
+   "done": [
+    "ECE 210",
+    "ECE 220",
+    "ECE 313",
+    "PHYS 212"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "chose 411 over 440 last sem n finished it. can i still do 440 later",
+   "done": [
+    "CS 411"
+   ],
+   "not_done": [
+    "CS 440"
+   ]
+  },
+  {
+   "text": "I am enrolled in ECE 329 this semester. Would ECE 330 be a good follow-up?",
+   "done": [
+    "ECE 329"
+   ],
+   "not_done": [
+    "ECE 330"
+   ]
+  },
+  {
+   "text": "233 kinda cooked me. is 341 worse",
+   "done": [
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 341"
+   ]
+  },
+  {
+   "text": "I've finished CS 225 and want to know about CS 423, which I haven't taken.",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 423"
+   ]
+  },
+  {
+   "text": "have u heard anything about 424? i took 341",
+   "done": [
+    "CS 341"
+   ],
+   "not_done": [
+    "CS 424"
+   ]
+  },
+  {
+   "text": "What I've done: CS 225 (sophomore fall), CS 374 (sophomore spring, somehow an A), CS 421. I'm curious about CS 476, since a friend took it and liked it.",
+   "done": [
+    "CS 225",
+    "CS 374",
+    "CS 421"
+   ],
+   "not_done": [
+    "CS 476"
+   ]
+  },
+  {
+   "text": "already did 124 and 128, never did 100. is that fine",
+   "done": [
+    "CS 124",
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 100"
+   ]
+  },
+  {
+   "text": "ece 110 done, 120 i dropped so need to redo it. can i take 220 same time",
+   "done": [
+    "ECE 110"
+   ],
+   "not_done": [
+    "ECE 120",
+    "ECE 220"
+   ]
+  }
+ ],
+ "heldout": [
+  {
+   "text": "is 341 doable if i only got a B- in 225?",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 341"
+   ]
+  },
+  {
+   "text": "Finished CS 225 last spring and I'm trying to decide between CS 374 and CS 341 for the fall. Which one should come first?",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 374",
+    "CS 341"
+   ]
+  },
+  {
+   "text": "yo i took 220 and 210 already, how bad is 391 fr",
+   "done": [
+    "ECE 220",
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "How hard is ECE 391 really? My roommate took it last year and basically lived in the lab. I've only done ECE 220 so far.",
+   "done": [
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "Courses completed: CS 124 (A), CS 128 (A-), CS 173 (B+), MATH 221 (AP), MATH 231 (A). What's next?",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "MATH 221",
+    "MATH 231"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "CS 124, CS 128, CS 173, CS 225, CS 233. want something with ML next, was thinking 446",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "CS 225",
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 446"
+   ]
+  },
+  {
+   "text": "dropped 374 halfway thru last sem bc of my mental health. i have 225 and 173 done. should i retry it or do 421 first",
+   "done": [
+    "CS 225",
+    "CS 173"
+   ],
+   "not_done": [
+    "CS 374",
+    "CS 421"
+   ]
+  },
+  {
+   "text": "I'm registered for CS 341 next term and a little scared. I got through CS 233 with a B, will that be enough background?",
+   "done": [
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 341"
+   ]
+  },
+  {
+   "text": "ece junior here. done w/ 110, 120, 210, 220, 313. what are good upper levels for signal processing? havent done 310 yet",
+   "done": [
+    "ECE 110",
+    "ECE 120",
+    "ECE 210",
+    "ECE 220",
+    "ECE 313"
+   ],
+   "not_done": [
+    "ECE 310"
+   ]
+  },
+  {
+   "text": "Can I take CS 440 without CS 374? I've had CS 225 and MATH 257.",
+   "done": [
+    "CS 225",
+    "MATH 257"
+   ],
+   "not_done": [
+    "CS 440",
+    "CS 374"
+   ]
+  },
+  {
+   "text": "taking 225 rn and its kicking my butt lol. is 233 worse",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 233"
+   ]
+  },
+  {
+   "text": "So my advisor told me to take ECE 385 before ECE 391, but all my friends did it the other way around. I finished ECE 220 in December. Who's right?",
+   "done": [
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 385",
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "I chose ECE 342 over ECE 329 this semester and I'm halfway through it. Did I mess up my schedule for going into RF?",
+   "done": [
+    "ECE 342"
+   ],
+   "not_done": [
+    "ECE 329"
+   ]
+  },
+  {
+   "text": "Failed CS 374 last fall. Already have CS 173 and CS 225 under my belt though. Is there any way to still graduate on time?",
+   "done": [
+    "CS 173",
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 374"
+   ]
+  },
+  {
+   "text": "MATH 241 done, MATH 257 done, PHYS 211 done. PHYS 212 I withdrew from. Which ECE classes can I still take?",
+   "done": [
+    "MATH 241",
+    "MATH 257",
+    "PHYS 211"
+   ],
+   "not_done": [
+    "PHYS 212"
+   ]
+  },
+  {
+   "text": "heard 411 is an easy A?? i did 225 last year and want something chill",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 411"
+   ]
+  },
+  {
+   "text": "I passed out of CS 124 with AP credit and I'm in CS 128 at the moment. Does it make sense to add CS 173 next semester?",
+   "done": [
+    "CS 124",
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 173"
+   ]
+  },
+  {
+   "text": "what should i take after 385? i liked the fpga stuff a lot",
+   "done": [
+    "ECE 385"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "My freshman year was MATH 221, PHYS 211, and ECE 110; then in sophomore fall I got through ECE 120 and MATH 241 with decent grades. ECE 210 is what I'm planning for the spring, is that too late?",
+   "done": [
+    "MATH 221",
+    "PHYS 211",
+    "ECE 110",
+    "ECE 120",
+    "MATH 241"
+   ],
+   "not_done": [
+    "ECE 210"
+   ]
+  },
+  {
+   "text": "225 (B), 233 (A-), 341 (currently, dying). thoughts on 421 next yr?",
+   "done": [
+    "CS 225",
+    "CS 233",
+    "CS 341"
+   ],
+   "not_done": [
+    "CS 421"
+   ]
+  },
+  {
+   "text": "Is CS 357 useful for machine learning? I'm deciding between that and CS 361. For context, I've completed MATH 257 and CS 225.",
+   "done": [
+    "MATH 257",
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 357",
+    "CS 361"
+   ]
+  },
+  {
+   "text": "my friend took 446 and said dont do it without good stats. ive got 361 and 225, am i ok",
+   "done": [
+    "CS 361",
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 446"
+   ]
+  },
+  {
+   "text": "I transferred from Parkland with credit for MATH 221, MATH 231, MATH 241 and PHYS 211. Never took a programming class there. Do I have to start at CS 124?",
+   "done": [
+    "MATH 221",
+    "MATH 231",
+    "MATH 241",
+    "PHYS 211"
+   ],
+   "not_done": [
+    "CS 124"
+   ]
+  },
+  {
+   "text": "hi! ece freshman, just wrapped up 110 with an A. should i do 120 next or wait",
+   "done": [
+    "ECE 110"
+   ],
+   "not_done": [
+    "ECE 120"
+   ]
+  },
+  {
+   "text": "ECE 313 vs CS 361, which counts for CompE? I already did CS 173 if that matters",
+   "done": [
+    "CS 173"
+   ],
+   "not_done": [
+    "ECE 313",
+    "CS 361"
+   ]
+  },
+  {
+   "text": "Took CS 340 instead of CS 341 because I'm a stats+cs person. Now I kinda want to do systems stuff. Will employers care?",
+   "done": [
+    "CS 340"
+   ],
+   "not_done": [
+    "CS 341"
+   ]
+  },
+  {
+   "text": "i wanna do quant. whats the best path. ive taken 124 128 173 225 and math 241, now sitting in 361",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "CS 225",
+    "MATH 241",
+    "CS 361"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "Would you recommend CS 440 or CS 446 as a first AI class? Done: CS 225, CS 361, MATH 257.",
+   "done": [
+    "CS 225",
+    "CS 361",
+    "MATH 257"
+   ],
+   "not_done": [
+    "CS 440",
+    "CS 446"
+   ]
+  },
+  {
+   "text": "ok so long story. i came in as mech e, did phys 211 and phys 212, then math 241, then switched to ece and did 110 and 120 in the same semester which was awful. now everyone is telling me 210 is even worse. is it true? and can i pair it with 220",
+   "done": [
+    "PHYS 211",
+    "PHYS 212",
+    "MATH 241",
+    "ECE 110",
+    "ECE 120"
+   ],
+   "not_done": [
+    "ECE 210",
+    "ECE 220"
+   ]
+  },
+  {
+   "text": "After surviving ECE 391 I never want to touch kernel code again. What are some fun electives?",
+   "done": [
+    "ECE 391"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "Is it a bad idea to do 374 and 341 in the same semester? I have 225 and 233 done and I'd be working 10 hours a week",
+   "done": [
+    "CS 225",
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 374",
+    "CS 341"
+   ]
+  },
+  {
+   "text": "dont have 225 yet, only 128 and 173. can i get into 411",
+   "done": [
+    "CS 128",
+    "CS 173"
+   ],
+   "not_done": [
+    "CS 225",
+    "CS 411"
+   ]
+  },
+  {
+   "text": "I was supposed to take ECE 310 this fall but it conflicted with ECE 385, so I'm in 385 now. When is 310 offered again?",
+   "done": [
+    "ECE 385"
+   ],
+   "not_done": [
+    "ECE 310"
+   ]
+  },
+  {
+   "text": "Grades so far - ECE 110: A, ECE 120: A-, ECE 220: C+, ECE 210: B. Am I going to die in ECE 391?",
+   "done": [
+    "ECE 110",
+    "ECE 120",
+    "ECE 220",
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "got a C in 220... should i even bother with 391 or switch to EE and do 330 instead",
+   "done": [
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 391",
+    "ECE 330"
+   ]
+  },
+  {
+   "text": "I really enjoyed CS 421. What other classes are like it?",
+   "done": [
+    "CS 421"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "Everyone in my dorm is freaking out about CS 225 next semester. I finished CS 128 and thought it was fine, so am I underestimating it?",
+   "done": [
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 225"
+   ]
+  },
+  {
+   "text": "does 233 even matter if i already took ece 120 and ece 220",
+   "done": [
+    "ECE 120",
+    "ECE 220"
+   ],
+   "not_done": [
+    "CS 233"
+   ]
+  },
+  {
+   "text": "Completed: CS 124; CS 128; CS 173; CS 222 skip that one, I dropped it. In progress: CS 225. Planned: CS 233 and CS 361.",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 222",
+    "CS 233",
+    "CS 361"
+   ]
+  },
+  {
+   "text": "MATH 257 is done (finally). Does that let me into CS 357 or do I need CS 225 first?",
+   "done": [
+    "MATH 257"
+   ],
+   "not_done": [
+    "CS 357",
+    "CS 225"
+   ]
+  },
+  {
+   "text": "need 3 more credits next sem. have done 225 341 374 already and im not into theory. 411 or 440?",
+   "done": [
+    "CS 225",
+    "CS 341",
+    "CS 374"
+   ],
+   "not_done": [
+    "CS 411",
+    "CS 440"
+   ]
+  },
+  {
+   "text": "My girlfriend is in ECE 329 and hates it. I'm an EE too, I've done ECE 210 and MATH 241 and I was going to take it in the fall. Should I postpone it?",
+   "done": [
+    "ECE 210",
+    "MATH 241"
+   ],
+   "not_done": [
+    "ECE 329"
+   ]
+  },
+  {
+   "text": "I withdrew from CS 341 in week 9 because the MPs were eating my life. I do have CS 233 and CS 225 on my transcript with Bs. Would CS 340 be a more reasonable option for me?",
+   "done": [
+    "CS 233",
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 341",
+    "CS 340"
+   ]
+  },
+  {
+   "text": "310 and 313 both done, what now if i want to go into ml",
+   "done": [
+    "ECE 310",
+    "ECE 313"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "can u make me a schedule for spring? ive got 124, 128, 173, 225 all done, plus math 221 231 241. no more than 15 credits pls",
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "CS 225",
+    "MATH 221",
+    "MATH 231",
+    "MATH 241"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "I have AP credit for MATH 221 and MATH 231. Would jumping straight into MATH 241 my first semester be too much?",
+   "done": [
+    "MATH 221",
+    "MATH 231"
+   ],
+   "not_done": [
+    "MATH 241"
+   ]
+  },
+  {
+   "text": "sooo i bombed 225 last spring (got an F) but before that i did good in 173 and 128. retaking it in the fall. any tips",
+   "done": [
+    "CS 173",
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 225"
+   ]
+  },
+  {
+   "text": "Which is more work, ECE 391 or CS 341? I'm CompE and finished ECE 385 and ECE 220 already.",
+   "done": [
+    "ECE 385",
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 391",
+    "CS 341"
+   ]
+  },
+  {
+   "text": "I took PHYS 212 over the summer at a community college and it transferred. Could I skip ECE 329's prereqs or do I still need MATH 241?",
+   "done": [
+    "PHYS 212"
+   ],
+   "not_done": [
+    "ECE 329",
+    "MATH 241"
+   ]
+  },
+  {
+   "text": "374 was the worst class of my life. anyway is 473 required for anything",
+   "done": [
+    "CS 374"
+   ],
+   "not_done": [
+    "CS 473"
+   ]
+  },
+  {
+   "text": "Junior in CE. Fall '24 I had ECE 210 and ECE 220, spring '25 was ECE 385 plus ECE 313, and this past fall I did ECE 391. I want to go into computer architecture, so is ECE 411 the obvious next step?",
+   "done": [
+    "ECE 210",
+    "ECE 220",
+    "ECE 385",
+    "ECE 313",
+    "ECE 391"
+   ],
+   "not_done": [
+    "ECE 411"
+   ]
+  },
+  {
+   "text": "Do I need 361 before 446? took ece 313 already",
+   "done": [
+    "ECE 313"
+   ],
+   "not_done": [
+    "CS 361",
+    "CS 446"
+   ]
+  },
+  {
+   "text": "i'm in 173 and 128 this semester. planning 225 + 233 together next. too much?",
+   "done": [
+    "CS 173",
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 225",
+    "CS 233"
+   ]
+  },
+  {
+   "text": "Hello, I am an incoming MCS student. My undergraduate degree covered the equivalent of CS 225, for which I received transfer credit. I am considering CS 411 and CS 421 for my first semester. Would that be reasonable?",
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 411",
+    "CS 421"
+   ]
+  },
+  {
+   "text": "ece 330 or ece 342 for a power person?? took 210 last sem got a B+",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 330",
+    "ECE 342"
+   ]
+  },
+  {
+   "text": "Just finished PHYS 211 with a C and I'm dreading PHYS 212. Is ECE 110 okay to take alongside it?",
+   "done": [
+    "PHYS 211"
+   ],
+   "not_done": [
+    "PHYS 212",
+    "ECE 110"
+   ]
+  },
+  {
+   "text": "I originally planned on CS 233 but swapped it for CS 361 at the last minute, and I'm two weeks into 361 now. I also have CS 225. When should I fit 233 in?",
+   "done": [
+    "CS 361",
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 233"
+   ]
+  },
+  {
+   "text": "is it worth taking 357 if ive already had 446 and math 257",
+   "done": [
+    "CS 446",
+    "MATH 257"
+   ],
+   "not_done": [
+    "CS 357"
+   ]
+  },
+  {
+   "text": "math 221, math 231, cs 124, ece 110, ece 120 - thats everything ive done. compe sophomore",
+   "done": [
+    "MATH 221",
+    "MATH 231",
+    "CS 124",
+    "ECE 110",
+    "ECE 120"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "What's the difference between CS 440 and CS 446? I've only finished the core up to CS 374.",
+   "done": [
+    "CS 374"
+   ],
+   "not_done": [
+    "CS 440",
+    "CS 446"
+   ]
+  },
+  {
+   "text": "Got an A+ in CS 173 and loved the proofs. My TA said CS 374 is the natural follow up, but I still haven't done CS 225. Which first?",
+   "done": [
+    "CS 173"
+   ],
+   "not_done": [
+    "CS 374",
+    "CS 225"
+   ]
+  },
+  {
+   "text": "ive done 341 so can i skip 391? im a cs major but want to do embedded",
+   "done": [
+    "CS 341"
+   ],
+   "not_done": [
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "CS 225 - took it, B. CS 233 - took it, A. CS 340 - my friend's taking it, not me. CS 341 - signed up for fall. Anything I'm missing for a systems internship?",
+   "done": [
+    "CS 225",
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 340",
+    "CS 341"
+   ]
+  },
+  {
+   "text": "Thinking about dropping ECE 329, I'm in it right now and the first midterm went terribly. If I stay, would ECE 350 be a disaster?",
+   "done": [
+    "ECE 329"
+   ],
+   "not_done": [
+    "ECE 350"
+   ]
+  },
+  {
+   "text": "i have 220 done but not 210, can i still take 385",
+   "done": [
+    "ECE 220"
+   ],
+   "not_done": [
+    "ECE 210",
+    "ECE 385"
+   ]
+  },
+  {
+   "text": "Taken: 110, 120, 220 (ugh), 210, 385 (loved it), 342. EE or CompE electives both fine. Not interested in 391",
+   "done": [
+    "ECE 110",
+    "ECE 120",
+    "ECE 220",
+    "ECE 210",
+    "ECE 385",
+    "ECE 342"
+   ],
+   "not_done": [
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "How should I prep for CS 446 over the summer? By then I will have CS 361, which I'm taking now, but not CS 357.",
+   "done": [
+    "CS 361"
+   ],
+   "not_done": [
+    "CS 446",
+    "CS 357"
+   ]
+  },
+  {
+   "text": "wait do i need math 257 for 440? i got credit for math 241 and im almost done with 225",
+   "done": [
+    "MATH 241",
+    "CS 225"
+   ],
+   "not_done": [
+    "MATH 257",
+    "CS 440"
+   ]
+  },
+  {
+   "text": "Last year I took CS 124 and MATH 231. This year it's been CS 128, CS 173 and MATH 241 so far. My parents want me to graduate in three years, is that realistic?",
+   "done": [
+    "CS 124",
+    "MATH 231",
+    "CS 128",
+    "CS 173",
+    "MATH 241"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "ppl say 411 lectures are useless, is that true? i did 341 last sem and need something lighter",
+   "done": [
+    "CS 341"
+   ],
+   "not_done": [
+    "CS 411"
+   ]
+  },
+  {
+   "text": "I passed ECE 210 on my second try. ECE 310 seems like more of the same, which worries me. Any alternatives for the EE core?",
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 310"
+   ]
+  },
+  {
+   "text": "is 421 fun?? thinking of taking it with 440. finished 225 374 and 233 so far",
+   "done": [
+    "CS 225",
+    "CS 374",
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 421",
+    "CS 440"
+   ]
+  },
+  {
+   "text": "I'm a physics major with PHYS 211, PHYS 212, MATH 241 and MATH 257 completed, and zero CS except CS 124. I'd like to eventually take CS 225. What's the shortest route there?",
+   "done": [
+    "PHYS 211",
+    "PHYS 212",
+    "MATH 241",
+    "MATH 257",
+    "CS 124"
+   ],
+   "not_done": [
+    "CS 225"
+   ]
+  },
+  {
+   "text": "got waitlisted for 374, so now im in 361 instead. already did 225. should i keep trying for 374 in the spring",
+   "done": [
+    "CS 361",
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 374"
+   ]
+  },
+  {
+   "text": "ECE 220 was fine for me, honestly easier than ECE 120. Will ECE 391 feel like a big jump?",
+   "done": [
+    "ECE 220",
+    "ECE 120"
+   ],
+   "not_done": [
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "taking 330 this sem, took 210 last sem. liking it so far, what else is there in power",
+   "done": [
+    "ECE 330",
+    "ECE 210"
+   ],
+   "not_done": []
+  },
+  {
+   "text": "Do recruiters care if I took CS 340 and not CS 341? Already finished it and really don't want to do both.",
+   "done": [
+    "CS 340"
+   ],
+   "not_done": [
+    "CS 341"
+   ]
+  },
+  {
+   "text": "bro i cant decide. 385 or 391 next. did 220 last sem w an A, 120 before that also an A, 110 got a B somehow",
+   "done": [
+    "ECE 220",
+    "ECE 120",
+    "ECE 110"
+   ],
+   "not_done": [
+    "ECE 385",
+    "ECE 391"
+   ]
+  },
+  {
+   "text": "Quick background: CS+Math senior, CS 225 (A), CS 374 (A), CS 361 (B+), CS 421 (B), MATH 257 (A), and I dropped CS 341. I need one more technical elective and I'd rather it not be CS 411. Ideas?",
+   "done": [
+    "CS 225",
+    "CS 374",
+    "CS 361",
+    "CS 421",
+    "MATH 257"
+   ],
+   "not_done": [
+    "CS 341",
+    "CS 411"
+   ]
+  },
+  {
+   "text": "Would ECE 313 be redundant after CS 361? I took CS 361 last spring and might be switching to ECE.",
+   "done": [
+    "CS 361"
+   ],
+   "not_done": [
+    "ECE 313"
+   ]
+  }
+ ]
+}
