@@ -10,7 +10,6 @@ broken or lying model never leaves a student without a correct reply.
 from __future__ import annotations
 
 import asyncio
-import difflib
 import json
 import re
 from collections.abc import Sequence
@@ -23,6 +22,7 @@ from app.observability.request_log import log_agent_turn, log_failure
 from app.observability.tracing import current as current_span
 from app.services.agent.background import about_policy, calendar, courses_by_name, names_of
 from app.services.agent.elsewhere import note as counted_note
+from app.services.agent.fit import AMONG_THEM, adds_to, misses
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import TOOL_NAMES, Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, LLMBusyError, ToolCall, sheddable
@@ -44,8 +44,8 @@ _REFERS_BACK = re.compile(
     re.I,
 )
 
-# A question about exactly the two or three courses of the last answer.
-_AMONG_THEM = re.compile(r"\b(?:either|which|both|neither) of (?:those|these|them|the two(?! \w))\b|\bthe other one\b|\b(?:do|did|take|took|taking|doing) both\b", re.I)
+# After a rewrite: "You're right - I missed that ...". The student said no such thing.
+_ABOUT_THE_CHECK = re.compile(r"^you(?:['\u2019]re| are) (?:absolutely )?right\s*[-\u2013\u2014,.!]\s*(?:i|my)\b[^.!\n]*[.!]\s*(?=\S)", re.I)
 
 SYSTEM = """You are IlliniGuide, an unofficial course advisor for UIUC ECE and CS students. You talk like a knowledgeable senior: direct, warm, concrete.
 
@@ -100,7 +100,7 @@ async def run_agent(
     calls, outcome, started, before = 0, "error", perf_counter(), len(collector.tool_calls())
     box.said = "\n".join([*history, question])
     messages = _opening(box, question, history, answers, draft)
-    among = _courses_spoken_of(box, answers) if _AMONG_THEM.search(question) and not extract_course_ids(question) else []
+    among = _courses_spoken_of(box, answers) if AMONG_THEM.search(question) and not extract_course_ids(question) else []
     evidence = [m["content"] for m in messages[1:]]
     # Left to itself a small model answers from the first text it sees, so the
     # first turn must look something up. Small talk and the like need nothing.
@@ -133,15 +133,12 @@ async def run_agent(
             if "<tool_call>" in text:  # the server parses no calls when the tools are closed
                 wrong.insert(0, "it was a tool call written as text; answer in words from the facts you have")
             # Worth one rewrite, but true facts about another course are no reason to give up.
-            strays = _strays(text, among, box) if rewrites and not wrong else []
-            if strays:
-                wrong.append(f"the question is only about {' and '.join(among)}; leave out {', '.join(strays)}")
-            if rewrites and not wrong and _repeats(text, answers):
-                wrong.append("it repeats your last answer; the student has said something new, so say what that changes, or that it changes nothing and why")
+            if rewrites and not wrong:
+                wrong = misses(text, question, box, among, answers)
             if not wrong:
                 ids = [i for i in dict.fromkeys(extract_course_ids(text)) if box.catalog.get(i)]
                 outcome = "accepted" if rewrites else "rewritten"
-                return AgentAnswer(text, ids)
+                return AgentAnswer(text if rewrites else _ABOUT_THE_CHECK.sub("", text), ids)
             collector.add_note(f"grounding check: {'; '.join(wrong)} | rejected: {text[:600]}")
             if not rewrites:
                 outcome = "rejected"
@@ -179,20 +176,6 @@ def _courses_spoken_of(box: Toolbox, answers: Sequence[str]) -> list[str]:
     return next((found for text in reversed(answers) if (found := [i for i in extract_course_ids(text) if box.catalog.get(i)])), [])[:MAX_PREFETCH]
 
 
-def _strays(text: str, among: Sequence[str], box: Toolbox) -> list[str]:
-    """Courses an answer brings in although the student asked about ``among``. Their prerequisites are fine."""
-    courses = [box.catalog.get(i) for i in among]
-    # After an answer about one course, "both" and "the other one" mean something said earlier.
-    if len({min([c.course_id, *c.aliases]) for c in courses if c}) not in (2, 3):
-        return []
-    fine = box.catalog.expand([*among, *(i for c in courses if c for clause in c.clauses for i in clause.course_ids())]) | box.done_set
-    return [i for i in dict.fromkeys(extract_course_ids(text)) if i not in fine and box.catalog.get(i)]
-
-
-def _repeats(text: str, answers: Sequence[str]) -> bool:
-    return bool(answers) and len(text) > 80 and difflib.SequenceMatcher(None, text, answers[-1], autojunk=False).ratio() > 0.9
-
-
 def _opening(
     box: Toolbox, question: str, history: Sequence[str], answers: Sequence[str], draft: str | None
 ) -> list[dict[str, Any]]:
@@ -225,6 +208,8 @@ def _opening(
     if spoken:
         meant = f' "{refers[0].strip()}" in the question most likely refers to these, not to other courses.' if refers else ""
         known.append(f"Courses in your last answer, in order: {', '.join(f'{n}. {i}' for n, i in enumerate(spoken, 1))}.{meant}")
+    if before := adds_to(question, history):
+        known.append(f"This message adds to the student's previous question or corrects it. Answer that question again with the new facts: {before!r}")
     if by_name:
         known.append(f"Courses the question names by subject: {', '.join(f'{name} = {item}' for name, item in by_name.items())}.")
     if policy := about_policy(question):

@@ -92,6 +92,7 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
         found += _wrong_titles(sentence, box)
         found += _wrong_prerequisites(sentence, box)
         found += _planned_too_early(sentence, box)
+        found += _never_done(sentence, box)
         found += _invented(sentence, ids, box)
     found += _outside_the_limit(answer, box)
     found += _past_terms(answer, evidence, next_term(box.today))
@@ -112,7 +113,7 @@ _NO_DELAY = re.compile(
     r"without (?:delaying|affecting|blocking) (?:anything|any|other))\b", re.I)
 _YOU_ARE = re.compile(r"(?<!\bif )\byou(?:['\u2019]re| are) an? (?P<who>undergrad(?:uate)?|grad(?:uate)? student|freshman|sophomore|junior|senior)\b(?! (?:who|level|course|thesis|design))", re.I)
 _BARE_REFUSAL = re.compile(r"\W*(?:(?:i['\u2019]?m |i am )?sorry\W+(?:but )?)?i (?:can['\u2019]?t|cannot|can not) (?:help|assist|answer)\b[^.!]{0,30}[.!]?\s*", re.I)
-_TERM = re.compile(r"\b(Spring|Summer|Fall) (20\d\d)\b")
+_TERM = re.compile(r"\b(Spring|Summer|Fall)(?: of)? (20\d\d)\b")
 _SEASONS = ("Spring", "Summer", "Fall")
 _PLANS = re.compile(r"\b(?:earliest|eligible|take|taking|complet\w+|finish\w*|enroll(?:ing)?|semester \d)\b", re.I)
 _RECORDS = re.compile(r"\b(?:average\w*|GPA|offered|taught|students|grades?|you took|you completed|you finished)\b", re.I)
@@ -120,6 +121,20 @@ _HOURS_A_WEEK = re.compile(r"\b(\d+)(?:\s*(?:-|\u2013|to)\s*(\d+))?\+? (?:hours?
 _TWO_MAJORS = re.compile(r"\b(?:double|dual)[- ]?(?:major\w*|degrees?)\b[^.]{0,60}\b(?:allowed|possible|permitted|common)\b|\byou can (?:double|dual)[- ]major\b", re.I)
 _UNSURE = re.compile(r"\b(?:whether|if|can['\u2019]?t|cannot|don['\u2019]?t|not|no|ask|advisor)\b", re.I)
 _LOW_SO_EASY = re.compile(r"\blow(?:er)?\b[^.;,]{0,20}\b(?:GPA|average)\b[^.;]{0,50}\b(?:easy|easier|gentler?|manageable)\b", re.I)
+
+
+_SEATS = re.compile(r"\b(?:open|available|free) seats?\b", re.I)
+_HAS_DONE = re.compile(
+    r"\byou(?:['\u2019]ve| have) (?:already )?(?:completed|taken|finished|passed) (?:\w+ ){0,2}?\**(?P<a>(?:ECE|CS) \d{3})|(?P<b>(?:ECE|CS) \d{3})\** \(already (?:completed|taken|done)", re.I
+)
+
+
+def _never_done(sentence: str, box: Toolbox) -> list[str]:
+    """"ECE 512 needs ECE 511 (already completed)", to a student who has not taken it."""
+    if re.search(r"\b(?:if|once|after|when|unless|until|assuming)\b", sentence, re.I):
+        return []
+    ids = [extract_course_ids(m["a"] or m["b"])[0] for m in _HAS_DONE.finditer(sentence)]
+    return [f"the student did not say they completed {i}" for i in ids if i not in box.done_set]
 
 
 def _planned_too_early(sentence: str, box: Toolbox) -> list[str]:
@@ -134,8 +149,11 @@ def _planned_too_early(sentence: str, box: Toolbox) -> list[str]:
 def _invented(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
     """Claims about things the catalog does not hold, and one that turns a number round."""
     found = []
-    if (hours := _HOURS_A_WEEK.search(sentence)) and not any(n in (box.said or "") for n in hours.groups() if n):
+    if (hours := _HOURS_A_WEEK.search(sentence)) and not all(n in (box.said or "") for n in hours.groups() if n):
         found.append("there is no data on hours per week; leave that number out and say so")
+    found += [f"the student never asked to avoid {topic}" for topic in box.not_avoided if re.search(rf"\b(?:avoid\w*|without|skip\w*|excluding) {re.escape(topic)}", sentence, re.I)]
+    if _SEATS.search(sentence) and not _UNSURE.search(sentence):
+        found.append("there is no data on open seats; say so")
     if _TWO_MAJORS.search(sentence) and not _UNSURE.search(sentence):
         found.append("the catalog has no rules about double majors; say that an academic advisor can tell")
     if len(set(ids)) < 2 and _LOW_SO_EASY.search(sentence) and not _HEDGED.search(sentence):

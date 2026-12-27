@@ -1,11 +1,17 @@
 from datetime import date
 
 import pytest
+from sqlalchemy.orm import Session
 
+from app.db.session import create_db_engine
+from app.services.advisor.catalog import load_catalog
 from app.services.agent.background import about_policy, calendar, courses_by_name, names_of, next_term
-from app.services.agent.grounding import _invented, _planned_too_early
-from app.services.agent.loop import _repeats
+from app.services.agent.fit import AMONG_THEM, adds_to, misses
+from app.services.agent.grounding import _invented, _never_done, _planned_too_early
+from app.services.agent.loop import _ABOUT_THE_CHECK
 from app.services.agent.toolbox import Toolbox
+from app.services.rag.embeddings import MockEmbeddingClient
+from scripts.build_serverless_db import build
 
 
 def box(said="", today=date(2026, 12, 27)):
@@ -52,6 +58,9 @@ def test_no_plan_for_a_semester_that_is_over(sentence, wrong):
 @pytest.mark.parametrize("sentence, ids, said, wrong", [
     ("Students often report 10–15 hours per week.", [], "", True),
     ("With your job of 15 hours per week, take one course.", [], "i work 15 hrs", False),
+    ("Students often report 10–15 hours per week.", [], "a part time job like 15 hrs", True),
+    ("None of them currently have open seats.", ["CS 410"], "", True),
+    ("I can't see open seats.", [], "", False),
     ("Yes, double-majoring in CS and ECE is allowed at UIUC.", [], "", True),
     ("An advisor can tell you whether a double major is allowed.", [], "", False),
     ("CS 173 has a lower average GPA, which suggests it is relatively easy.", ["CS 173"], "", True),
@@ -61,7 +70,65 @@ def test_claims_the_catalog_cannot_support(sentence, ids, said, wrong):
     assert bool(_invented(sentence, ids, box(said))) == wrong
 
 
-def test_the_same_answer_twice_is_noticed():
+@pytest.fixture(scope="module")
+def catalog(tmp_path_factory):
+    path = tmp_path_factory.mktemp("fit") / "corpus.sqlite"
+    build(path, MockEmbeddingClient())
+    with Session(create_db_engine(f"sqlite:///{path}")) as session:
+        return load_catalog(session)
+
+
+def missed(catalog, text, question, *, among=(), answers=(), done=(), said=None):
+    return "; ".join(misses(text, question, Toolbox(catalog, list(done), said=said or question), among, answers))
+
+
+def test_the_same_answer_twice_is_noticed(catalog):
     text = "The best fit for you is **CS 105**, which is designed for students without programming experience. It requires **MATH 112**."
-    assert _repeats(text, [text])
-    assert not _repeats(text, ["Take CS 124."]) and not _repeats(text, [])
+    assert "repeats" in missed(catalog, text, "I haven't taken math", answers=[text])
+    assert not missed(catalog, text, "I haven't taken math", answers=["Take CS 124."])
+
+
+def test_something_easier_is_not_the_hardest_course(catalog):
+    assert "easier" in missed(catalog, "**ECE 391** fits best.", "i need a lighter one after this fall")
+    assert not missed(catalog, "**CS 416** fits best.", "i need a lighter one after this fall")
+    assert not missed(catalog, "**ECE 391** is hard.", "is ECE 391 easy")
+
+
+def test_graduate_courses_only_for_those_who_ask(catalog):
+    assert "undergraduate" in missed(catalog, "Take **ECE 534**.", "3rd year EE, what has high averages")
+    assert not missed(catalog, "Take **ECE 534**.", "3rd year EE, any 500 level course")
+    assert not missed(catalog, "Take **ECE 534**.", "first year PhD student, what next")
+
+
+def test_which_of_them_is_about_them(catalog):
+    among = ["ECE 476", "ECE 464"]
+    assert AMONG_THEM.search("so which matters more?") and AMONG_THEM.search("if i only want two of the three")
+    assert not AMONG_THEM.search("which is the best class for robotics")
+    assert "ECE 431" in missed(catalog, "**ECE 476**, and also **ECE 431**.", "which matters more?", among=among)
+
+
+@pytest.mark.parametrize("message, adds", [
+    ("also have cs 225 and math 257", True),
+    ("I already took 220, and I'm doing math 241 and phys 212 for sure so count those in the 12", True),
+    ("I should have said that I haven't taken any college math either. Does that change your answer?", True),
+    ("I haven't done 233 yet, does that matter for either of them?", False),
+    ("ok and what about CS 374", False),
+    ("Actually I changed my mind, security instead. Does that change anything?", False),
+])
+def test_a_message_that_only_adds_a_fact(message, adds):
+    assert bool(adds_to(message, ["can i take cs 446?"])) == adds
+    assert adds_to(message, []) is None
+
+
+def test_courses_nobody_completed(catalog):
+    student = Toolbox(catalog, ["ECE 411"], said="i did 411")
+    assert _never_done("**ECE 512** requires **ECE 511** (already completed).", student)
+    assert _never_done("You've completed **ECE 511**, so you can go on.", student)
+    assert not _never_done("Once you've completed **ECE 511**, take **ECE 512**.", student)
+    assert not _never_done("You have already completed **ECE 411**.", student)
+
+
+def test_the_student_does_not_hear_about_the_check():
+    assert _ABOUT_THE_CHECK.sub("", "You're right - I missed that you need more. Start with CS 124.") == "Start with CS 124."
+    kept = "You're right — ECE 411 is not a prerequisite."
+    assert _ABOUT_THE_CHECK.sub("", kept) == kept
