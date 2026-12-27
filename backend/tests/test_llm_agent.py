@@ -560,3 +560,32 @@ def test_only_the_first_call_of_a_turn_may_be_refused(box):
 
     ask(VLLMRemoteClient("http://llm", "m", transport=httpx.MockTransport(handler)), box)
     assert marks == ["1", None, None]
+
+
+# --- follow-ups ------------------------------------------------------------
+
+
+def opening(catalog, question, answers, draft=""):
+    """The notes the model reads before a follow-up."""
+    box = Toolbox(catalog, [])
+    model = ScriptedModel(call("course_details", course_ids=["ECE 556"]), ChatMessage("Yes."))
+    asyncio.run(run_agent(model, box, question, ToolTraceCollector(), history=["earlier"] * len(answers), answers=answers, draft=draft))
+    return model.seen[0][0][-1]["content"]
+
+
+def test_those_means_the_courses_of_the_last_answer(catalog):
+    """The draft took "those" for ECE 490, and the model gave its grades."""
+    notes = opening(catalog, "is there GPA history for any of those?", ["Look at **ECE 556** and **ECE 562**."], "More: **ECE 490**, **CS 475**.")
+    assert '1. ECE 556, 2. ECE 562. "any of those" in the question most likely refers to these' in notes
+    facts = notes.split("Catalog facts")[1]
+    assert facts.index("ECE 556: ") < facts.index("ECE 562: ") < facts.index("ECE 490: ")
+
+
+def test_small_talk_does_not_lose_the_courses(catalog):
+    notes = opening(catalog, "ok back to classes, is the 2nd one u said open to freshmen", ["Try **ECE 110** or **ECE 120**.", "I can't help with food."])
+    assert "2. ECE 120" in notes and "ECE 120: Introduction to Computing" in notes
+
+
+def test_a_question_that_names_its_course_does_not_refer_back(catalog):
+    notes = opening(catalog, "is ECE 210 harder than those?", ["Look at **ECE 556**."])
+    assert "most likely" not in notes and "1. ECE 556" in notes
