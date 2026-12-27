@@ -335,6 +335,12 @@ def test_a_choice_stays_between_the_courses_compared(box):
     assert "chooses between CS 341 and ECE 391" in model.seen[1][0][-1]["content"]
 
 
+def test_a_question_about_another_course_is_no_choice(box):
+    model = ScriptedModel(ChatMessage("**CS 374** covers algorithms and models of computation."))
+    answer, _ = ask(model, box, "what about CS 374? is it meant for people like me", choices=["CS 341", "ECE 391"])
+    assert answer.text.startswith("**CS 374**")
+
+
 def test_a_model_that_keeps_lying_is_not_shown(box):
     model = ScriptedModel(ChatMessage("**ECE 391** averages 3.99."), ChatMessage("**ECE 391** averages 3.98."))
     answer, trace = ask(model, box, "is ECE 391 hard")

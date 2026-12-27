@@ -7,6 +7,7 @@ Status: Implemented（在 ICRN 的 vLLM 上跑过并评测；默认关闭；公�
 A self-hosted LLM (Qwen3-14B-AWQ on vLLM) understands the question and explains the answer; course facts come only from typed tools, and plans and lists stay with a deterministic rules engine.
 
 - **Result:** on 63 unseen questions blind LLM judges gave 2.71 of 5, against 2.44 for the rules engine alone (95% interval of the gain: 0.04 to 0.53).
+- **What did not help:** four rounds of fixing the mistakes found by reading answers. On two later sets of 180 unseen questions the gain was +0.02 and +0.06 (both intervals include 0).
 - **Safety:** course codes and numbers in an answer are checked against the tool results. If the check or the model fails, the rules engine's answer is shown.
 - **Limits:** the judges are LLMs, not students or advisors. It is off by default, and the public site does not use it.
 
@@ -146,7 +147,11 @@ vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-par
 | 回答停在 “Let me find…” | 模型打算再查，但轮数用完了 | 检查出来就重写 |
 | 编了过去几个学期的开课情况 | 材料里没有的学期没有人核对 | 回答里的过去学期必须在材料里出现过 |
 
-用录下的 1,917 条旧回答重放，新检查标出的绝大多数是真错。这一轮有没有让**新**问题答得更好，要等下一批没看过的 180 轮。
+用录下的 1,917 条旧回答重放，新检查标出的绝大多数是真错。之后又补了背景事实（`background.py`）和“是否切题”的检查（`fit.py`）。
+
+**下一批没看过的 180 轮：+0.06 分（95% 区间 −0.13 到 +0.25），55 轮变好，53 轮变差。** 两版平均 2.90 和 2.96。低年级不再退步（+0.01），但总体仍然不能算变好。打 1–2 分的评分从 145 个降到 133 个（共 360 个）。数据：`artifacts/advisor_eval/20261227-unseen2/`。
+
+连续两批新题说的是同一件事：**读错误、修错误、加检查，能去掉读到的那些错，但不会提高下一批题的平均分。** 每批新题的错误大多是新的：隔两步的先修、追问时丢了话题、编造学位规定。所以这条路到此为止，再往上要靠换模型或让它多推理，不是再加规则。检查自己也会犯错：一条旧检查把“那 ECE 401 呢？”的答案硬拉回之前比较的课，两批共 360 轮里触发 6 次，只对 1 次，评完分后已改成只在问题里写明两门课时才用（不在上面的分数里）。
 
 盲评也抓到一处新的退步：学生要“均分 3.5 以上”，回答的标题写着“超过 3.5”，下面却列了 3.43 和 3.40 的课。工具给的数字是对的，是模型自己放错了。现在代码会核对：标题写了 GPA 界限，列出的课就必须满足。在 1,134 条历史回答上它只触发 3 次，三次都对。
 
