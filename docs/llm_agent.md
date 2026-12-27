@@ -29,6 +29,7 @@ A self-hosted LLM (Qwen3-14B-AWQ on vLLM) understands the question and explains 
 
 ```text
 question (Chinese: translated to English first, ids and numbers checked)
+  -> which of the courses mentioned so far are completed (JSON schema, one short call)
   -> rules engine answer and the kind of question
   -> plan / list / count / eligibility: show it (translated back if needed), done
   -> meaning, comparison, choice, not understood:
@@ -44,10 +45,11 @@ question (Chinese: translated to English first, ids and numbers checked)
 | `services/agent/toolbox.py` | 6 个工具：参数用 Pydantic 定义，返回短文本，参数错误也返回文本让模型重试 |
 | `services/agent/loop.py` | 提示词、工具循环、重写一次、放弃 |
 | `services/agent/grounding.py` | 可以精确检查的说法：课号、课名、GPA、先修关系、“你现在能上” |
+| `services/agent/course_history.py` | 提到过的每门课：修过、正在修、没修；课由代码找出，模型只选状态 |
 | `services/agent/translate.py` | 中英互译；课号、数字有任何不同就弃用译文 |
 | `services/llm/vllm_backend.py` 的 `chat()` | OpenAI 格式的 function calling |
 
-开关：`LLM_TOOLS=true`（默认关）、`LLM_TOOLS_ALL`（所有问题都交给 LLM，用来做对照）、`LLM_THINKING`、`LLM_TOOLS_DRAFT`。
+开关：`LLM_TOOLS=true`（默认关）、`LLM_TOOLS_ALL`（所有问题都交给 LLM，用来做对照）、`LLM_THINKING`、`LLM_TOOLS_DRAFT`、`LLM_COURSE_HISTORY`（默认开；关掉就用词语规则判断修过哪些课）。
 vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3`。
 
 ## 3. 关键取舍

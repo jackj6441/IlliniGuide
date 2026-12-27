@@ -8,6 +8,8 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.db.session import create_db_engine
+from app.schemas import ChatRequest
+from app.services.advising_service import build_chat_response
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext
 from app.services.advisor.language import understand
@@ -115,3 +117,26 @@ def test_what_the_llm_read_replaces_the_rules_but_not_the_entered_list(catalog):
     # A question about a course that is being taken keeps its subject.
     assert read("is CS 225 hard", {"CS 225": True}).named == ["CS 225"]
     assert read("is CS 225 hard", {"CS 225": False}, ["CS 225"]).done == ["CS 225"]
+
+
+def test_the_verdict_of_the_service_uses_what_the_llm_read(catalog, tmp_path, monkeypatch):
+    """The rules miss "behind me"; without it the student would be told to take CS 225 first."""
+    path = tmp_path / "corpus.sqlite"
+    build(path, MockEmbeddingClient())
+    monkeypatch.setenv("LLM_TOOLS", "true")
+
+    def answer(reads):
+        class Service(Model):
+            backend_name = "vllm_remote"
+
+            async def chat(self, messages, tools, **options):
+                if not options.get("json_schema"):
+                    raise TimeoutError  # the engine's own answer is shown
+                return ChatMessage(json.dumps(reads))
+
+        with Session(create_db_engine(f"sqlite:///{path}")) as session:
+            request = ChatRequest(message="CS 225 is behind me, can I take CS 411?")
+            return asyncio.run(build_chat_response(request, session, Service(""))).answer
+
+    assert "CS 225" in answer({"CS 225": "not_taken", "CS 411": "not_taken"}).split("CS 411", 1)[1]
+    assert answer({"CS 225": "completed", "CS 411": "not_taken"}).startswith("Yes")
