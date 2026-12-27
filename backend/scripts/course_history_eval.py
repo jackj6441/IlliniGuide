@@ -6,6 +6,9 @@
 Prints, for each split: messages with every course right, completed courses that were
 missed, other courses counted as completed, and the latency with one request at a time
 and with several, because this call comes before the first answer token.
+
+``--layout`` fixes where the JSON has spaces and line breaks. A grammar without that choice
+can draft more tokens (docs/grammar_draft.md), and this says what it does to the answers.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 from pathlib import Path
 from statistics import median
 from time import perf_counter
@@ -27,6 +31,26 @@ from app.services.llm.vllm_backend import VLLMRemoteClient
 from app.services.tools.trace import ToolTraceCollector
 
 Case = dict[str, Any]
+# Between the brackets and the entries, between two entries, after a key.
+LAYOUTS = {"compact": ("", ",", ":"), "spaced": ("", ", ", ": "), "lines": ("\n  ", ",\n  ", ": ")}
+
+
+def fixed_layout(schema: dict[str, Any], layout: str) -> str:
+    """A regular expression for the JSON object of ``schema``, with the values as its only choices."""
+    edge, between, after_key = LAYOUTS[layout]
+    entries = [
+        f'"{re.sub(r"([^A-Za-z0-9 _&/-])", r"\\\1", key)}"{after_key}"({"|".join(value["enum"])})"' for key, value in schema["properties"].items()
+    ]
+    return rf"\{{{edge}{between.join(entries)}{edge.rstrip(' ')}\}}"
+
+
+class FixedLayoutClient(VLLMRemoteClient):
+    layout = "spaced"
+
+    async def chat(self, messages: Any, tools: Any, *, json_schema: Any = None, **options: Any) -> Any:
+        if json_schema:
+            options["regex"] = fixed_layout(json_schema, self.layout)
+        return await super().chat(messages, tools, **options)
 
 
 def score(cases: list[Case], found: list[set[str]]) -> dict[str, int]:
@@ -64,7 +88,9 @@ async def ask(
 
 
 async def run(args: argparse.Namespace, catalog: Catalog) -> None:
-    client = VLLMRemoteClient(args.url, args.model, timeout_seconds=60)
+    client = (FixedLayoutClient if args.layout else VLLMRemoteClient)(args.url, args.model, timeout_seconds=60)
+    if args.layout:
+        client.layout = args.layout
     data, out = json.loads(args.cases.read_text()), {}
     if isinstance(data, list):  # subjects completed at another school
         cases = [{"messages": c["messages"], "done": c["completed"], "not_done": c["not_completed"]} for c in data]
@@ -103,6 +129,7 @@ def main() -> None:
     parser.add_argument("out", type=Path)
     parser.add_argument("--url", default="http://localhost:8000")
     parser.add_argument("--model", required=True)
+    parser.add_argument("--layout", choices=LAYOUTS, help="fixed white space instead of what the model likes")
     parser.add_argument("--short", action="store_true", help="one letter for each course instead of JSON")
     args = parser.parse_args()
     with Session(create_db_engine()) as session:

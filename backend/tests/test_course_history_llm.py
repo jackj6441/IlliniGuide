@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 
 import httpx
 import pytest
@@ -20,7 +21,7 @@ from app.services.llm.vllm_backend import VLLMRemoteClient
 from app.services.rag.embeddings import MockEmbeddingClient
 from app.services.tools.trace import ToolTraceCollector
 from scripts.build_serverless_db import build
-from scripts.course_history_eval import score
+from scripts.course_history_eval import fixed_layout, score
 
 
 @pytest.fixture(scope="module")
@@ -205,3 +206,9 @@ def test_a_subject_from_another_school_opens_courses_and_is_called_an_assumption
     notes = seen[0][-1]["content"]
     assert "Digital Signal Processing = ECE 310" in notes and "department decides" in notes and "you have the listed prerequisites" in notes
     assert reply.answer.startswith("Yes") and request.completed_courses == []
+
+
+@pytest.mark.parametrize("layout, form", [("compact", {"separators": (",", ":")}), ("spaced", {}), ("lines", {"indent": 2})])
+def test_a_fixed_layout_is_the_same_json(layout, form):
+    answer = json.dumps({"CS 225": "completed", "C++ (x)": "not_taken"}, **form)
+    assert re.fullmatch(fixed_layout(schema_for(["CS 225", "C++ (x)"]), layout), answer)
