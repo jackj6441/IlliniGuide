@@ -2,15 +2,15 @@
 
 The model writes the sentences, so it can also write a wrong fact. These can
 be checked exactly: which courses appear in the evidence, their titles and
-GPAs, "X is a prerequisite for Y", and whether this student can take a course
-now. Opinions and wording are not checked.
+GPAs, which of two numbers is higher, "X is a prerequisite for Y", and whether
+this student can take a course now. Opinions and wording are not checked.
 """
 
 from __future__ import annotations
 
 import re
 
-from app.services.advisor.phrases import requirements
+from app.services.advisor.phrases import LETTERS, requirements
 from app.services.agent.toolbox import Toolbox
 from app.services.rag.normalize import extract_course_ids
 
@@ -32,6 +32,16 @@ _COMPLETED = re.compile(r"\byou(?:'ve| have) (?:already )?(?:completed|taken|fin
 _OTHER_NUMBER = re.compile(r"(?<![\d.,])[1-5]\d\d(?![\d,]|\.\d| (?:students|people))")
 _TITLE = re.compile(r"\b((?:ECE|CS) \d{3})\W{0,4}(?::|\(|–|—|-)\s*\W{0,2}([A-Z][A-Za-z&,'/ -]{5,80})")
 _PREREQ_OF = re.compile(r"\bprerequisites? (?:for|of|to)\b([^.;\n]*)", re.I)
+# "It averages 3.46, which is below a B+ (3.3)", "gentler, with 3.27 compared to 3.33".
+_MORE = "higher|above|better|gentler|kinder|easier"
+_LESS = "lower|below|worse|harder|tougher"
+_NUMBER = r"([0-4]\.\d{1,2})(?!\d)"
+_WITHIN = r"(?:(?!\b(?:and|but|while|others?)\b)[^\d;,.])"  # still the same comparison
+_COMPARES = (
+    re.compile(rf"{_NUMBER}{_WITHIN}{{0,30}}?\b({_MORE}|{_LESS})\b{_WITHIN}{{0,45}}?{_NUMBER}", re.I),
+    re.compile(rf"\b({_MORE}|{_LESS})\b[^\d;.]{{0,60}}?{_NUMBER}[^\d;.]{{0,20}}?\b(?:than|compared (?:to|with)|while)\b[^\d;,.]{{0,40}}?{_NUMBER}", re.I),
+)
+_LETTER = re.compile(r"\b(above|below) an? ([ABC][+-]?)(?![\w+-])(?! \()")
 _NOT = re.compile(r"\b(?:not|isn't|no|never|neither)\b|n't\b", re.I)
 
 
@@ -47,6 +57,7 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
         ids = extract_course_ids(sentence)
         found += _wrong_gpas(sentence, ids, box, numbers)
         found += _wrong_eligibility(sentence, ids, box)
+        found += _wrong_comparisons(sentence)
         found += _wrong_titles(sentence, box)
         found += _wrong_prerequisites(sentence, box)
     return list(dict.fromkeys(found))
@@ -69,6 +80,24 @@ def _wrong_gpas(sentence: str, ids: list[str], box: Toolbox, evidence: set[str])
             real = f"{facts[0].gpa:.2f}" if facts[0].gpa is not None else "not published"
             if re.search(r"gpa|average|grade", sentence, re.I) and not re.search(r"\b(?:above|below|under|over|than|least|vs|versus|compared|while|higher|lower)\b", sentence, re.I):
                 wrong.append(f"{number} is not a GPA of {facts[0].course_id}; its average is {real}")
+    return wrong
+
+
+def _wrong_comparisons(sentence: str) -> list[str]:
+    # The digits of course ids and years are not the numbers compared.
+    plain = re.sub(r"\b(?:[A-Z]{2,5} \d{3}|(?:19|20)\d\d)\b", "it", sentence).replace(", which", " which")
+    plain = _LETTER.sub(lambda m: f"{m[1]} {LETTERS[m[2]]:.2f}", plain)
+    wrong = []
+    for pattern in _COMPARES:
+        for match in pattern.finditer(plain):
+            if _NOT.search(plain[max(match.start() - 15, 0) : match.end()]):
+                continue
+            word = next(g for g in match.groups() if not g[0].isdigit()).lower()
+            first, second = (g for g in match.groups() if g[0].isdigit())
+            high, low = (first, second) if word in _MORE.split("|") else (second, first)
+            if float(high) <= float(low):
+                relation = "equal to" if float(high) == float(low) else "above" if high == second else "below"
+                wrong.append(f'"{word}" is wrong for {first} and {second}: {first} is {relation} {second}')
     return wrong
 
 

@@ -60,6 +60,21 @@ def gpa(course: CourseFacts | None) -> str:
     return f"{course.gpa:.2f}" if course is not None and course.gpa is not None else "no data"
 
 
+LETTERS = {"A": 4.0, "A-": 3.67, "B+": 3.33, "B": 3.0, "B-": 2.67, "C+": 2.33, "C": 2.0}
+
+
+def letter(value: float) -> str:
+    """3.46 is "between B+ and A-": said here, because a small model places it wrongly."""
+    for name, points in LETTERS.items():
+        if abs(value - points) < 0.005:
+            return f"exactly {name}"
+    above = [name for name, points in LETTERS.items() if points > value]
+    below = [name for name, points in LETTERS.items() if points < value]
+    if not above:
+        return "above A"
+    return f"between {below[0]} and {above[-1]}" if below else f"below {above[-1]}"
+
+
 def gpa_fact(course: CourseFacts) -> str:
     if course.gpa is None:
         return "no published GPA"

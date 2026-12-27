@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from app.services.advisor.catalog import Catalog, CourseFacts, is_school_level
 from app.services.advisor.context import PlanOptions
+from app.services.advisor.phrases import listing
 from app.services.tools.prereq_parser import AllOf, AnyOf, CourseReq, Expr, PrereqClause
 
 # A rough line: about a quarter of the courses are below it.
@@ -92,6 +93,22 @@ def in_semesters(
         remaining -= set(term)
         finished |= catalog.expand(term)
     return terms
+
+
+def only_opens(catalog: Catalog, steps: Sequence[Sequence[str]]) -> str:
+    """Say which first steps outside ECE/CS the goal itself does not ask for.
+
+    "You need discrete math. Take MATH 221 next" reads as if MATH 221 were discrete math.
+    """
+    goal, later = steps[-1][-1], [course for step in steps[1:] for item in step if (course := catalog.get(item))]
+    groups: dict[str, list[str]] = {}
+    for item in steps[0]:
+        asking = [c.course_id for c in later if any(item in clause.course_ids() for clause in c.clauses)]
+        if catalog.get(item) is None and asking and goal not in asking:
+            groups.setdefault(listing(asking), []).append(item)
+    return " ".join(
+        f"{listing(items)} {'is' if len(items) == 1 else 'are'} for {asking}, not for {goal} itself." for asking, items in groups.items()
+    )
 
 
 def _ready(catalog: Catalog, courses: set[str], finished: set[str]) -> list[str]:

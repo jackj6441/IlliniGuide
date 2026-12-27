@@ -19,7 +19,7 @@ from app.services.advisor.needs import clauses_with, earlier_need, is_strict, re
 from app.services.advisor.phrases import (
     GPA_NOTE, Reply, about_courses, bold, gpa, listing, named, readiness, requirements, restrictions, summary, term_name,
 )
-from app.services.advisor.planning import courses_needed, in_semesters, is_hard
+from app.services.advisor.planning import courses_needed, in_semesters, is_hard, only_opens
 from app.services.advisor.targets import courses_of, flagship, ids_of, main_course, options_of
 from app.services.rag.normalize import extract_course_ids
 from app.services.tools.directions import find_direction
@@ -110,7 +110,7 @@ def eligibility(session: Session, turn: Turn) -> Reply | None:
             first = [i for i in steps[0]]
             if len(steps) == 2 and turn.has("possible|by (?:next )?(?:fall|spring|summer)|next (?:fall|spring|year)"):
                 reply.text = reply.text.replace("Not yet.", f"Yes, if you take {bold(first)} in the semester before.", 1)
-            reply.text = reply.text.replace("\nCatalog text:", f"\nQuickest order: {steps_text(steps)}. You could take {bold(first)} next.\nCatalog text:")
+            reply.text = reply.text.replace("\nCatalog text:", f"\nQuickest order: {steps_text(steps)}. You could take {bold(first)} next. {only_opens(turn.catalog, steps)}".rstrip() + "\nCatalog text:")
     if note := recommended(course):
         reply.text += f"\nThe catalog also says: {note}"
     if turn.has("cover|covers|about|testing"):
