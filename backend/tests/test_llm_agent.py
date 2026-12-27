@@ -698,3 +698,25 @@ def test_a_search_for_two_courses_shows_those_courses(catalog):
         "search_courses", {"about": "ECE 385, ECE 391", "subject": "ECE", "can_take_now": True})
     named = text.split("The courses you named:")[1].split("Courses that need them:")[0]
     assert "ECE 385" in named and "ECE 391" in named and named.count("you have the listed prerequisites") == 2
+
+
+@pytest.mark.parametrize(("text", "problem"), [
+    ("If you take **CS 128** now and push **CS 173** to sophomore fall, it won't delay anything important.", "taking CS 173 later does delay"),
+    ("Nothing gets pushed back, because **ECE 391** only requires **ECE 220**.", "taking ECE 391 later does delay"),
+    ("Delaying **ECE 220** also delays **ECE 385**.", ""),
+    ("No, **CS 547** is only open to graduate students. Since you're an undergraduate, you can't enroll in it.", "never said they are"),
+    ("You need approval from the department if you're an undergraduate.", ""),
+])
+def test_what_waits_for_a_course_and_who_the_student_is(catalog, text, problem):
+    box = Toolbox(catalog, ["CS 124", "ECE 110", "ECE 120", "ECE 220", "MATH 221"])
+    box.said = "Can I take CS 547 next semester? I already did 446"
+    evidence = box.call("course_details", {"course_ids": ["CS 128", "CS 173", "ECE 220", "ECE 391", "ECE 385", "CS 547"]})
+    found = "; ".join(problems_in(text, box, evidence))
+    assert problem in found if problem else not found
+    assert "also delays the courses that list it" in box.call("path_to_course", {"course_id": "CS 173"})
+
+
+def test_high_average_is_a_sort_order_and_no_topic(catalog):
+    box = Toolbox(catalog, ["ECE 110", "ECE 120", "ECE 210", "ECE 220", "ECE 313", "CS 225", "MATH 257"])
+    text = box.call("search_courses", {"about": "high average GPA", "subject": "CS", "min_level": 400, "max_level": 400, "can_take_now": True, "sort": "gpa_high"})
+    assert "CS 410" in text.split("\n")[1] and "No course matches" not in text

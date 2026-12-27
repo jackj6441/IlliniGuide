@@ -34,7 +34,7 @@ _FEW_SHOWN = 3
 _FIRST_CODING = re.compile(r"\W*(?:(?:learn(?:ing)?|to|intro\w*|basic|beginner|first|how) )*(?:cod(?:e|ing)|programming|python)(?: (?:basics|fundamentals|class(?:es)?|courses?))?\W*", re.I)
 _FIRST_CODING_COURSES = ("CS 124", "CS 101", "CS 102", "CS 107", "ECE 220", "CS 128")
 # "ECE 400-level courses" and "computer science" name no topic.
-_NO_TOPIC = re.compile(r"\b(?:computer science|electrical engineering|computer engineering|ece|cs|(?:upper|lower|\d{3})[- ]?levels?|levels?|undergraduate|graduate|grad|electives?|easy|hard|good|best)\b", re.I)
+_NO_TOPIC = re.compile(r"\b(?:computer science|electrical engineering|computer engineering|ece|cs|(?:upper|lower|\d{3})[- ]?levels?|levels?|undergraduate|graduate|grad|electives?|easy|hard|good|best|(?:high|low|good)?[- ]*(?:average )?(?:gpas?|grades?)|(?:no|less|without|heavy) math)\b", re.I)
 # Too common in course texts to stand for a topic someone wants to avoid.
 _GENERIC = frozenset("computer computing computational engineering electrical electronic electronics systems system design processing theory math introduction advanced applied topics science".split())
 _FILLER = frozenset("a an and are about any class classes course courses for good in learn of on or some the to with".split())
@@ -350,6 +350,9 @@ class Toolbox:
         if note := only_opens(self.catalog, terms):
             lines.append(note)
         lines.append(f"{course.course_id} requires {requirements(course.clauses) or 'nothing listed'}.")
+        # "What if I take it a year later?" was answered with what it needs, not with what needs it.
+        if waiting := [c.course_id for c in self.catalog.dependents(course.course_id) if c.is_ordinary and not c.is_dormant]:
+            lines.append(f"Taking {course.course_id} later also delays the courses that list it as a prerequisite: {', '.join(waiting[:8])}{' and others' if len(waiting) > 8 else ''}.")
         return "\n".join(lines)
 
     def make_plan(self, args: MakePlan) -> str:

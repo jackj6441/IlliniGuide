@@ -80,6 +80,9 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
         # "ECE 538 fits best. It averages 3.79 and requires ECE 340."
         found += _wrong_gpas(sentence, [*before, *ids] if _ABOUT_THE_LAST.match(sentence) else ids, box, numbers)
         before = ids or before
+        found += _wrong_no_delay(sentence, ids, box)
+        if (who := _YOU_ARE.search(sentence)) and box.said is not None and who["who"].lower()[:8] not in box.said.lower():
+            found.append(f"the student never said they are {who['who']}")
         found += _wrong_eligibility(sentence, topic, box)
         found += _wrong_no_prerequisites(sentence, topic)
         found += _wrong_comparisons(sentence)
@@ -99,9 +102,25 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
 _ABOUT_THE_LAST = re.compile(r"\W*(?:it|its|this|the course)\b", re.I)
 # "Let me find some lighter options for you." and nothing after it.
 _PROMISE = re.compile(r"(?:^|[.!?:]\s+|\n)\W*(?:let me|i['\u2019]ll|i will) (?:find|look|check|search|see|get)\b(?! (?:me )?know)[^\n?]*$", re.I)
+# "Pushing CS 173 back won't delay anything important."
+_NO_DELAY = re.compile(
+    r"\b(?:nothing (?:\w+ )?(?:gets?|is|will be|would be) (?:pushed|delayed|blocked|affected)|"
+    r"(?:won['\u2019]?t|will not|wouldn['\u2019]?t|doesn['\u2019]?t|does not) (?:really )?(?:delay|block|push back|hold up|affect) (?:anything|any|other|your other)|"
+    r"without (?:delaying|affecting|blocking) (?:anything|any|other))\b", re.I)
+_YOU_ARE = re.compile(r"(?<!\bif )\byou(?:['\u2019]re| are) an? (?P<who>undergrad(?:uate)?|grad(?:uate)? student|freshman|sophomore|junior|senior)\b(?! (?:who|level|course|thesis|design))", re.I)
 _BARE_REFUSAL = re.compile(r"\W*(?:(?:i['\u2019]?m |i am )?sorry\W+(?:but )?)?i (?:can['\u2019]?t|cannot|can not) (?:help|assist|answer)\b[^.!]{0,30}[.!]?\s*", re.I)
 _TERM = re.compile(r"\b(Spring|Summer|Fall) (20\d\d)\b")
 _CATALOG_TERM = (2026, 2)  # Fall 2026: the next semester a student can plan
+
+
+def _wrong_no_delay(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
+    if not ids or not _NO_DELAY.search(sentence):
+        return []
+    waiting = {i: [c.course_id for c in box.catalog.dependents(i) if c.is_ordinary and not c.is_dormant][:5] for i in dict.fromkeys(ids) if box.catalog.get(i) and i not in box.done_set}
+    if not waiting or not all(waiting.values()):  # it may be about the one nothing waits for
+        return []
+    item, courses = list(waiting.items())[-1]
+    return [f"taking {item} later does delay the courses that need it, such as {', '.join(courses)}"]
 
 
 def _past_terms(answer: str, evidence: str) -> list[str]:
