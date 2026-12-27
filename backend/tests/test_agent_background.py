@@ -5,10 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.db.session import create_db_engine
 from app.services.advisor.catalog import load_catalog
-from app.services.agent.background import about_policy, calendar, courses_by_name, names_of, next_term
+from app.services.agent.background import about_policy, calendar, courses_by_name, gpa_target, names_of, next_term
 from app.services.agent.fit import AMONG_THEM, adds_to, misses
 from app.services.agent.grounding import _invented, _never_done, _planned_too_early
-from app.services.agent.loop import _ABOUT_THE_CHECK
+from app.services.agent.loop import _ABOUT_THE_CHECK, _courses_spoken_of
 from app.services.agent.toolbox import Toolbox
 from app.services.rag.embeddings import MockEmbeddingClient
 from scripts.build_serverless_db import build
@@ -132,3 +132,36 @@ def test_the_student_does_not_hear_about_the_check():
     assert _ABOUT_THE_CHECK.sub("", "You're right - I missed that you need more. Start with CS 124.") == "Start with CS 124."
     kept = "You're right — ECE 411 is not a prerequisite."
     assert _ABOUT_THE_CHECK.sub("", kept) == kept
+
+
+def test_a_written_plan_keeps_prerequisites_first(catalog):
+    plan = "**Spring 2027 (8 hours):**\n- **ECE 220: Computer Systems & Programming** (4 hours)\n- **ECE 391: Computer Systems Engrg** (4 hours)\n**Fall 2027:**\n- **ECE 385** (3 hours)"
+    done = ["ECE 110", "ECE 120"]
+    assert "ECE 391 in semester 1" in missed(catalog, plan, "put a plan together", done=done)
+    fixed = plan.replace("- **ECE 391: Computer Systems Engrg** (4 hours)\n", "") + "\n- **ECE 391** (4 hours)"
+    assert "in semester" not in missed(catalog, fixed, "put a plan together", done=done)
+
+
+def test_a_light_answer_does_not_add_the_hardest_course(catalog):
+    assert "ECE 391" in missed(catalog, "Take **CS 416** or **ECE 391**.", "i need a lighter one after this fall")
+
+
+def test_both_of_them_means_the_pair_the_student_named(catalog):
+    box = Toolbox(catalog, [])
+    history, answers = ["Which is harder, ECE 476 or ECE 464?"], ["**ECE 464** is; it also needs **ECE 342**. **ECE 476** is easier."]
+    assert _courses_spoken_of(box, answers, history, "Could I take both of them?") == ["ECE 476", "ECE 464"]
+    assert _courses_spoken_of(box, answers, history, "which of those is best?") == ["ECE 464", "ECE 342", "ECE 476"]
+
+
+def test_whether_two_as_are_enough():
+    note = gpa_target("My GPA is 2.7 and I need to bring it up", "If I take two of those and get A's in both will I be over 3.0?")
+    assert "6 new hours, only if they have at most 20" in note
+    assert gpa_target("My GPA is 2.7", "which has a GPA above 3.5?") is None
+    assert gpa_target("i want a course", "will I be over 3.0?") is None
+
+
+def test_open_seats_are_not_a_search_result(catalog):
+    box = Toolbox(catalog, [])
+    assert _invented("Neither CS 431 nor CS 475 currently have open seats, as no course matches your filters.", [], box)
+    assert not _invented("I don't have data on open seats.", [], box)
+    assert _never_done("- **ECE 511: Computer Architecture** (already completed, so not included here).", box)

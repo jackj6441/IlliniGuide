@@ -124,8 +124,9 @@ _LOW_SO_EASY = re.compile(r"\blow(?:er)?\b[^.;,]{0,20}\b(?:GPA|average)\b[^.;]{0
 
 
 _SEATS = re.compile(r"\b(?:open|available|free) seats?\b", re.I)
+_NO_DATA = re.compile(r"\b(?:no|not|cannot|can['\u2019]?t|don['\u2019]?t|doesn['\u2019]?t)\b[^.;]{0,40}\b(?:data|information|access|see|show|know|tell|say|confirm|check|have (?:any )?(?:real|live|current))|\bcheck\b", re.I)
 _HAS_DONE = re.compile(
-    r"\byou(?:['\u2019]ve| have) (?:already )?(?:completed|taken|finished|passed) (?:\w+ ){0,2}?\**(?P<a>(?:ECE|CS) \d{3})|(?P<b>(?:ECE|CS) \d{3})\** \(already (?:completed|taken|done)", re.I
+    r"\byou(?:['\u2019]ve| have) (?:already )?(?:completed|taken|finished|passed) (?:\w+ ){0,2}?\**(?P<a>(?:ECE|CS) \d{3})|(?P<b>(?:ECE|CS) \d{3})(?:\**:[^()\n]{0,60}|\**) ?\(already (?:completed|taken|done)", re.I
 )
 
 
@@ -152,7 +153,7 @@ def _invented(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
     if (hours := _HOURS_A_WEEK.search(sentence)) and not all(n in (box.said or "") for n in hours.groups() if n):
         found.append("there is no data on hours per week; leave that number out and say so")
     found += [f"the student never asked to avoid {topic}" for topic in box.not_avoided if re.search(rf"\b(?:avoid\w*|without|skip\w*|excluding) {re.escape(topic)}", sentence, re.I)]
-    if _SEATS.search(sentence) and not _UNSURE.search(sentence):
+    if _SEATS.search(sentence) and not _NO_DATA.search(sentence):
         found.append("there is no data on open seats; say so")
     if _TWO_MAJORS.search(sentence) and not _UNSURE.search(sentence):
         found.append("the catalog has no rules about double majors; say that an academic advisor can tell")

@@ -612,7 +612,7 @@ def follow_up(catalog, question, *replies):
 def test_either_of_them_gets_no_third_course(catalog):
     answer, model = follow_up(catalog, "can i take either of them right now?", "**CS 415** yes. **CS 416** is open too.", "**CS 415** yes, **CS 418** needs **MATH 257**.")
     assert answer.text.startswith("**CS 415** yes, **CS 418**")
-    assert "only about CS 415 and CS 418; leave out CS 416" in model.seen[-1][0][-1]["content"]
+    assert "only about CS 418 and CS 415; leave out CS 416" in model.seen[-1][0][-1]["content"]
 
 
 def test_a_true_answer_about_a_third_course_is_still_better_than_none(catalog):

@@ -29,6 +29,9 @@ _POLICY = re.compile(
     r"\b(?:switch|transfer|change)\w* (?:in)?to (?:the )?(?:cs|ece|ee|comp ?e|computer (?:science|engineering)|electrical engineering)\b|双专业|辅修|转专业|毕业要求|通识",
     re.I,
 )
+_MY_GPA = re.compile(r"\bGPA (?:is|of|was|at|=|:|rn is)?\s*(?:a |about |like |around |only )?([1-3]\.\d{1,2})\b", re.I)
+_ABOUT_MINE = re.compile(r"\b(?:(?:i|i['\u2019]?ll) (?:be|get|end up)|(?:get|bring|put|raise|pull)s? (?:it|me)|my gpa)\b", re.I)
+_GPA_GOAL = re.compile(r"\b(?:over|above|back (?:up )?to|up to|reach|get to|hit|past)\s+(?:a )?([2-3]\.\d{1,2})\b", re.I)
 _AS_A_COURSE = re.compile(r"\s*(?:course|class)\b|\s*(?:这门|那门)?课", re.I)
 _BEFORE_A_COURSE = re.compile(r"\b(?:take|taking|retake|do|doing|skip|start|after|before|or|than|vs\.?)\s+(?:the |an? |my )?$", re.I)
 
@@ -55,6 +58,16 @@ def courses_by_name(question: str) -> dict[str, str]:
         name: EQUIVALENT[name] for name, _, pattern in PATTERNS
         if any(_AS_A_COURSE.match(question, m.end()) or _BEFORE_A_COURSE.search(question[:m.start()]) for m in pattern.finditer(question))
     }
+
+
+def gpa_target(said: str, question: str) -> str | None:
+    """"Two As, will I be over 3.0?" depends on the hours so far, which nobody mentioned."""
+    now = _MY_GPA.search(said)
+    goal = _GPA_GOAL.search(question) if _ABOUT_MINE.search(question) else None
+    if not now or not goal or not (have := float(now[1])) < (want := float(goal[1])) < 4:
+        return None
+    limits = "; ".join(f"with straight As in {hours} new hours, only if they have at most {int(round(hours * (4 - want) / (want - have), 6))} graded hours so far" for hours in (3, 6, 8, 12))
+    return f"The student's GPA is {have} and they want {want}. That is reached {limits}. You don't know their hours, so say what it depends on; a course's average GPA has nothing to do with it."
 
 
 def about_policy(question: str) -> str | None:

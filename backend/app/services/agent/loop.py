@@ -20,7 +20,7 @@ from typing import Any, Protocol
 from app.observability.metrics import observe_agent_turn
 from app.observability.request_log import log_agent_turn, log_failure
 from app.observability.tracing import current as current_span
-from app.services.agent.background import about_policy, calendar, courses_by_name, names_of
+from app.services.agent.background import about_policy, calendar, courses_by_name, gpa_target, names_of
 from app.services.agent.elsewhere import note as counted_note
 from app.services.agent.fit import AMONG_THEM, adds_to, misses
 from app.services.agent.grounding import problems_in
@@ -44,6 +44,7 @@ _REFERS_BACK = re.compile(
     re.I,
 )
 
+_TWO_OF_THEM = re.compile(r"\b(?:both|either|neither|the two)\b", re.I)
 # After a rewrite: "You're right - I missed that ...". The student said no such thing.
 _ABOUT_THE_CHECK = re.compile(r"^you(?:['\u2019]re| are) (?:absolutely )?right\s*[-\u2013\u2014,.!]\s*(?:i|my)\b[^.!\n]*[.!]\s*(?=\S)", re.I)
 
@@ -100,7 +101,7 @@ async def run_agent(
     calls, outcome, started, before = 0, "error", perf_counter(), len(collector.tool_calls())
     box.said = "\n".join([*history, question])
     messages = _opening(box, question, history, answers, draft)
-    among = _courses_spoken_of(box, answers) if AMONG_THEM.search(question) and not extract_course_ids(question) else []
+    among = _courses_spoken_of(box, answers, history, question) if AMONG_THEM.search(question) and not extract_course_ids(question) else []
     evidence = [m["content"] for m in messages[1:]]
     # Left to itself a small model answers from the first text it sees, so the
     # first turn must look something up. Small talk and the like need nothing.
@@ -172,7 +173,13 @@ async def run_agent(
     return None
 
 
-def _courses_spoken_of(box: Toolbox, answers: Sequence[str]) -> list[str]:
+def _courses_spoken_of(box: Toolbox, answers: Sequence[str], history: Sequence[str] = (), question: str = "") -> list[str]:
+    # "Both of them", after "which is harder, ECE 476 or ECE 464?": those two, not a prerequisite the answer added.
+    if answers and _TWO_OF_THEM.search(question):
+        for text in reversed(history[-3:]):
+            pair = [i for i in extract_course_ids(text) if box.catalog.get(i)]
+            if len(pair) == 2 and set(pair) <= set(extract_course_ids("\n".join(answers))):
+                return pair
     return next((found for text in reversed(answers) if (found := [i for i in extract_course_ids(text) if box.catalog.get(i)])), [])[:MAX_PREFETCH]
 
 
@@ -191,7 +198,7 @@ def _opening(
     # Look up what is being talked about before the first model call: it saves
     # a round, and a small model with facts in front of it invents fewer.
     # The latest answer that names a course: small talk in between changes nothing.
-    spoken = _courses_spoken_of(box, answers)
+    spoken = _courses_spoken_of(box, answers, history, question)
     # "Any of those?" is about that answer, whatever course the draft took it for.
     refers = None if extract_course_ids(question) else _REFERS_BACK.search(question)
     named = [*(spoken if refers else ()), *(i for text in (question, draft or "", *history[-1:]) for i in extract_course_ids(text))]
@@ -214,6 +221,8 @@ def _opening(
         known.append(f"Courses the question names by subject: {', '.join(f'{name} = {item}' for name, item in by_name.items())}.")
     if policy := about_policy(question):
         known.append(policy)
+    if target := gpa_target(box.said or question, question):
+        known.append(target)
     if draft:
         known.append(
             "A rules engine without language understanding produced this draft. Its facts are correct, but it may answer "
