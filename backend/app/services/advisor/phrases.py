@@ -117,16 +117,29 @@ def requirements(clauses: Iterable[PrereqClause]) -> str:
     return " and ".join(parts)
 
 
-def _short(clause: PrereqClause) -> str:
-    """Name a long list of accepted math courses by what they have in common."""
+# The usual course for a topic, to name instead of a long list.
+MATH_TOPICS = {"linear algebra": "MATH 257", "discrete math": "CS 173"}
+
+
+def math_topic(clause: PrereqClause) -> str | None:
+    """What a long list of accepted math courses has in common."""
     ids = clause.course_ids()
-    if len(ids) >= 4 and {"MATH 257", "MATH 415"} <= ids:
-        return "linear algebra such as MATH 257"
-    if len(ids) >= 4 and {"CS 173", "MATH 213"} <= ids:
-        return "discrete math such as CS 173"
-    if len(ids) >= 4 and "STAT 400" in ids:
-        return "probability such as CS 361 or ECE 313" if "ECE 313" in ids else "probability such as STAT 400"
-    return str(clause.expr)
+    if len(ids) < 4:
+        return None
+    if {"MATH 257", "MATH 415"} <= ids:
+        return "linear algebra"
+    if {"CS 173", "MATH 213"} <= ids:
+        return "discrete math"
+    return "probability" if "STAT 400" in ids else None
+
+
+def _short(clause: PrereqClause) -> str:
+    topic = math_topic(clause)
+    if topic is None:
+        return str(clause.expr)
+    if topic == "probability":
+        return "probability such as CS 361 or ECE 313" if "ECE 313" in clause.course_ids() else "probability such as STAT 400"
+    return f"{topic} such as {MATH_TOPICS[topic]}"
 
 
 def restrictions(course: CourseFacts) -> str:

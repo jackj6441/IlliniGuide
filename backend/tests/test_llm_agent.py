@@ -194,6 +194,14 @@ def test_schemas_are_openai_functions():
         ("**ECE 411** has been gentler, with an average GPA of **2.99** compared to ECE 391's **2.82**.", None),
         ("**ECE 391** (2.82) is not gentler than **ECE 411** (2.99).", None),
         ("Some terms have higher averages (like 2.99) and others lower (like 2.82).", None),
+        ("**ECE 391** has been gentler on grades compared to **ECE 411**.", "ECE 391 averages 2.82"),
+        ("**ECE 411** has been gentler on grades compared to **ECE 391**.", None),
+        ("**ECE 391** is easier to like than **ECE 411**.", None),
+        ("Then take **MATH 221** or **MATH 220** to satisfy the discrete math requirement.", "MATH 221 does not count as discrete math; CS 173 does"),
+        ("To fulfill the discrete math requirement, consider taking **MATH 221**.", "MATH 221 does not count"),
+        ("You need MATH 221, linear algebra (such as MATH 257), and CS 225.", None),
+        ("You'll need **MATH 221** and linear algebra like **MATH 257**.", None),
+        ("**MATH 221** is not discrete math.", None),
     ],
 )
 def test_grounding_check(box, answer, problem):

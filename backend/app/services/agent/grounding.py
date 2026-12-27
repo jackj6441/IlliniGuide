@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from app.services.advisor.phrases import LETTERS, requirements
+from app.services.advisor.phrases import LETTERS, MATH_TOPICS, math_topic, requirements
 from app.services.agent.toolbox import Toolbox
 from app.services.rag.normalize import extract_course_ids
 
@@ -42,6 +42,16 @@ _COMPARES = (
     re.compile(rf"\b({_MORE}|{_LESS})\b[^\d;.]{{0,60}}?{_NUMBER}[^\d;.]{{0,20}}?\b(?:than|compared (?:to|with)|while)\b[^\d;,.]{{0,40}}?{_NUMBER}", re.I),
 )
 _LETTER = re.compile(r"\b(above|below) an? ([ABC][+-]?)(?![\w+-])(?! \()")
+# The same for two courses without their numbers, checked against the catalog.
+_COMPARES_COURSES = re.compile(rf"((?:ECE|CS) \d{{3}})[^.;]{{0,60}}?\b({_MORE}|{_LESS})\b[^.;]{{0,50}}?\b(?:than|compared (?:to|with))\b[^.;]{{0,20}}?((?:ECE|CS) \d{{3}})", re.I)
+_ABOUT_GRADES = re.compile(r"\b(?:grades?|graded|grading|GPA)\b", re.I)
+_ONE_TERM = re.compile(r"\b(?:spring|summer|fall|terms?|semesters?)\b", re.I)
+# "MATH 221 to fulfill the discrete math requirement"; "and" starts another item.
+_TOPIC = rf"(?P<topic>{'|'.join(MATH_TOPICS)})"
+_COUNTS_AS = (
+    re.compile(rf"\b(?P<id>[A-Z]{{2,4}} \d{{3}})\b(?!, )(?:(?!\band\b|[A-Z]{{2,4}} \d{{3}})[^.;:]| or [A-Z]{{2,4}} \d{{3}}){{0,70}}?{_TOPIC}", re.I),
+    re.compile(rf"{_TOPIC} requirement, (?:consider |try )?(?:take|taking) (?P<id>[A-Z]{{2,4}} \d{{3}})", re.I),
+)
 _NOT = re.compile(r"\b(?:not|isn't|no|never|neither)\b|n't\b", re.I)
 
 
@@ -58,6 +68,8 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
         found += _wrong_gpas(sentence, ids, box, numbers)
         found += _wrong_eligibility(sentence, ids, box)
         found += _wrong_comparisons(sentence)
+        found += _wrong_course_comparison(sentence, box)
+        found += _wrong_topics(sentence, box)
         found += _wrong_titles(sentence, box)
         found += _wrong_prerequisites(sentence, box)
     return list(dict.fromkeys(found))
@@ -98,6 +110,34 @@ def _wrong_comparisons(sentence: str) -> list[str]:
             if float(high) <= float(low):
                 relation = "equal to" if float(high) == float(low) else "above" if high == second else "below"
                 wrong.append(f'"{word}" is wrong for {first} and {second}: {first} is {relation} {second}')
+    return wrong
+
+
+def _wrong_course_comparison(sentence: str, box: Toolbox) -> list[str]:
+    match = _COMPARES_COURSES.search(sentence.replace("*", ""))
+    if match is None or _NOT.search(match[0]) or not _ABOUT_GRADES.search(sentence) or _ONE_TERM.search(sentence):
+        return []
+    first, second = (box.catalog.get(match[n].upper()) for n in (1, 3))
+    if first is None or second is None or first.gpa is None or second.gpa is None:
+        return []
+    higher = f"{first.gpa:.2f}" > f"{second.gpa:.2f}"
+    lower = f"{first.gpa:.2f}" < f"{second.gpa:.2f}"
+    if higher if match[2].lower() in _MORE.split("|") else lower:
+        return []
+    return [f'"{match[2]}" is wrong: {first.course_id} averages {first.gpa:.2f} and {second.course_id} {second.gpa:.2f}']
+
+
+def _wrong_topics(sentence: str, box: Toolbox) -> list[str]:
+    """A course said to cover a requirement that no prerequisite list accepts it for."""
+    plain = sentence.replace("*", "")
+    wrong = []
+    for pattern in _COUNTS_AS:
+        for match in pattern.finditer(plain):
+            item, topic = match["id"], match["topic"].lower()
+            accepted = {i for c in box.catalog.courses.values() for clause in c.clauses if math_topic(clause) == topic for i in clause.course_ids()}
+            if item.split()[0] in ("ECE", "CS") or item in accepted or re.search(r"\bnot\W+(?:\w+\W+){0,3}$", match[0][: -len(topic)]):
+                continue
+            wrong.append(f"{item} does not count as {topic}; {MATH_TOPICS[topic]} does")
     return wrong
 
 
