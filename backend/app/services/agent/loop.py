@@ -130,13 +130,13 @@ async def run_agent(
                 wrong.insert(0, "it was cut off at the length limit; answer in at most 6 sentences")
             if "<tool_call>" in text:  # the server parses no calls when the tools are closed
                 wrong.insert(0, "it was a tool call written as text; answer in words from the facts you have")
+            # Only a question that names them: "what about ECE 401?" is no choice between the courses before it.
+            first = next(iter(extract_course_ids(text)), None)
+            if rewrites and len(set(extract_course_ids(question)) & set(choices)) > 1 and first and first not in box.catalog.expand(choices):
+                wrong.insert(0, f"the student chooses between {' and '.join(choices)}; start with one of those, not {first}")
             # Worth one rewrite, but true facts about another course are no reason to give up.
             if rewrites and not wrong:
                 wrong = misses(text, question, box, among, answers)
-                first = next(iter(extract_course_ids(text)), None)
-                # Only a question that names them: "what about ECE 401?" is no choice between the courses before it.
-                if len(set(extract_course_ids(question)) & set(choices)) > 1 and first and first not in box.catalog.expand(choices):
-                    wrong.insert(0, f"the student chooses between {' and '.join(choices)}; start with one of those, not {first}")
             if not wrong:
                 ids = [i for i in dict.fromkeys(extract_course_ids(text)) if box.catalog.get(i)]
                 outcome = "accepted" if rewrites else "rewritten"
