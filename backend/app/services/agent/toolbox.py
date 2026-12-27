@@ -18,9 +18,9 @@ from app.services.advisor.catalog import Catalog, CourseFacts
 from app.services.advisor.context import PlanOptions
 from app.services.advisor.goals import find_goal
 from app.services.advisor.phrases import (
-    fact_line, gpa, listing, named, readiness, requirements, restrictions, term_name,
+    fact_line, gpa, letter, listing, named, readiness, requirements, restrictions, term_name,
 )
-from app.services.advisor.planning import build_plan, courses_needed, in_semesters, same_term_outside
+from app.services.advisor.planning import build_plan, courses_needed, in_semesters, only_opens, same_term_outside
 from app.services.advisor.topics import find_topics, topic_score, word_score
 from app.services.rag.normalize import extract_course_ids
 
@@ -274,6 +274,8 @@ class Toolbox:
         terms = in_semesters(self.catalog, needed, self.done_set)
         lines = [f"Shortest order to {course.course_id}: {len(terms)} semester(s), counting its own."]
         lines += [f"Semester {n}: {', '.join(self._short(i) for i in term)}" for n, term in enumerate(terms, 1)]
+        if note := only_opens(self.catalog, terms):
+            lines.append(note)
         lines.append(f"{course.course_id} requires {requirements(course.clauses) or 'nothing listed'}.")
         return "\n".join(lines)
 
@@ -374,7 +376,7 @@ class Toolbox:
         else:
             harder = self.catalog.share_with_higher_gpa(course) or 0
             last = course.regular_terms[-1]
-            lines.append(f"Grades: average GPA {gpa(course)} over {course.students} students; {harder:.0%} of ECE/CS courses grade higher; {term_name(last.term)}: {last.gpa:.2f}")
+            lines.append(f"Grades: average GPA {gpa(course)} ({letter(course.gpa)}) over {course.students} students, lower than in {harder:.0%} of ECE/CS courses; {term_name(last.term)}: {last.gpa:.2f}")
             seasons = sorted({term_name(t.term).split()[0] for t in course.terms if t.term[:4] >= "2023"})
             lines.append(f"Ran since 2023 in: {listing(seasons) or 'no term'}")
         if course.aliases:

@@ -14,6 +14,7 @@ from app.schemas import ChatRequest
 from app.services.advising_service import build_chat_response
 from app.services.advisor.catalog import load_catalog
 from app.services.agent import run_agent, to_chinese
+from app.services.advisor.phrases import letter
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, ToolCall
@@ -139,6 +140,20 @@ def test_bad_calls_return_text_instead_of_raising(box, name, arguments):
     assert isinstance(box.call(name, arguments), str)
 
 
+@pytest.mark.parametrize("value, words", [
+    (4.0, "exactly A"), (3.46, "between B+ and A-"), (3.21, "between B and B+"), (3.0, "exactly B"), (1.5, "below C"),
+])
+def test_a_gpa_comes_with_its_place_among_the_letters(value, words):
+    assert letter(value) == words
+
+
+def test_a_first_step_says_which_course_it_is_for(catalog):
+    # "You need discrete math. Take MATH 221 next" was read as: MATH 221 is discrete math.
+    path = Toolbox(catalog, done=["CS 124"]).call("path_to_course", {"course_id": "CS 225"})
+    assert "MATH 221 is for CS 173, not for CS 225 itself." in path
+    assert "not for" not in Toolbox(catalog, done=["CS 124"]).call("path_to_course", {"course_id": "CS 173"})
+
+
 def test_schemas_are_openai_functions():
     for item in tool_schemas():
         assert item["type"] == "function"
@@ -167,10 +182,31 @@ def test_schemas_are_openai_functions():
         ("**ECE 220** is a prerequisite for **ECE 391**.", None),
         ("**ECE 391** is a prerequisite for **ECE 470**.", "not a listed prerequisite of ECE 470"),
         ("**ECE 391** is not a prerequisite for **ECE 470**.", None),
+        # Correct sentences of the model that were rejected: only the list right after "for" is claimed.
+        ("**CS 173** is a prerequisite for **CS 225**, and you need to complete **CS 173** first.", None),
+        ("Take **CS 173** to satisfy the prerequisites for **CS 225**, which is a prerequisite for **ECE 470**.", None),
+        ("You can take **CS 225** if you have the prerequisites for **CS 225** (which you do, with **CS 173**).", None),
+        ("**ECE 391** is a prerequisite for both **ECE 411** and **ECE 470**.", "not a listed prerequisite of ECE 470"),
         ("You can take **CS 421** now.", "can't take CS 421 yet"),
         ("You should take **CS 421** next semester.", "can't take CS 421 yet"),
         ("You should take **ECE 391** next semester.", None),
         ("You can take **CS 421** once you finish CS 374.", None),
+        # Written by the model in the evaluation of December 2026.
+        ("**ECE 391** averages 2.82, which is slightly above a B (3.0).", "2.82 is below 3.0"),
+        ("**ECE 391** averages 2.82, which is above a B, but it's not unusually hard.", "2.82 is below 3.00"),
+        ("**ECE 391** averages 2.82, which is below a B.", None),
+        ("**ECE 391** has been gentler, with an average GPA of **2.82** compared to ECE 411's **2.99**.", "2.82 is below 2.99"),
+        ("**ECE 411** has been gentler, with an average GPA of **2.99** compared to ECE 391's **2.82**.", None),
+        ("**ECE 391** (2.82) is not gentler than **ECE 411** (2.99).", None),
+        ("Some terms have higher averages (like 2.99) and others lower (like 2.82).", None),
+        ("**ECE 391** has been gentler on grades compared to **ECE 411**.", "ECE 391 averages 2.82"),
+        ("**ECE 411** has been gentler on grades compared to **ECE 391**.", None),
+        ("**ECE 391** is easier to like than **ECE 411**.", None),
+        ("Then take **MATH 221** or **MATH 220** to satisfy the discrete math requirement.", "MATH 221 does not count as discrete math; CS 173 does"),
+        ("To fulfill the discrete math requirement, consider taking **MATH 221**.", "MATH 221 does not count"),
+        ("You need MATH 221, linear algebra (such as MATH 257), and CS 225.", None),
+        ("You'll need **MATH 221** and linear algebra like **MATH 257**.", None),
+        ("**MATH 221** is not discrete math.", None),
     ],
 )
 def test_grounding_check(box, answer, problem):

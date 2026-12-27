@@ -342,6 +342,8 @@ CONVERSATIONS = {
         ("What was the average GPA in ECE 329 in Spring 2020?", ["no grade record", "Spring 2021"]),
     ]),
     "outside_course": (["ECE 110", "ECE 120"], [
+        ("i did CS 124. can i take CS 225 next?", ["Not yet", "MATH 221 is for CS 173, not for CS 225 itself."]),
+        ("i did ECE 110. can i take ECE 310 next?", ["MATH 285 and PHYS 212 are for ECE 210, not for ECE 310 itself."]),
         ("can i take ece 220 and ece 210 at the same time or is that suicide", ["Not yet", "PHYS 212", "heavy"]),
         ("i havent done phys 212 yet is that a problem", ["**ECE 210** requires **PHYS 212**", "!is done"]),
     ]),
