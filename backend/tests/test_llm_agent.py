@@ -211,6 +211,16 @@ def test_the_client_reports_a_cut_answer(reason, cut):
     assert asyncio.run(client.chat([{"role": "user", "content": "hi"}], [])).cut_off is cut
 
 
+def test_a_tool_call_written_as_text_is_not_shown(box):
+    # With tool_choice "none" vLLM does not parse tool calls: one more call arrives as the answer.
+    raw = '<tool_call>\n{"name": "grades_by_term", "arguments": {"course_id": "ECE 391"}}\n</tool_call>'
+    more = [call("grades_by_term", course_id="ECE 391")] * 4
+    model = ScriptedModel(*more, ChatMessage(raw), ChatMessage("Take **ECE 391**."))
+    assert ask(model, box)[0].text == "Take **ECE 391**."
+    assert "tool call" in model.seen[-1][0][-1]["content"] and model.seen[-1][1] == "none"
+    assert ask(ScriptedModel(*more, ChatMessage(raw), ChatMessage(raw)), box)[0] is None
+
+
 def test_a_choice_stays_between_the_courses_compared(box):
     model = ScriptedModel(ChatMessage("**CS 374** is best."), ChatMessage("**ECE 391**, for systems work."))
     answer, _ = ask(model, box, "CS 341 or ECE 391? pick one", choices=["CS 341", "ECE 391"])

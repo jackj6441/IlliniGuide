@@ -114,6 +114,8 @@ async def run_agent(
             first = next(iter(extract_course_ids(text)), None)
             if choices and first and first not in box.catalog.expand(choices):
                 wrong.insert(0, f"the student chooses between {' and '.join(choices)}; start with one of those, not {first}")
+            if "<tool_call>" in text:  # the server parses no calls when the tools are closed
+                wrong.insert(0, "it was a tool call written as text; answer in words from the facts you have")
             if not wrong:
                 ids = [i for i in dict.fromkeys(extract_course_ids(text)) if box.catalog.get(i)]
                 outcome = "accepted" if rewrites else "rewritten"
