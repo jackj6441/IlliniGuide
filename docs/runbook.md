@@ -75,6 +75,14 @@ A replica had work and made no token for 20 s, while `/health` said 200. **The r
 
 The alert stays on for 10 minutes after the event.
 
+## RouterCheckErrors
+
+A bug in the router, not a broken replica: the check of one replica raised an unexpected error. Requests still flow and the other replicas are still checked, but **this replica may never be taken out or let back in**.
+
+1. `k logs deploy/vllm-router | grep -A30 "the check of"`: the log has the replica and the stack trace.
+2. If the replica is wrongly out (`router_replica_up` is 0 and it answers), restart the router: `k rollout restart deploy/vllm-router`.
+3. If the checks stop altogether, `/live` answers 503 after 60 s and Kubernetes restarts the pod by itself. Background: [postmortem](postmortem_router_checks.md).
+
 ## CanaryNotServing
 
 The new version gets a share of the turns but has no ready pod, so the old version answers them. Students notice nothing, but **the new version is not being tested**.
