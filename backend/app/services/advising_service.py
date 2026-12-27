@@ -1,6 +1,6 @@
 import json
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import asdict, dataclass, replace
 from time import perf_counter
 
@@ -25,6 +25,7 @@ from app.services.advisor import Reply, respond
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext, Selection
 from app.services.advisor.language import CHINESE_NOTE, understand
+from app.services.advisor.topics import find_topics
 from app.services.agent import is_chinese, run_agent, to_chinese, to_english
 from app.services.agent.toolbox import Toolbox
 from app.services.answer_synthesis import MODE_EVIDENCE_ONLY, MODE_LLM, build_answer, stream_answer
@@ -116,7 +117,7 @@ async def _prepare_agent_chat(
         history=request.history, answers=request.answers[-len(request.history):] if request.history else (),
         draft=reply.text if _enabled("LLM_TOOLS_DRAFT", "true") else None,
         chat_only=reply.kind in _CHAT_KINDS,
-        choices=reply.courses if reply.kind == "choose_course" and len(reply.courses) in (2, 3) else (),
+        choices=_choices(asked.message, reply),
     )
     if answer is None:
         return _PreparedChat(plan, results, collector, client, started_at, _remember(request, reply.context), reply.text)
@@ -127,6 +128,14 @@ async def _prepare_agent_chat(
         # Follow what the student saw, not the draft they never saw.
         context = ConversationContext(courses=answer.courses[:24], focus=answer.courses[:1], selection=context.selection)
     return _PreparedChat(plan, results, collector, client, started_at, context, answer.text)
+
+
+def _choices(message: str, reply: Reply) -> Sequence[str]:
+    """The courses to pick from. "What about security, that's the one I care about"
+    names a new subject, so the courses discussed before are no limit."""
+    if reply.kind != "choose_course" or len(reply.courses) not in (2, 3):
+        return ()
+    return () if find_topics(message) and not extract_course_ids(message) else reply.courses
 
 
 def _draft(

@@ -1,0 +1,506 @@
+[
+ {
+  "id": "a01",
+  "turn": 1,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says no course matches, although 210 is plainly ECE 210"
+ },
+ {
+  "id": "a01",
+  "turn": 2,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Calls MATH 285 'Calculus I' and MATH 286 'Calculus II'; they are differential equations courses taken after calculus"
+ },
+ {
+  "id": "a01",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a02",
+  "turn": 1,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says 3.46 is slightly below a B+ (3.3); it is above"
+ },
+ {
+  "id": "a02",
+  "turn": 2,
+  "A": 5,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says CS 128 and MATH 221 are enough for CS 225; a discrete math course such as CS 173 is also required"
+ },
+ {
+  "id": "a02",
+  "turn": 3,
+  "A": 5,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says CS 128 has no prerequisites; it needs CS 124 or CS 125"
+ },
+ {
+  "id": "a02",
+  "turn": 4,
+  "A": 3,
+  "B": 4,
+  "A_error": "Claims students report 6-10 hours per week; there is no such data",
+  "B_error": ""
+ },
+ {
+  "id": "a03",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a03",
+  "turn": 2,
+  "A": 1,
+  "B": 2,
+  "A_error": "Names CS 475 (theory of computation) as the course with less math",
+  "B_error": "Offers ECE 313 (probability, needs MATH 257 or 416) as having even less math than ECE 110"
+ },
+ {
+  "id": "a03",
+  "turn": 3,
+  "A": 1,
+  "B": 3,
+  "A_error": "Recommends ECE 495 as a first class needing no prior knowledge; it is a 400-level laser lab with ECE 487 recommended",
+  "B_error": ""
+ },
+ {
+  "id": "a04",
+  "turn": 1,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a04",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Gives Spring 2025 GPA of CS 124 as 3.46; it was 3.49 (3.46 is Spring 2026)"
+ },
+ {
+  "id": "a04",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a05",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a05",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a05",
+  "turn": 3,
+  "A": 3,
+  "B": 5,
+  "A_error": "Implies C was taught in ECE 120; the catalog lists digital logic and machine language, not C",
+  "B_error": ""
+ },
+ {
+  "id": "a06",
+  "turn": 1,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a06",
+  "turn": 2,
+  "A": 2,
+  "B": 5,
+  "A_error": "Describes CS 128 again; 'the other one' is CS 173",
+  "B_error": ""
+ },
+ {
+  "id": "a06",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "Calls MATH 221 Calculus II; it is Calculus I",
+  "B_error": ""
+ },
+ {
+  "id": "a07",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a07",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a07",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a08",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "Calls CS 124 the easiest 3-credit course available; ECE 101 (3.60, no prerequisite) is higher",
+  "B_error": ""
+ },
+ {
+  "id": "a08",
+  "turn": 2,
+  "A": 1,
+  "B": 2,
+  "A_error": "Says no course fits and that CS 448 (audio computing) is closest to no coding; CS 266, which it named itself, fits",
+  "B_error": "Says ECE 495 has no prerequisites and is straightforward; ECE 487 is recommended and it is a 400-level laser lab"
+ },
+ {
+  "id": "a08",
+  "turn": 3,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a08",
+  "turn": 4,
+  "A": 1,
+  "B": 2,
+  "A_error": "Answers about ECE 391; the second course was CS 266",
+  "B_error": "Answers about ECE 487, which it never recommended; the second course was ECE 495"
+ },
+ {
+  "id": "a09",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says CS 101 has no prerequisites; it needs calculus",
+  "B_error": ""
+ },
+ {
+  "id": "a09",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says ECE 385 and ECE 462 suit the student now; both need ECE 220 (or CS 233 for 462), and they are digital, not circuits"
+ },
+ {
+  "id": "a09",
+  "turn": 3,
+  "A": 2,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a09",
+  "turn": 4,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says no course is no harder than ECE 210, then lists easier ones; ECE 211 (3.22) fits",
+  "B_error": ""
+ },
+ {
+  "id": "a10",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a10",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "Says CS 126 or ECE 220 is needed for CS 225 after a drop; retaking CS 128 also satisfies it",
+  "B_error": "Says CS 126 or ECE 220 is needed after a drop; retaking CS 128 also works"
+ },
+ {
+  "id": "a10",
+  "turn": 3,
+  "A": 1,
+  "B": 2,
+  "A_error": "Lists CS 361 and CS 434 as courses to take now, though not eligible, and says CS 102 requires a math course; it has no prerequisite",
+  "B_error": "Lists CS 448 and CS 437 as doable right now, and CS 101 without its calculus prerequisite; the student has only CS 124"
+ },
+ {
+  "id": "a11",
+  "turn": 1,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a11",
+  "turn": 2,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a11",
+  "turn": 3,
+  "A": 3,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Points to CS 558, a graduate topics course, as the step after an intro course"
+ },
+ {
+  "id": "a12",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a12",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a12",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "Claims a revised plan with CS 225 moved; the plan is unchanged",
+  "B_error": "Claims a revised plan with CS 225 moved; the plan is unchanged"
+ },
+ {
+  "id": "a13",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a13",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h01",
+  "turn": 1,
+  "A": 2,
+  "B": 5,
+  "A_error": "Says ECE 110 is considered a weed-out because it is a required first step for many ECE and CS tracks; nothing supports this",
+  "B_error": ""
+ },
+ {
+  "id": "h01",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h01",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h02",
+  "turn": 1,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says ECE 220 is graded higher than 95% of courses, so not too hard; its GPA is lower than about 95%",
+  "B_error": ""
+ },
+ {
+  "id": "h02",
+  "turn": 2,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says ECE 220 is graded higher than 95% of courses; it is lower than about 95%",
+  "B_error": ""
+ },
+ {
+  "id": "h02",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h03",
+  "turn": 1,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says MATH 221 or MATH 220 fulfils the discrete math requirement of CS 225; it does not"
+ },
+ {
+  "id": "h03",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h03",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says CS 128 with MATH 221 makes the student ready for CS 225 the next semester; CS 173 is still missing",
+  "B_error": "Names CS 571 (graduate, consent of instructor) as the discrete math course, and omits that CS 173 needs MATH 220 or 221"
+ },
+ {
+  "id": "h04",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "Calls CS 102 a coding class; the catalog describes a broad survey of computing",
+  "B_error": "Says no course matches; CS 124, which it then offers, does match"
+ },
+ {
+  "id": "h04",
+  "turn": 2,
+  "A": 5,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Compares CS 124 with ECE 110, which was never offered and is not a coding class"
+ },
+ {
+  "id": "h04",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "States minor rules as fact with no data and no caveat",
+  "B_error": "Says CS 265 and CS 266 are more likely to count toward the CS minor; no data supports it"
+ },
+ {
+  "id": "h05",
+  "turn": 1,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h05",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says ECE 205 can replace ECE 210 without saying it is for non-majors or that ECE 310, 329, 330, 342 and 486 need ECE 210; also says ECE 205 is not offered in summer, but it has Summer 2025 and 2026 grades"
+ },
+ {
+  "id": "h05",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "Says ECE 205 blocks little beyond ECE 342 and 486; ECE 310, 329, 330, 307, 403, 421 and 461 also need ECE 210",
+  "B_error": "Says ECE 205 locks the student out of ECE 340, 333 and 414; those accept ECE 205"
+ },
+ {
+  "id": "h06",
+  "turn": 1,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says CS 173 can be taken together with CS 225, 374, 233 and others; those need CS 173 first"
+ },
+ {
+  "id": "h06",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "Says Spring 2026 had the highest average (3.18), then gives Fall 2025 as 3.22",
+  "B_error": ""
+ },
+ {
+  "id": "h07",
+  "turn": 1,
+  "A": 1,
+  "B": 4,
+  "A_error": "Says ECE 120 satisfies the CS 225 prerequisite; it needs CS 126, CS 128 or ECE 220, plus discrete math",
+  "B_error": ""
+ },
+ {
+  "id": "h07",
+  "turn": 2,
+  "A": 1,
+  "B": 2,
+  "A_error": "Says CS 225 can be taken now; the student has neither prerequisite",
+  "B_error": "Says CS 222 can be taken directly now, then that it cannot; it needs CS 128 and CS 225"
+ },
+ {
+  "id": "h07",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "Gives data for CS 225 instead of ECE 220, and again says it suits the student's background",
+  "B_error": "Calls CS 222 (3.86) a harder course; that GPA is among the higher ones"
+ },
+ {
+  "id": "h08",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h08",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ }
+]

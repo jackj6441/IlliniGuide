@@ -15,7 +15,9 @@ from app.services.advising_service import build_chat_response
 from app.services.advisor.catalog import load_catalog
 from app.services.agent import run_agent, to_chinese
 from app.services.advisor.phrases import letter
-from app.services.agent.grounding import problems_in
+from app.services.advising_service import _choices
+from app.services.advisor.phrases import Reply
+from app.services.agent.grounding import _outside_the_limit, problems_in
 from app.services.agent.toolbox import Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, ToolCall
 from app.services.llm.vllm_backend import VLLMRemoteClient, VLLMServerError
@@ -78,7 +80,9 @@ def test_search_keeps_every_filter(box):
 def test_search_by_career_starts_with_the_core_course(box):
     lines = box.call("search_courses", {"about": "firmware", "can_take_now": True}).splitlines()
     assert "ECE 391" in lines[1]
-    assert all("you have the listed prerequisites" in line or "no prerequisites" in line for line in lines[1:])
+    later = next((n for n, line in enumerate(lines) if line.startswith("Also about firmware")), len(lines))
+    assert all("you have the listed prerequisites" in line or "no prerequisites" in line for line in lines[1:later])
+    assert all("you still need" in line for line in lines[later + 1:])
 
 
 @pytest.mark.parametrize("about", ["computer science", "CS 500-level courses", ""])
@@ -102,6 +106,64 @@ def test_search_leaves_out_an_unwanted_topic(box):
 def test_an_empty_search_says_which_filter_blocks_it(catalog):
     text = Toolbox(catalog, []).call("search_courses", {"about": "video games", "can_take_now": True})
     assert "Without the can_take_now filter" in text and "CS 415" in text
+
+
+def test_sorting_by_gpa_does_not_hide_small_courses(box):
+    """It said that no 500-level ECE course averages under 3.5; five do, all with few students."""
+    text = box.call("search_courses", {"subject": "ECE", "min_level": 500, "max_level": 500, "max_gpa": 3.5, "sort": "gpa_low"})
+    assert text.startswith("5 courses match") and "ECE 512" in text and "Only 26 graded students" in text
+
+
+def test_sorting_by_gpa_puts_small_courses_last(box):
+    lines = box.call("search_courses", {"subject": "ECE", "min_level": 400, "max_level": 400, "sort": "gpa_high"}).splitlines()[1:]
+    assert "Only" not in lines[0]
+
+
+def test_a_search_for_a_course_id_describes_that_course_too(catalog):
+    """"is 210 hard" was searched like this, found nothing, and the student read that ECE 210 does not exist."""
+    text = Toolbox(catalog, []).call("search_courses", {"about": "ECE 210", "subject": "ECE", "min_level": 200, "max_level": 200, "can_take_now": True})
+    assert text.startswith("ECE 210: Analog Signal Processing") and "average GPA 2.69" in text
+    assert "No course matches. " not in text and "ECE 310" in text
+
+
+def test_a_course_that_opens_nothing_still_exists(catalog):
+    text = Toolbox(catalog, []).call("search_courses", {"about": "CS 525"})
+    assert text.startswith("CS 525: Advanced Distributed Systems") and "No course matches" not in text
+
+
+def test_a_prerequisite_outside_the_catalog_is_not_a_topic(box):
+    text = box.call("search_courses", {"about": "MATH 417", "subject": "ECE"})
+    assert "ECE 556" in text and "ECE 480" not in text
+
+
+def test_a_search_says_what_can_be_taken_later(catalog):
+    text = Toolbox(catalog, []).call("search_courses", {"about": "error correction", "can_take_now": True})
+    assert "lacks a prerequisite" in text and "ECE 556" in text.split("lacks a prerequisite")[1]
+
+
+def test_an_empty_search_shows_what_each_filter_hides(catalog):
+    text = Toolbox(catalog, []).call("search_courses", {"about": "coding", "subject": "CS", "no_math": True, "credits": 3, "can_take_now": True})
+    for part in ("Without the can_take_now filter", "CS 128", "Without the credits filter", "Without the no_math and no_projects filter", "CS 124"):
+        assert part in text
+
+
+def test_two_filters_that_block_together_are_dropped_together(catalog):
+    text = Toolbox(catalog, []).call("search_courses", {"about": "MATH 417", "credits": 3, "can_take_now": True})
+    assert "Without the can_take_now and credits filter" in text and "ECE 556" in text
+
+
+@pytest.mark.parametrize("about", ["coding", "programming", "learn to code", "intro to programming classes", "Python"])
+def test_a_beginner_who_wants_to_code_finds_the_first_course(catalog, about):
+    assert "CS 124" in Toolbox(catalog, []).call("search_courses", {"about": about, "can_take_now": True})
+
+
+def test_other_programming_topics_are_not_for_beginners(catalog):
+    assert "CS 124" not in Toolbox(catalog, []).call("search_courses", {"about": "parallel programming"})
+
+
+def test_an_unknown_argument_is_reported(box):
+    text = box.call("search_courses", {"subject": "ECE", "prerequisites": "ECE 342"})
+    assert text.startswith("There is no argument prerequisites in search_courses")
 
 
 def test_a_course_named_from_memory_is_looked_up_for_the_rewrite(box):
@@ -182,6 +244,14 @@ def test_schemas_are_openai_functions():
         ("**ECE 220** is a prerequisite for **ECE 391**.", None),
         ("**ECE 391** is a prerequisite for **ECE 470**.", "not a listed prerequisite of ECE 470"),
         ("**ECE 391** is not a prerequisite for **ECE 470**.", None),
+        # The claim often comes one sentence after the course.
+        ("**ECE 411** is a solid option. You have the prerequisites.", "can't take ECE 411 yet"),
+        ("**ECE 411** is a solid option.\nIt averages well, and you meet the prerequisites.", "can't take ECE 411 yet"),
+        ("**ECE 391** is a solid option. You have the prerequisites.", None),
+        ("**ECE 411** is a solid option later. This plan ensures you meet all prerequisites.", None),
+        ("After **ECE 391** you can take **ECE 411**. You have the prerequisites then.", None),
+        ("You can take **ECE 411** next semester, a course with no prerequisites.", "ECE 411 has prerequisites: ECE 385"),
+        ("It has no prerequisites and prepares you for **ECE 411**.", None),
         # Correct sentences of the model that were rejected: only the list right after "for" is claimed.
         ("**CS 173** is a prerequisite for **CS 225**, and you need to complete **CS 173** first.", None),
         ("Take **CS 173** to satisfy the prerequisites for **CS 225**, which is a prerequisite for **ECE 470**.", None),
@@ -500,3 +570,75 @@ def test_only_the_first_call_of_a_turn_may_be_refused(box):
 
     ask(VLLMRemoteClient("http://llm", "m", transport=httpx.MockTransport(handler)), box)
     assert marks == ["1", None, None]
+
+
+# --- follow-ups ------------------------------------------------------------
+
+
+def opening(catalog, question, answers, draft=""):
+    """The notes the model reads before a follow-up."""
+    box = Toolbox(catalog, [])
+    model = ScriptedModel(call("course_details", course_ids=["ECE 556"]), ChatMessage("Yes."))
+    asyncio.run(run_agent(model, box, question, ToolTraceCollector(), history=["earlier"] * len(answers), answers=answers, draft=draft))
+    return model.seen[0][0][-1]["content"]
+
+
+def test_those_means_the_courses_of_the_last_answer(catalog):
+    """The draft took "those" for ECE 490, and the model gave its grades."""
+    notes = opening(catalog, "is there GPA history for any of those?", ["Look at **ECE 556** and **ECE 562**."], "More: **ECE 490**, **CS 475**.")
+    assert '1. ECE 556, 2. ECE 562. "any of those" in the question most likely refers to these' in notes
+    facts = notes.split("Catalog facts")[1]
+    assert facts.index("ECE 556: ") < facts.index("ECE 562: ") < facts.index("ECE 490: ")
+
+
+def test_small_talk_does_not_lose_the_courses(catalog):
+    notes = opening(catalog, "ok back to classes, is the 2nd one u said open to freshmen", ["Try **ECE 110** or **ECE 120**.", "I can't help with food."])
+    assert "2. ECE 120" in notes and "ECE 120: Introduction to Computing" in notes
+
+
+def test_a_question_that_names_its_course_does_not_refer_back(catalog):
+    notes = opening(catalog, "is ECE 210 harder than those?", ["Look at **ECE 556**."])
+    assert "most likely" not in notes and "1. ECE 556" in notes
+
+
+def follow_up(catalog, question, *replies):
+    box = Toolbox(catalog, ["CS 124", "CS 128", "CS 173", "CS 225"])
+    model = ScriptedModel(call("course_details", course_ids=["CS 415", "CS 418", "CS 416"]), *map(ChatMessage, replies))
+    answer = asyncio.run(run_agent(model, box, question, ToolTraceCollector(), history=["CS 418 or CS 415?"], answers=["**CS 415** beats **CS 418**."]))
+    return answer, model
+
+
+def test_either_of_them_gets_no_third_course(catalog):
+    answer, model = follow_up(catalog, "can i take either of them right now?", "**CS 415** yes. **CS 416** is open too.", "**CS 415** yes, **CS 418** needs **MATH 257**.")
+    assert answer.text.startswith("**CS 415** yes, **CS 418**")
+    assert "only about CS 415 and CS 418; leave out CS 416" in model.seen[-1][0][-1]["content"]
+
+
+def test_a_true_answer_about_a_third_course_is_still_better_than_none(catalog):
+    answer, _ = follow_up(catalog, "which of them is easier", "**CS 416** is another one.", "**CS 416** is another one.")
+    assert answer.text == "**CS 416** is another one."
+
+
+def test_make_sure_is_not_a_promise(box):
+    text = "To take **ECE 411**, you need more.\nMake sure you have these prerequisites in place."
+    box.call("course_details", {"course_ids": ["ECE 411"]})
+    assert problems_in(text, box, text) == []
+
+
+def test_a_new_subject_is_not_limited_to_the_courses_before():
+    reply = Reply("choose_course", "", ["CS 436", "CS 423"])
+    assert _choices("what about security, thats the one i really care about", reply) == ()
+    assert _choices("ok just one then. pick for me", reply) == ["CS 436", "CS 423"]
+    assert _choices("CS 436 or CS 423 for security?", reply) == ["CS 436", "CS 423"]
+
+
+@pytest.mark.parametrize(("text", "wrong"), [
+    ("Courses with an average GPA over 3.5:\n- **CS 411** (3.77)\n- **ECE 444** (3.43)", ["ECE 444"]),
+    ("Here are ECE courses with an average GPA under 3.5:\n\n1. **ECE 444** (3.43)\n2. **CS 411** (3.77)", ["CS 411"]),
+    ("No course has an average GPA over 3.5. The closest:\n- **ECE 444** (3.43)", []),
+    ("Courses with an average GPA over 3.5:\n- **CS 411** (3.77)\n\nThese come close:\n- **ECE 444** (3.43)", []),
+    ("Courses with an average GPA over 3.4:\n- **ECE 444** (3.43)", []),
+])
+def test_a_list_keeps_the_limit_in_its_heading(box, text, wrong):
+    found = _outside_the_limit(text, box)
+    assert [item.split(" averages")[0] for item in found] == wrong
