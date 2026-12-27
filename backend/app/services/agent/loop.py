@@ -32,6 +32,15 @@ MAX_PREFETCH = 6
 MAX_TOOL_CHARS = 6000
 MAX_ANSWER_TOKENS = 1200
 
+# Not "it": the rules engine follows a single course well, and "it" is often no course.
+_REFERS_BACK = re.compile(
+    r"\b(?:(?:any|which|one|all|none|some|either|neither|both) of (?:those|these|them|the two)|those|these|them|either one|"
+    r"(?:do|did|take|took|taking|doing) both|the other (?:one|two)|(?:that|this|which) one|"
+    r"the (?:first|second|third|last|1st|2nd|3rd) (?:one|course|class)|the (?:1st|2nd|3rd))\b"
+    r"|那几?门|这几?门|这些课|那些课|哪一?门|另一门|第[一二三]门",
+    re.I,
+)
+
 SYSTEM = """You are IlliniGuide, an unofficial course advisor for UIUC ECE and CS students. You talk like a knowledgeable senior: direct, warm, concrete.
 
 How to work
@@ -167,14 +176,19 @@ def _opening(
     known = [f"Courses the student has completed: {', '.join(box.done) or 'none given'}."]
     # Look up what is being talked about before the first model call: it saves
     # a round, and a small model with facts in front of it invents fewer.
-    named = [i for text in (question, draft or "", *history[-1:]) for i in extract_course_ids(text)]
+    # The latest answer that names a course: small talk in between changes nothing.
+    spoken = next((found for text in reversed(answers) if (found := [i for i in extract_course_ids(text) if box.catalog.get(i)])), [])[:MAX_PREFETCH]
+    # "Any of those?" is about that answer, whatever course the draft took it for.
+    refers = None if extract_course_ids(question) else _REFERS_BACK.search(question)
+    named = [*(spoken if refers else ()), *(i for text in (question, draft or "", *history[-1:]) for i in extract_course_ids(text))]
     facts = [box.call("course_details", {"course_ids": [i]}) for i in dict.fromkeys(named) if box.catalog.get(i)][:MAX_PREFETCH]
     if assumed := sorted(box.catalog.implied(box.done)):
         known.append(f"Assumed completed, because those require them: {', '.join(assumed)}.")
     if re.search("[\u4e00-\u9fff]", question):
         known.append("The student writes Chinese: answer in Chinese (中文), with course titles in English.")
-    if answers and (spoken := [i for i in extract_course_ids(answers[-1]) if box.catalog.get(i)][:MAX_PREFETCH]):
-        known.append(f"Courses in your last answer, in order: {', '.join(spoken)}.")
+    if spoken:
+        meant = f' "{refers[0].strip()}" in the question most likely refers to these, not to other courses.' if refers else ""
+        known.append(f"Courses in your last answer, in order: {', '.join(f'{n}. {i}' for n, i in enumerate(spoken, 1))}.{meant}")
     if draft:
         known.append(
             "A rules engine without language understanding produced this draft. Its facts are correct, but it may answer "
