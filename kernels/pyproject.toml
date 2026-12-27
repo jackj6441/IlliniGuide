@@ -11,9 +11,10 @@ requires-python = ">=3.10"
 [project.entry-points."vllm.general_plugins"]
 ig_fused_ops = "ig_fused_ops:register"
 ig_grammar_draft = "ig_grammar_draft:register"
+ig_step_profile = "ig_step_profile:register"
 
 [tool.setuptools]
-packages = ["ig_fused_ops", "ig_grammar_draft"]
+packages = ["ig_fused_ops", "ig_grammar_draft", "ig_step_profile"]
 
 [tool.setuptools.package-data]
 ig_fused_ops = ["*.cu", "*.so"]
