@@ -242,6 +242,14 @@ def test_schemas_are_openai_functions():
         ("**ECE 220** is a prerequisite for **ECE 391**.", None),
         ("**ECE 391** is a prerequisite for **ECE 470**.", "not a listed prerequisite of ECE 470"),
         ("**ECE 391** is not a prerequisite for **ECE 470**.", None),
+        # The claim often comes one sentence after the course.
+        ("**ECE 411** is a solid option. You have the prerequisites.", "can't take ECE 411 yet"),
+        ("**ECE 411** is a solid option.\nIt averages well, and you meet the prerequisites.", "can't take ECE 411 yet"),
+        ("**ECE 391** is a solid option. You have the prerequisites.", None),
+        ("**ECE 411** is a solid option later. This plan ensures you meet all prerequisites.", None),
+        ("After **ECE 391** you can take **ECE 411**. You have the prerequisites then.", None),
+        ("You can take **ECE 411** next semester, a course with no prerequisites.", "ECE 411 has prerequisites: ECE 385"),
+        ("It has no prerequisites and prepares you for **ECE 411**.", None),
         # Correct sentences of the model that were rejected: only the list right after "for" is claimed.
         ("**CS 173** is a prerequisite for **CS 225**, and you need to complete **CS 173** first.", None),
         ("Take **CS 173** to satisfy the prerequisites for **CS 225**, which is a prerequisite for **ECE 470**.", None),

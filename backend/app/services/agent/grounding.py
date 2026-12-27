@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from app.services.advisor.catalog import CourseFacts
 from app.services.advisor.phrases import LETTERS, MATH_TOPICS, math_topic, requirements
 from app.services.agent.toolbox import Toolbox
 from app.services.rag.normalize import extract_course_ids
@@ -24,6 +25,9 @@ _CAN = re.compile(
 # "Take it next semester" is only good advice when the student can.
 _ADVISES = re.compile(
     r"\b(?:you should take|i'd (?:take|start with|go with|pick)|i(?: would)? recommend(?: taking)?|start with|(?:^|\W)take) it\b(?=.{0,60}\b(?:now|next (?:semester|term)|this (?:semester|term|spring|fall)|first)\b)", re.I)
+# Not about the one course just named: "this plan ensures you meet all prerequisites".
+_SEVERAL = re.compile(r"\b(?:plan|schedule|courses|classes|labs|these|those|both|each|make sure)\b", re.I)
+_NO_PREREQUISITES = re.compile(r"\b(?:no|without(?: any)?|(?:has|have) no|(?:doesn't|does not) (?:have|list|need|require)(?: any)?) (?:listed |required |formal |strict |course )?prerequisites?\b", re.I)
 _HEDGED = re.compile(r"\b(?:if|once|after|unless|until|when|not|can't|cannot|don't|need|needs|missing|except|then|still|compared|than)\b", re.I)
 
 
@@ -64,10 +68,17 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
         if item not in known:
             found.append(f"{item} was not returned by any tool; look it up or leave it out")
     numbers = set(_GPA.findall(evidence))
+    topic: CourseFacts | None = None
     for sentence in filter(None, _SPLIT.split(answer)):
         ids = extract_course_ids(sentence)
+        # "CS 423 is a solid option. You have the prerequisites."
+        if ids:
+            topic = None if _HEDGED.search(sentence) and not _CAN.search(sentence) else _one_course(ids, box)
+        elif _SEVERAL.search(sentence):
+            topic = None
         found += _wrong_gpas(sentence, ids, box, numbers)
-        found += _wrong_eligibility(sentence, ids, box)
+        found += _wrong_eligibility(sentence, topic, box)
+        found += _wrong_no_prerequisites(sentence, topic)
         found += _wrong_comparisons(sentence)
         found += _wrong_course_comparison(sentence, box)
         found += _wrong_topics(sentence, box)
@@ -146,20 +157,28 @@ def _is_rounded(number: str, own: set[str]) -> bool:
     return len(number) == 3 and any(f"{float(item):.1f}" == number for item in own)
 
 
-def _wrong_eligibility(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
-    plain = re.sub(r"\**(?:ECE|CS) \d{3}\**", "it", sentence)
-    if len(ids) == 1 and _COMPLETED.search(plain) and not _HEDGED.search(sentence) and ids[0] not in box.done_set:
-        return [f"the student did not say they completed {ids[0]}"]
-    claims = _CAN.search(plain) or _ADVISES.search(plain)
-    if len(ids) != 1 or not claims or _HEDGED.search(sentence):
-        return []
+def _one_course(ids: list[str], box: Toolbox) -> CourseFacts | None:
+    """The course a sentence is about; "CS 425 / ECE 428" is one course."""
     course = box.catalog.get(ids[0])
-    if course is None or course.course_id in box.done_set:
+    return course if course and set(ids) <= {course.course_id, *course.aliases} else None
+
+
+def _wrong_eligibility(sentence: str, course: CourseFacts | None, box: Toolbox) -> list[str]:
+    if course is None or course.course_id in box.done_set or _HEDGED.search(sentence):
         return []
-    unmet = box.catalog.unmet(course, box.done_set)
-    if not unmet:
+    plain = re.sub(r"\**(?:ECE|CS) \d{3}\**(?: / \**(?:ECE|CS) \d{3}\**)?", "it", sentence)
+    if _COMPLETED.search(plain):
+        return [f"the student did not say they completed {course.course_id}"]
+    if not (_CAN.search(plain) or _ADVISES.search(plain)) or not (unmet := box.catalog.unmet(course, box.done_set)):
         return []
     return [f"the student can't take {course.course_id} yet: it still needs {requirements(unmet)}"]
+
+
+def _wrong_no_prerequisites(sentence: str, course: CourseFacts | None) -> list[str]:
+    claim = _NO_PREREQUISITES.search(sentence)
+    if course is None or not course.clauses or not claim or extract_course_ids(sentence[claim.end():]):
+        return []
+    return [f"{course.course_id} has prerequisites: {requirements(course.clauses)}"]
 
 
 def _words(text: str) -> set[str]:
