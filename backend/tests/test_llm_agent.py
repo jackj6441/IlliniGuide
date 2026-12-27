@@ -78,7 +78,9 @@ def test_search_keeps_every_filter(box):
 def test_search_by_career_starts_with_the_core_course(box):
     lines = box.call("search_courses", {"about": "firmware", "can_take_now": True}).splitlines()
     assert "ECE 391" in lines[1]
-    assert all("you have the listed prerequisites" in line or "no prerequisites" in line for line in lines[1:])
+    later = next((n for n, line in enumerate(lines) if line.startswith("Also about firmware")), len(lines))
+    assert all("you have the listed prerequisites" in line or "no prerequisites" in line for line in lines[1:later])
+    assert all("you still need" in line for line in lines[later + 1:])
 
 
 @pytest.mark.parametrize("about", ["computer science", "CS 500-level courses", ""])
@@ -102,6 +104,64 @@ def test_search_leaves_out_an_unwanted_topic(box):
 def test_an_empty_search_says_which_filter_blocks_it(catalog):
     text = Toolbox(catalog, []).call("search_courses", {"about": "video games", "can_take_now": True})
     assert "Without the can_take_now filter" in text and "CS 415" in text
+
+
+def test_sorting_by_gpa_does_not_hide_small_courses(box):
+    """It said that no 500-level ECE course averages under 3.5; five do, all with few students."""
+    text = box.call("search_courses", {"subject": "ECE", "min_level": 500, "max_level": 500, "max_gpa": 3.5, "sort": "gpa_low"})
+    assert text.startswith("5 courses match") and "ECE 512" in text and "Only 26 graded students" in text
+
+
+def test_sorting_by_gpa_puts_small_courses_last(box):
+    lines = box.call("search_courses", {"subject": "ECE", "min_level": 400, "max_level": 400, "sort": "gpa_high"}).splitlines()[1:]
+    assert "Only" not in lines[0]
+
+
+def test_a_search_for_a_course_id_describes_that_course_too(catalog):
+    """"is 210 hard" was searched like this, found nothing, and the student read that ECE 210 does not exist."""
+    text = Toolbox(catalog, []).call("search_courses", {"about": "ECE 210", "subject": "ECE", "min_level": 200, "max_level": 200, "can_take_now": True})
+    assert text.startswith("ECE 210: Analog Signal Processing") and "average GPA 2.69" in text
+    assert "No course matches. " not in text and "ECE 310" in text
+
+
+def test_a_course_that_opens_nothing_still_exists(catalog):
+    text = Toolbox(catalog, []).call("search_courses", {"about": "CS 525"})
+    assert text.startswith("CS 525: Advanced Distributed Systems") and "No course matches" not in text
+
+
+def test_a_prerequisite_outside_the_catalog_is_not_a_topic(box):
+    text = box.call("search_courses", {"about": "MATH 417", "subject": "ECE"})
+    assert "ECE 556" in text and "ECE 480" not in text
+
+
+def test_a_search_says_what_can_be_taken_later(catalog):
+    text = Toolbox(catalog, []).call("search_courses", {"about": "error correction", "can_take_now": True})
+    assert "lacks a prerequisite" in text and "ECE 556" in text.split("lacks a prerequisite")[1]
+
+
+def test_an_empty_search_shows_what_each_filter_hides(catalog):
+    text = Toolbox(catalog, []).call("search_courses", {"about": "coding", "subject": "CS", "no_math": True, "credits": 3, "can_take_now": True})
+    for part in ("Without the can_take_now filter", "CS 128", "Without the credits filter", "Without the no_math and no_projects filter", "CS 124"):
+        assert part in text
+
+
+def test_two_filters_that_block_together_are_dropped_together(catalog):
+    text = Toolbox(catalog, []).call("search_courses", {"about": "MATH 417", "credits": 3, "can_take_now": True})
+    assert "Without the can_take_now and credits filter" in text and "ECE 556" in text
+
+
+@pytest.mark.parametrize("about", ["coding", "programming", "learn to code", "intro to programming classes", "Python"])
+def test_a_beginner_who_wants_to_code_finds_the_first_course(catalog, about):
+    assert "CS 124" in Toolbox(catalog, []).call("search_courses", {"about": about, "can_take_now": True})
+
+
+def test_other_programming_topics_are_not_for_beginners(catalog):
+    assert "CS 124" not in Toolbox(catalog, []).call("search_courses", {"about": "parallel programming"})
+
+
+def test_an_unknown_argument_is_reported(box):
+    text = box.call("search_courses", {"subject": "ECE", "prerequisites": "ECE 342"})
+    assert text.startswith("There is no argument prerequisites in search_courses")
 
 
 def test_a_course_named_from_memory_is_looked_up_for_the_rewrite(box):

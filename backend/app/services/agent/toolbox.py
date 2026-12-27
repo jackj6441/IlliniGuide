@@ -27,6 +27,12 @@ from app.services.rag.normalize import extract_course_ids
 MAX_RESULTS = 10
 _GRADUATE_LEVEL = 500
 _MIN_STUDENTS_FOR_GPA_ORDER = 100
+# A search with fewer results also names what the student cannot take yet.
+_FEW = 5
+_FEW_SHOWN = 3
+# "coding" names no topic, and the first courses for it hardly use the word.
+_FIRST_CODING = re.compile(r"\W*(?:(?:learn(?:ing)?|to|intro\w*|basic|beginner|first|how) )*(?:cod(?:e|ing)|programming|python)(?: (?:basics|fundamentals|class(?:es)?|courses?))?\W*", re.I)
+_FIRST_CODING_COURSES = ("CS 124", "CS 101", "CS 102", "CS 107", "ECE 220", "CS 128")
 # "ECE 400-level courses" and "computer science" name no topic.
 _NO_TOPIC = re.compile(r"\b(?:computer science|electrical engineering|computer engineering|ece|cs|(?:upper|lower|\d{3})[- ]?levels?|levels?|undergraduate|graduate|grad|electives?|easy|hard|good|best)\b", re.I)
 # Too common in course texts to stand for a topic someone wants to avoid.
@@ -97,6 +103,16 @@ def _course_ids(value: Any) -> Any:
     if not isinstance(items, list):
         return value
     return [found for item in items for found in (extract_course_ids(str(item)) or [str(item)])]
+
+
+def _named_courses(about: str) -> list[str]:
+    return extract_course_ids(re.sub(r"\d{3}[- ]?level", "", about, flags=re.I))
+
+
+def _only_course(about: str) -> str:
+    """The course id, if ``about`` names one course."""
+    found = _named_courses(about)
+    return found[0] if len(found) == 1 else ""
 
 
 class SearchCourses(_Args):
@@ -175,7 +191,9 @@ class Toolbox:
         except ValidationError as exc:
             first = exc.errors()[0]
             return f"Bad arguments for {name}: {'.'.join(map(str, first['loc']))}: {first['msg']}."
-        return function(self, parsed)
+        ignored = [key for key in arguments if key not in schema.model_fields]
+        note = f"There is no argument {listing(ignored)} in {name}, so it was not used. It takes: {', '.join(schema.model_fields)}.\n" if ignored else ""
+        return note + function(self, parsed)
 
     # --- tools -------------------------------------------------------------
 
@@ -185,31 +203,62 @@ class Toolbox:
             args = args.model_copy(update={"avoid": ""})
         else:
             unclear = ""
+        lines = []
+        # "ECE 210" may ask about the course itself or about what needs it: show both.
+        if (one := _only_course(args.about)) in self.catalog.courses:
+            lines += [self._details(one), f"\nCourses that need {one}:"]
         found = self._matches(args)
         # The check reads words, not intentions, and is wrong about one time in
         # three. So whatever it decides is said, and the model can correct it.
-        lines = []
         if args.avoid and (hidden := len(self._matches(args.model_copy(update={"avoid": ""}))) - len(found)):
             lines.append(f"Left out {hidden} courses about {args.avoid}.")
-        if not found:
+        shown = found[:MAX_RESULTS]
+        if found:
+            lines.append(f"{len(found)} courses match" + (f", the first {MAX_RESULTS}:" if len(found) > MAX_RESULTS else ":"))
+            lines += [self._result(course, args, unclear) for course in shown]
+            if args.can_take_now and args.about and len(found) < _FEW:
+                # Otherwise "error correction" finds one weak match and never mentions Coding Theory.
+                later = [c for c in self._matches(args.model_copy(update={"can_take_now": False})) if c not in found][:_FEW_SHOWN]
+                if later:
+                    lines += [f"Also about {args.about}, but the student lacks a prerequisite:", *(self._result(c, args, unclear) for c in later)]
+                    shown = shown + later
+        else:
             # An empty result makes a small model fill the gap from memory, so
             # say which filter blocks it and show what is there without it.
-            for names, change in _LOOSER:
-                if change.items() <= args.model_dump().items():
-                    continue
-                if found := self._matches(args.model_copy(update=change)):
-                    lines.append(f"No course matches all of these filters. Without the {names} filter:")
-                    break
-            else:
-                return "No course matches. Tell the student so. Don't name courses from memory."
-        lines.append(f"{len(found)} courses match" + (f", the first {MAX_RESULTS}:" if len(found) > MAX_RESULTS else ":"))
-        marked = [course for course in found[:MAX_RESULTS] if unclear and _is_about(course, unclear)]
-        lines += [self._line(course) + (f" [about {unclear}]" if course in marked else "") for course in found[:MAX_RESULTS]]
-        if marked:
+            without = self._without_a_filter(args)
+            if not without:
+                nothing = f"No course to show that lists {needed} as a prerequisite." if (needed := _only_course(args.about)) else "No course matches. Tell the student so."
+                return "\n".join([*lines, f"{nothing} Don't name courses from memory."])
+            lines.append("No course matches all of these filters.")
+            for names, courses in without:
+                shown = courses[: MAX_RESULTS if len(without) == 1 and "topic" not in names else _FEW_SHOWN]
+                lines.append(f"Without the {names} filter, {len(courses)} match" + (f", the first {len(shown)}:" if len(shown) < len(courses) else ":"))
+                lines += [self._result(course, args, unclear) for course in shown]
+        if unclear and any(_is_about(course, unclear) for course in shown):
             lines.append(f"The student did not clearly turn down {unclear}, so those courses are marked, not left out. Skip them only if the student said so.")
         if (goal := find_goal(args.about)) and goal.note:
             lines.append(f"Note: {goal.note}")
         return "\n".join(lines)
+
+    def _result(self, course: CourseFacts, args: SearchCourses, unclear: str) -> str:
+        line = self._line(course)
+        if args.sort.startswith("gpa") and 0 < course.students < _MIN_STUDENTS_FOR_GPA_ORDER:
+            line += f" Only {course.students} graded students."
+        return line + (f" [about {unclear}]" if unclear and _is_about(course, unclear) else "")
+
+    def _without_a_filter(self, args: SearchCourses) -> list[tuple[str, list[CourseFacts]]]:
+        """What each filter alone hides. If none does, drop the first two, the first three, and the topic last."""
+        used = [(names, change) for names, change in _LOOSER if not change.items() <= args.model_dump().items()]
+        topic = [item for item in used if item[0] == "topic" and not _only_course(args.about)]
+        used = [item for item in used if item[0] != "topic"]
+        alone = [(names, found) for names, change in used if (found := self._matches(args.model_copy(update=change)))]
+        if alone:
+            return alone
+        together = [used[:n] for n in range(2, len(used) + 1)] + [topic] * bool(topic) + [used + topic] * bool(topic)
+        for items in together:
+            if found := self._matches(args.model_copy(update={key: value for _, change in items for key, value in change.items()})):
+                return [(listing([names for names, _ in items]), found)]
+        return []
 
     def _matches(self, args: SearchCourses) -> list[CourseFacts]:
         scores = self._relevance(args.about)
@@ -235,15 +284,13 @@ class Toolbox:
                 continue
             if args.no_math and course.is_math_heavy or args.no_projects and course.has_projects:
                 continue
-            if args.sort.startswith("gpa") and course.students < _MIN_STUDENTS_FOR_GPA_ORDER:
-                continue
             found.append(course)
 
         def order(course: CourseFacts) -> tuple[float, float]:
-            if args.sort == "gpa_high":
-                return -(course.gpa or 0), 0
-            if args.sort == "gpa_low":
-                return course.gpa or 5, 0
+            if args.sort.startswith("gpa"):
+                # An average over few students says little: those come after the others, not left out.
+                group = 2 if course.gpa is None else int(course.students < _MIN_STUDENTS_FOR_GPA_ORDER)
+                return group, (course.gpa or 0) * (1 if args.sort == "gpa_low" else -1)
             graduate = 1.5 if course.number >= _GRADUATE_LEVEL and args.min_level < _GRADUATE_LEVEL else 0
             if args.sort == "enrollment" or scores is None:
                 return graduate, -course.students
@@ -330,7 +377,7 @@ class Toolbox:
     # --- helpers -----------------------------------------------------------
 
     def _relevance(self, about: str) -> dict[str, float] | None:
-        if named := self.catalog.expand([i for i in extract_course_ids(re.sub(r"\d{3}[- ]?level", "", about, flags=re.I)) if self.catalog.get(i)]):
+        if named := self.catalog.expand(_named_courses(about)):
             return {c.course_id: 1.0 for c in self.catalog.courses.values() if any(named & clause.course_ids() for clause in c.clauses)}
         about = _NO_TOPIC.sub(" ", about).strip(" ,-")
         if not [w for w in about.lower().split() if w not in _FILLER]:
@@ -343,6 +390,8 @@ class Toolbox:
             score = sum(topic_score(course, t) for t in topics) + (2 * word_score(course, words) if words else 0)
             if score > 0:
                 scores[course.course_id] = score
+        for item in _FIRST_CODING_COURSES if _FIRST_CODING.fullmatch(about.strip()) else ():
+            scores[item] = scores.get(item, 0) + 20
         for place, item in enumerate(goal.core if goal else ()):
             scores[item] = scores.get(item, 0) + 40 - 3 * place
         if not scores:  # no course has every word: count the ones it has
