@@ -153,6 +153,20 @@ def test_subjects_are_looked_for_only_next_to_words_about_having_studied(said, f
     assert [name for name in subjects_named(said) if name != "Linear Algebra"] == found
 
 
+@pytest.mark.parametrize("said, found", [
+    ("done w/ DSA at my old uni", {"Data Structures", "Algorithms"}),
+    ("comp arch was my fav class, os i failed", {"Computer Architecture", "Operating Systems"}),
+    ("did prob & lin alg as dual enrollment", {"Probability", "Linear Algebra"}),
+    ("I passed EM fields and feedback control", {"Electromagnetics", "Control Systems"}),
+    ("自控原理和电路都学过了", {"Control Systems", "Circuits"}),
+    ("I took both physics courses (mechanics and E&M)", set()),
+    ("I took deep neural networks", set()),
+    ("I will probably take it", set()),
+])
+def test_what_students_call_a_subject(said, found):
+    assert set(subjects_named(said)) == found
+
+
 def test_the_equivalents_exist_in_the_catalog(catalog):
     assert all(catalog.get(item) for item in EQUIVALENT.values() if item.startswith(("ECE", "CS")))
 

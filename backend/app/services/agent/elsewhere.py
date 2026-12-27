@@ -11,36 +11,38 @@ from __future__ import annotations
 
 import re
 
-# Common course titles and the UIUC course that covers the subject.
+# Common course titles, with what students call them, and the UIUC course that covers the subject.
 _SUBJECTS: tuple[tuple[str, str, str], ...] = (
-    ("Signals and Systems", "ECE 210", r"signals?(?: and| &|,)? systems?|信号与系统"),
+    ("Signals and Systems", "ECE 210", r"signals?(?: and| &|,)? systems?|\bsignals\b(?! processing)|信号与系统"),
     ("Digital Signal Processing", "ECE 310", r"digital signal processing|\bdsp\b|数字信号处理"),
-    ("Probability", "ECE 313", r"probability(?: theory)?(?: (?:and|&) (?:statistics|stats|random processes))?|概率(?:论|统计)?"),
-    ("Linear Algebra", "MATH 257", r"linear algebra|线性代数|线代"),
-    ("Differential Equations", "MATH 285", r"differential equations?|diff ?eq|\bodes?\b|微分方程"),
+    ("Probability", "ECE 313", r"\bprob(?:ability)?\b|概率"),
+    ("Linear Algebra", "MATH 257", r"\blin(?:ear)? ?alg(?:ebra)?\b|线性代数|线代"),
+    ("Differential Equations", "MATH 285", r"differential equations?|\bdiff ?eqs?\b|\bodes?\b|微分方程"),
     ("Discrete Mathematics", "CS 173", r"discrete (?:math\w*|structures?)|离散数学"),
-    ("Data Structures", "CS 225", r"data structures?|数据结构"),
-    ("Algorithms", "CS 374", r"(?:design and analysis of |analysis of |design of )?algorithms?(?: design| analysis| course| class)?\b|算法(?:设计与分析|设计|分析|课|导论)"),
-    ("Computer Architecture", "CS 233", r"computer (?:architecture|organi[sz]ation)|计算机(?:体系结构|组成(?:原理)?)|计组"),
-    ("Operating Systems", "CS 341", r"operating systems?|操作系统"),
-    ("Computer Networks", "CS 438", r"computer networks?|networking (?:course|class)|计算机网络|计网"),
-    ("Databases", "CS 411", r"databases?(?: systems?)?|数据库"),
+    ("Data Structures", "CS 225", r"data structures?|\bdsa\b|数据结构"),
+    ("Algorithms", "CS 374", r"\balgo?r?i?thms?\b|\balgos?\b|\bdsa\b|算法"),
+    ("Computer Architecture", "CS 233", r"\bcomp(?:uter)? ?(?:arch(?:itecture)?|org(?:ani[sz]ation)?)\b|计算机(?:体系结构|组成(?:原理)?)|计组"),
+    ("Operating Systems", "CS 341", r"operating systems?|\bos\b|操作系统"),
+    ("Computer Networks", "CS 438", r"(?<!neural )\bnetwork(?:s|ing)\b|计算机网络|计网"),
+    ("Databases", "CS 411", r"\b(?:databases?|dbms|db class|db course)\b|数据库"),
     ("Compilers", "CS 426", r"compilers?|编译原理"),
-    ("Machine Learning", "CS 446", r"machine learning|机器学习"),
-    ("Circuits", "ECE 205", r"circuit(?:s| analysis| theory)|电路(?:分析|原理)?"),
-    ("Electromagnetics", "ECE 329", r"electromagneti(?:cs|sm|c fields?)|电磁场(?:与电磁波)?"),
-    ("Semiconductor Devices", "ECE 340", r"semiconductor (?:devices?|physics)|solid[- ]state (?:devices?|electronics)|半导体(?:器件|物理)"),
-    ("Control Systems", "ECE 486", r"control (?:systems?|theory)|自动控制(?:原理)?|控制理论"),
+    ("Machine Learning", "CS 446", r"machine learning|\bml\b|机器学习"),
+    ("Circuits", "ECE 205", r"\bcircuits?\b|电路"),
+    # Not "E&M" or electromagnetism: that is the second physics course.
+    ("Electromagnetics", "ECE 329", r"electromagnetics|(?:electromagnetic|\bem) (?:fields?|waves?|theory)|电磁场"),
+    ("Semiconductor Devices", "ECE 340", r"semiconductors?\b|(?:solid[- ]state|microelectronic) (?:devices?|electronics)|半导体"),
+    ("Control Systems", "ECE 486", r"\bcontrols?(?= (?:systems?|theory|class|course|engineering)\b|[.,;]|$)|(?:feedback|automatic|classical|modern) controls?\b|自动控制|自控|控制理论"),
 )
 _PATTERNS = tuple((name, item, re.compile(pattern, re.I)) for name, item, pattern in _SUBJECTS)
 EQUIVALENT = {name: item for name, item, _ in _SUBJECTS}
 
 # Without one of these a subject is an interest, and asking the model costs a second.
+# Wide on purpose: this only nominates, the model decides.
 _STUDIED = re.compile(
-    r"\b(?:took|taken|completed?|finished|passed|studied|covered|learn(?:ed|t)|(?:have|had|did|done)\b.{0,40}\b(?:class|course|undergrad\w*|college|background)|"
-    r"equivalents?|background in|transfer(?:red|ring)?|(?:home|previous|old|last|another|other) (?:university|school|college|institution))\b"
-    r"|学过|修过|上过|修完|本科",
-    re.I | re.S,
+    r"\b(?:took|taken|did|done|had|have|completed?|finished|passed|studied|covered|learn(?:ed|t)|offered|was my|"
+    r"equivalents?|background|transfer(?:red|ring)?|credits?|undergrad\w*|bachelor\w*|(?:home|previous|old|last|another|other) (?:uni\w*|school|college|institution))\b"
+    r"|学过|修过|上过|修完|学完|上完|本科",
+    re.I,
 )
 
 
