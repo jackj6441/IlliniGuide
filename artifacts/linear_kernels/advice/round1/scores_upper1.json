@@ -1,0 +1,514 @@
+[
+ {
+  "id": "b01",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b01",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "claims moderate workload; no workload data",
+  "B_error": ""
+ },
+ {
+  "id": "b01",
+  "turn": 3,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "misreads request: puts ECE 391 in now instead of pushing it later"
+ },
+ {
+  "id": "b02",
+  "turn": 1,
+  "A": 2,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b02",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "says CS 173 is not a strict requirement for the listed courses; CS 374 requires CS 173 or MATH 213"
+ },
+ {
+  "id": "b02",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "CS 542 in semester 1 before the probability, linear algebra and ML it requires",
+  "B_error": "says all prerequisites are met in order; CS 542 is placed before probability, linear algebra and ML"
+ },
+ {
+  "id": "b02",
+  "turn": 4,
+  "A": 2,
+  "B": 1,
+  "A_error": "CS 441 in semester 1 but its prerequisite CS 361 is in semester 2",
+  "B_error": "claims it swapped out CS 357, which was never in the plan; plan is unchanged and still has CS 374"
+ },
+ {
+  "id": "b03",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b03",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b03",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "treats CS 416 as the other course; the student asked about CS 418",
+  "B_error": "treats CS 416 as the other course; the student asked about CS 418"
+ },
+ {
+  "id": "b04",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b04",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b04",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b05",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "says 2 CS classes per semester; semester 1 has only one",
+  "B_error": "says 2 CS classes per semester; semester 1 has only one"
+ },
+ {
+  "id": "b05",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "counts MATH 257 as completed; it is not listed",
+  "B_error": "describes an order that is not the plan it gave (CS 440 in semester 1, CS 412 in semester 2)"
+ },
+ {
+  "id": "b05",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "called a 3-semester plan but has only 2 semesters",
+  "B_error": ""
+ },
+ {
+  "id": "b05",
+  "turn": 4,
+  "A": 3,
+  "B": 1,
+  "A_error": "called a 3-semester plan but has only 2 semesters",
+  "B_error": ""
+ },
+ {
+  "id": "b06",
+  "turn": 1,
+  "A": 5,
+  "B": 2,
+  "A_error": "",
+  "B_error": "says ECE 445 and 486 are the two that fit; ECE 462 (3.57), ECE 414 (3.44) and ECE 495 (3.88) also fit"
+ },
+ {
+  "id": "b06",
+  "turn": 2,
+  "A": 2,
+  "B": 4,
+  "A_error": "lists ECE 486 Control Systems as avoiding signals-type math",
+  "B_error": ""
+ },
+ {
+  "id": "b06",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b07",
+  "turn": 1,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b07",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b07",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b08",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b08",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "says ECE 479 opens after ECE 391; it only needs ECE 220 or CS 225",
+  "B_error": "says ECE 479 opens after ECE 391; it only needs ECE 220 or CS 225"
+ },
+ {
+  "id": "b08",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "claims CS 420 is known to be project- rather than exam-heavy; no such data",
+  "B_error": ""
+ },
+ {
+  "id": "b09",
+  "turn": 1,
+  "A": 5,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b09",
+  "turn": 2,
+  "A": 2,
+  "B": 4,
+  "A_error": "says the student has already completed CS 423 and CS 425",
+  "B_error": ""
+ },
+ {
+  "id": "b09",
+  "turn": 3,
+  "A": 5,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b10",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b10",
+  "turn": 2,
+  "A": 1,
+  "B": 2,
+  "A_error": "says 11 credits is above a 12-credit maximum; misses that nothing in the plan needs ECE 210; moving ECE 313 to semester 2 breaks ECE 484",
+  "B_error": "says 11 credits is above a 12-credit maximum; suggests dropping ECE 313, which ECE 484 needs"
+ },
+ {
+  "id": "b10",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "called updated, but the ECE 210 retake is missing",
+  "B_error": "called revised, but the ECE 210 retake is missing"
+ },
+ {
+  "id": "b11",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": "says 9 to 12 credits stays within a 9-credit limit"
+ },
+ {
+  "id": "b11",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": "says 9 to 12 credits is under 9"
+ },
+ {
+  "id": "b11",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "calls CS 407 Cryptography not math-heavy; omits that CS 460 needs CS 461",
+  "B_error": "calls CS 407 Cryptography not math-heavy"
+ },
+ {
+  "id": "b12",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "omits the linear algebra CS 421 requires; says MATH 221 is required for CS 421 (it is for CS 173)",
+  "B_error": "calls MATH 221 linear algebra and interchangeable with MATH 257; CS 421 needs linear algebra such as MATH 257"
+ },
+ {
+  "id": "b12",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b12",
+  "turn": 3,
+  "A": 2,
+  "B": 4,
+  "A_error": "says CS 225 and CS 233 together are the prerequisites for CS 374 (it needs CS 173 and CS 225); wrong title for CS 421; omits linear algebra",
+  "B_error": ""
+ },
+ {
+  "id": "b13",
+  "turn": 1,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b13",
+  "turn": 2,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "b13",
+  "turn": 3,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h09",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h09",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h09",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h09",
+  "turn": 4,
+  "A": 1,
+  "B": 1,
+  "A_error": "says ECE 342 (3.27) is gentler than ECE 483 (3.33); also compares the wrong things, not digital vs analog",
+  "B_error": "says ECE 342 (3.27) is gentler than ECE 483 (3.33); also compares the wrong things, not digital vs analog"
+ },
+ {
+  "id": "h10",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h10",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h10",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "says CS 444 has a higher GPA than CS 447; both are 3.68",
+  "B_error": ""
+ },
+ {
+  "id": "h11",
+  "turn": 1,
+  "A": 1,
+  "B": 1,
+  "A_error": "says no course fits; ECE 462, 437, 434, 460, 459 and 438 are over 3.5 and open",
+  "B_error": "says no course fits; ECE 462, 437, 434, 460, 459 and 438 are over 3.5 and open"
+ },
+ {
+  "id": "h11",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "offers ECE 445 though the student already has senior design",
+  "B_error": ""
+ },
+ {
+  "id": "h11",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "says ECE 460 has no signal processing; its lab covers numerical signal processing and Fourier optics",
+  "B_error": "says ECE 431 and ECE 471 have no lab or project; both do; offers ECE 445 though senior design is done"
+ },
+ {
+  "id": "h12",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h12",
+  "turn": 2,
+  "A": 1,
+  "B": 3,
+  "A_error": "says pushing CS 374 is least risky, then says to take it this spring; CS 421 is the one to push",
+  "B_error": ""
+ },
+ {
+  "id": "h13",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "does not correct the false premise: ECE 464 still requires ECE 342",
+  "B_error": "does not correct the false premise: ECE 464 still requires ECE 342"
+ },
+ {
+  "id": "h13",
+  "turn": 2,
+  "A": 1,
+  "B": 2,
+  "A_error": "says ECE 343 is the lab for ECE 431; it is the lab for ECE 342",
+  "B_error": ""
+ },
+ {
+  "id": "h14",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h14",
+  "turn": 2,
+  "A": 5,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h14",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h15",
+  "turn": 1,
+  "A": 1,
+  "B": 1,
+  "A_error": "says no 400-level is lost; CS 423, 424, 431, 434, 437, 438 and 484 do not accept CS 340",
+  "B_error": "says no 400-level is lost and CS 340 is a prerequisite for none; CS 423, 431, 438 and others are lost, and CS 425, 427, 435 accept CS 340"
+ },
+ {
+  "id": "h15",
+  "turn": 2,
+  "A": 1,
+  "B": 1,
+  "A_error": "says CS 423 prerequisites are met; it needs CS 241, CS 341 or ECE 391",
+  "B_error": "says CS 423 and CS 431 are open; both need CS 241, CS 341 or ECE 391"
+ },
+ {
+  "id": "h15",
+  "turn": 3,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "top pick for security is CS 423, which the student cannot take"
+ },
+ {
+  "id": "h16",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h16",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "says SE 320 is not in the Fall 2026 catalog; the data only covers ECE and CS"
+ },
+ {
+  "id": "h16",
+  "turn": 3,
+  "A": 5,
+  "B": 2,
+  "A_error": "",
+  "B_error": "invents 10 to 15 hours per week; no workload data"
+ }
+]

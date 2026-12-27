@@ -1,6 +1,6 @@
 # Does FP8 make the course advice worse?
 
-Written on 2026-12-26, **before** the runs. Status: not measured yet.
+The plan was written on 2026-12-26, **before** the runs. Round 1 is measured; round 2 is planned below and not measured yet.
 
 GSM8K and 60 labelled tool calls found no loss ([linear_kernels.md](../../docs/linear_kernels.md)), but neither is course advice, and FP8 picks another tool in 7–8% of the recorded calls.
 
@@ -12,3 +12,28 @@ GSM8K and 60 labelled tool calls found no loss ([linear_kernels.md](../../docs/l
 - Turns that fell back to the rules engine are counted and kept.
 
     ADVICE=/tmp/ig ROUNDS=1 VENV=... bash scripts/linear_kernels.sh TRACE CASES OUT machete humming_fp8
+
+## Round 1
+
+Second minus first system, points per turn. Judge 2 saw every pair in the opposite order to judge 1. The two agree on the differences (r = 0.90).
+
+| turns | 16-bit | FP8 | FP8 minus 16-bit, 95% interval |
+|---|---:|---:|---:|
+| **all 189 (the test)** | 3.23 | 3.16 | **-0.07 (-0.22 to +0.07)** |
+| freshman, 63 | 2.89 | 2.89 | 0.00 (-0.25 to +0.26) |
+| upperclass, 64 | 3.03 | 3.09 | +0.06 (-0.13 to +0.25) |
+| graduate, 62 | 3.78 | 3.50 | -0.28 (-0.59 to -0.03) |
+
+- **By the rule above: no relevant loss.** The interval lies above -0.25, though not by much.
+- **But the graduate questions look worse.** Nobody planned to look at the three groups, and with three of them one can fall outside by chance. It is also the group with the best answers, so the one with the most to lose. That needs new data, not an opinion.
+- Answers differ a lot anyway: the same 16-bit setup, run twice, gave the same answer in 40 of 189 turns; FP8 and 16-bit in 8. Fallbacks to the rules engine: 2 turns each.
+
+## Round 2, planned before it runs
+
+FP8 answers all questions once more. Its answers are judged against the second 16-bit run, which nobody has scored yet, in the same way by new judges.
+
+- **Graduate questions, round 2 alone:** "confirmed worse" if the interval lies below 0; otherwise "not confirmed".
+- **All questions, both rounds together** (each turn's mean over the rounds): the rule of -0.25 again. This replaces the verdict of round 1, whichever way it goes.
+- The questions stay the same, so round 2 tells chance in the answers from an effect of FP8. It says nothing about other questions.
+
+Answers, scores and the judges' brief: [advice/](advice/).
