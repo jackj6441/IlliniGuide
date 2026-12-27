@@ -24,7 +24,7 @@ for round in ${ROUNDS:-1 2}; do for variant in ${VARIANTS:-async sync grammar sy
   flags=() draft=0
   [ "$variant" = async ] || flags+=(--no-async-scheduling)
   case $variant in grammar*) draft=1 ;; esac
-  case $variant in *_fixed) flags+=(--structured-outputs-config '{"disable_any_whitespace":true}') ;; esac
+  case $variant in *_fixed) flags+=(--structured-outputs-config '{"backend":"xgrammar","disable_any_whitespace":true}') ;; esac
   log="$OUT/server_${variant}_$round.log"
   IG_GRAMMAR_DRAFT=$draft setsid "$VENV/bin/vllm" serve "$MODEL" --host 127.0.0.1 --port 8000 --max-model-len 12288 --max-num-seqs 32 \
     --kv-cache-memory 5304287232 --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 \
