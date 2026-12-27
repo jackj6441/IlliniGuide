@@ -47,6 +47,8 @@ question (Chinese: translated to English first, ids and numbers checked)
 | `services/agent/grounding.py` | 可以精确检查的说法：课号、课名、GPA、先修关系、“你现在能上” |
 | `services/agent/course_history.py` | 提到过的每门课：修过、正在修、没修；课由代码找出，模型只选状态 |
 | `services/agent/elsewhere.py` | 在别的学校修过的课：按科目名对应到 UIUC 的课（18 个科目），当作先修已满足，并说明学分由系里决定 |
+| `services/agent/background.py` | 小模型不知道的背景：今天的日期和下学期是哪个、MATH/STAT/PHYS 课的名字、“data structures” 就是 CS 225、换专业这类没有数据的问题 |
+| `services/agent/fit.py` | 答案是否切题：问“那两门选哪门”却推荐第三门、想轻松却给平均分最低的课、本科生没问却给 500 级、和上一条回答几乎一样 |
 | `services/agent/translate.py` | 中英互译；课号、数字有任何不同就弃用译文 |
 | `services/llm/vllm_backend.py` 的 `chat()` | OpenAI 格式的 function calling |
 
@@ -59,6 +61,7 @@ vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-par
 - **工具只读内存目录，不占数据库连接。** 模型要想几秒，连接池只有 15 个。
 - **预取事实。** 第一次试跑时，8B 模型看到草稿就不查资料，把 ECE 313（概率）写成 “Digital Systems”。把资料先放进提示词，省一轮调用，也减少编造。
 - **校验器只管能精确判断的说法。** “这门课对机器人很重要”这类观点不检查。
+- **两种检查，后果不同。** `grounding.py` 找的是假话，重写后还有就不显示。`fit.py` 找的是“句句属实但答非所问”，靠猜学生想要什么，会猜错，所以只换来一次重写，重写后仍然如此也照样显示。
 - **上一轮回答由浏览器带回来。** 服务器仍然无状态。用户能伪造它，但只影响自己的对话。
 
 ## 4. Prefill 与 KV cache
