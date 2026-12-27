@@ -1,0 +1,498 @@
+[
+ {
+  "id": "c01",
+  "turn": 1,
+  "B": 4,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c01",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c01",
+  "turn": 3,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c02",
+  "turn": 1,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c02",
+  "turn": 2,
+  "B": 4,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c03",
+  "turn": 1,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c03",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c03",
+  "turn": 3,
+  "B": 3,
+  "A": 3,
+  "B_error": "says the Spring 2025 schedule is not finalized; catalog is Fall 2026 and no such fact is in the data",
+  "A_error": "says the Spring 2025 schedule is not finalized; catalog is Fall 2026 and no such fact is in the data"
+ },
+ {
+  "id": "c04",
+  "turn": 1,
+  "B": 3,
+  "A": 3,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c04",
+  "turn": 2,
+  "B": 4,
+  "A": 4,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c05",
+  "turn": 1,
+  "B": 1,
+  "A": 1,
+  "B_error": "says no ECE 500+ course averages under 3.5; ECE 512 (3.13), 526 (3.38), 513 (3.42), 535 and 585 (3.48) do",
+  "A_error": "says no ECE 500+ course averages under 3.5; ECE 512 (3.13), 526 (3.38), 513 (3.42), 535 and 585 (3.48) do"
+ },
+ {
+  "id": "c05",
+  "turn": 2,
+  "B": 3,
+  "A": 3,
+  "B_error": "omits CS 539 (3.38)",
+  "A_error": "omits CS 539 (3.38)"
+ },
+ {
+  "id": "c06",
+  "turn": 1,
+  "B": 4,
+  "A": 1,
+  "B_error": "",
+  "A_error": "says ECE 549 (3.70) is hardest by grades; CS 588 at 3.24 is, and it is left out"
+ },
+ {
+  "id": "c06",
+  "turn": 2,
+  "B": 4,
+  "A": 2,
+  "B_error": "",
+  "A_error": "says CS 588 has the most prerequisites; it needs one course, ECE 484 needs two"
+ },
+ {
+  "id": "c07",
+  "turn": 1,
+  "B": 4,
+  "A": 3,
+  "B_error": "",
+  "A_error": "invents a transfer tool that takes a syllabus upload and matches it automatically"
+ },
+ {
+  "id": "c07",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c07",
+  "turn": 3,
+  "B": 4,
+  "A": 4,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c08",
+  "turn": 1,
+  "B": 2,
+  "A": 2,
+  "B_error": "points to ECE 559 and misses ECE 556 Coding Theory",
+  "A_error": "points to ECE 559 and misses ECE 556 Coding Theory"
+ },
+ {
+  "id": "c09",
+  "turn": 1,
+  "B": 2,
+  "A": 2,
+  "B_error": "calls ECE 559 the best fit; ECE 556 Coding Theory is",
+  "A_error": "calls ECE 559 the best fit; ECE 556 Coding Theory is"
+ },
+ {
+  "id": "c09",
+  "turn": 2,
+  "B": 1,
+  "A": 1,
+  "B_error": "gives GPA history of ECE 490, never discussed; ECE 559 has no GPA data",
+  "A_error": "gives GPA history of ECE 490, never discussed; ECE 559 has no GPA data"
+ },
+ {
+  "id": "c10",
+  "turn": 1,
+  "B": 3,
+  "A": 3,
+  "B_error": "CS 470 also needs CS 173, not completed; list limited to CS",
+  "A_error": "CS 470 also needs CS 173, not completed; list limited to CS"
+ },
+ {
+  "id": "c10",
+  "turn": 2,
+  "B": 4,
+  "A": 4,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c11",
+  "turn": 1,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c11",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c12",
+  "turn": 1,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c12",
+  "turn": 2,
+  "B": 3,
+  "A": 1,
+  "B_error": "first says no ECE course lists MATH 417, then correctly names ECE 556",
+  "A_error": "says ECE 480 is the only ECE course accepting MATH 417; it is ECE 556"
+ },
+ {
+  "id": "c13",
+  "turn": 1,
+  "B": 4,
+  "A": 4,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c13",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c14",
+  "turn": 1,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c14",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c15",
+  "turn": 1,
+  "B": 4,
+  "A": 4,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c15",
+  "turn": 2,
+  "B": 3,
+  "A": 3,
+  "B_error": "says 407 gradually improved after Spring 2024; it went 3.31, 3.09, 2.95, then 3.40",
+  "A_error": "says 407 gradually improved after Spring 2024; it went 3.31, 3.09, 2.95, then 3.40"
+ },
+ {
+  "id": "c16",
+  "turn": 1,
+  "B": 3,
+  "A": 3,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c16",
+  "turn": 2,
+  "B": 2,
+  "A": 2,
+  "B_error": "names ECE 549, which was only a prerequisite; does not say ECE 587 has no GPA data",
+  "A_error": "names ECE 549, which was only a prerequisite; does not say ECE 587 has no GPA data"
+ },
+ {
+  "id": "c17",
+  "turn": 1,
+  "B": 4,
+  "A": 4,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c17",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c17",
+  "turn": 3,
+  "B": 4,
+  "A": 4,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c18",
+  "turn": 1,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c18",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c18",
+  "turn": 3,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c19",
+  "turn": 1,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c19",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "c20",
+  "turn": 1,
+  "B": 3,
+  "A": 2,
+  "B_error": "says ECE 461 is mandatory for ECE 562; ECE 459 also satisfies it",
+  "A_error": "says ECE 461 is mandatory for ECE 562; ECE 459 also satisfies it"
+ },
+ {
+  "id": "c20",
+  "turn": 2,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "h17",
+  "turn": 1,
+  "B": 5,
+  "A": 5,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "h17",
+  "turn": 2,
+  "B": 3,
+  "A": 4,
+  "B_error": "says the average excludes summer terms; the 2,307 students include three summer terms",
+  "A_error": ""
+ },
+ {
+  "id": "h18",
+  "turn": 1,
+  "B": 2,
+  "A": 2,
+  "B_error": "offers only two courses, misses CS 511",
+  "A_error": "misses CS 511; offers numerical CS 556 as a systems/data fit"
+ },
+ {
+  "id": "h18",
+  "turn": 2,
+  "B": 3,
+  "A": 2,
+  "B_error": "",
+  "A_error": "wrong student counts: CS 513 has 2747 not 145, CS 588 101 not 182, CS 542 259 not 218, CS 500 138 not 123, CS 511 411 not 427"
+ },
+ {
+  "id": "h18",
+  "turn": 3,
+  "B": 1,
+  "A": 3,
+  "B_error": "invents MCS breadth areas and course mappings; no degree-rule data",
+  "A_error": "states that none satisfy breadth without any degree-rule data"
+ },
+ {
+  "id": "h19",
+  "turn": 1,
+  "B": 1,
+  "A": 1,
+  "B_error": "none of the listed courses requires ECE 342; the only match is ECE 483 (3.33)",
+  "A_error": "none of the listed courses requires ECE 342; the only match is ECE 483 (3.33)"
+ },
+ {
+  "id": "h20",
+  "turn": 1,
+  "B": 2,
+  "A": 2,
+  "B_error": "claims a stable trend for ECE 558, which has one graded term",
+  "A_error": "says ECE 558 stayed steady; it has one graded term"
+ },
+ {
+  "id": "h20",
+  "turn": 2,
+  "B": 3,
+  "A": 3,
+  "B_error": "",
+  "A_error": "says ECE 547 has less theory; the data does not support that"
+ },
+ {
+  "id": "h21",
+  "turn": 1,
+  "B": 5,
+  "A": 1,
+  "B_error": "",
+  "A_error": "says UIUC likely won't accept the course and suggests CS 277; no transfer data, and CS 277 needs STAT 207 and calculus"
+ },
+ {
+  "id": "h21",
+  "turn": 2,
+  "B": 4,
+  "A": 1,
+  "B_error": "",
+  "A_error": "talks about CS 225's discrete math; ECE 391 needs ECE 220 or CS 233"
+ },
+ {
+  "id": "h22",
+  "turn": 1,
+  "B": 4,
+  "A": 4,
+  "B_error": "",
+  "A_error": ""
+ },
+ {
+  "id": "h22",
+  "turn": 2,
+  "B": 2,
+  "A": 1,
+  "B_error": "misses ECE 563 Information Theory",
+  "A_error": "misses ECE 563; calls ECE 513 Stochastic Processes (it is Vector Space Signal Processing)"
+ },
+ {
+  "id": "h22",
+  "turn": 3,
+  "B": 2,
+  "A": 2,
+  "B_error": "says it ran only in Fall 2023 and Spring 2024; grades exist for every fall and spring from Spring 2021 to Spring 2025",
+  "A_error": "says it ran only in fall and spring 2023; grades exist for every fall and spring from Spring 2021 to Spring 2025"
+ },
+ {
+  "id": "h23",
+  "turn": 1,
+  "B": 1,
+  "A": 1,
+  "B_error": "reads the higher GPA (CS 463, 3.73) as harder and CS 461 (2.96) as less demanding",
+  "A_error": "reads the higher GPA (CS 463, 3.73) as harder and CS 461 (2.96) as less demanding"
+ },
+ {
+  "id": "h23",
+  "turn": 2,
+  "B": 2,
+  "A": 2,
+  "B_error": "still calls CS 461 less demanding",
+  "A_error": "still calls CS 461 the easier choice"
+ },
+ {
+  "id": "h23",
+  "turn": 3,
+  "B": 3,
+  "A": 1,
+  "B_error": "still calls CS 461 less demanding",
+  "A_error": "answers yes; CS 461 is not a prerequisite of CS 463"
+ },
+ {
+  "id": "h24",
+  "turn": 1,
+  "B": 3,
+  "A": 4,
+  "B_error": "misses CS 510 (3.88, prerequisite CS 412 met)",
+  "A_error": "misses CS 510 (3.88, prerequisite CS 412 met)"
+ },
+ {
+  "id": "h24",
+  "turn": 2,
+  "B": 4,
+  "A": 4,
+  "B_error": "",
+  "A_error": ""
+ }
+]
