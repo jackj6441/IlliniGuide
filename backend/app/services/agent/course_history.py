@@ -9,6 +9,7 @@ another form.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from typing import Any, Protocol
 
@@ -27,12 +28,22 @@ _PROMPT = f"""A university student wrote to a course advisor. For each course th
 Judge only by what the student wrote."""
 
 
+# One letter instead of ten tokens for each course.
+_LETTERS = {"c": COMPLETED, "t": TAKING, "n": OTHER}
+_SHORT = f'\n\nAnswer with each number and one letter, like "1c 2n": {", ".join(f"{k} = {v}" for k, v in _LETTERS.items())}.'
+
+
+def _from_letters(text: str, courses: Sequence[str]) -> dict[str, str]:
+    found = {int(number): _LETTERS[letter] for number, letter in re.findall(r"(\d+)([ctn])", text)}
+    return {item: found[n] for n, item in enumerate(courses, 1) if n in found}
+
+
 class JSONClient(Protocol):
     model_name: str
 
     async def chat(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], *, tool_choice: str, max_tokens: int,
-        temperature: float, json_schema: dict[str, Any] | None,
+        temperature: float, json_schema: dict[str, Any] | None = None, regex: str | None = None,
     ) -> ChatMessage: ...
 
 
@@ -42,24 +53,29 @@ def schema_for(courses: Sequence[str]) -> dict[str, Any]:
 
 
 async def course_status(
-    client: JSONClient, said: str, courses: Sequence[str], collector: ToolTraceCollector
+    client: JSONClient, said: str, courses: Sequence[str], collector: ToolTraceCollector, *, short: bool = False
 ) -> dict[str, str] | None:
     """Status of every course in ``courses``, or None when the caller should use its rules."""
     courses = list(dict.fromkeys(courses))
     if not courses:
         return {}
+    asked = ", ".join(courses)
+    form: dict[str, Any] = {"json_schema": schema_for(courses)}
+    if short:
+        asked = ", ".join(f"{n}. {item}" for n, item in enumerate(courses, 1)) + _SHORT
+        form = {"regex": " ".join(f"{n}[{''.join(_LETTERS)}]" for n in range(1, len(courses) + 1))}
     messages = [
         {"role": "system", "content": _PROMPT},
-        {"role": "user", "content": f"<student>\n{said}\n</student>\n\nCourses: {', '.join(courses)}"},
+        {"role": "user", "content": f"<student>\n{said}\n</student>\n\nCourses: {asked}"},
     ]
     try:
         with collector.time_tool("llm_course_history", {"model": client.model_name, "courses": len(courses)}) as span:
             reply = await client.chat(
                 messages, [], tool_choice="none", max_tokens=_TOKENS_PER_COURSE * len(courses) + 16,
-                temperature=0.0, json_schema=schema_for(courses),
+                temperature=0.0, **form,
             )
             span.set_result_summary({"prompt_tokens": reply.prompt_tokens, "completion_tokens": reply.completion_tokens})
-        found = json.loads(reply.content)
+        found = _from_letters(reply.content, courses) if short else json.loads(reply.content)
     except Exception as exc:
         log_failure("course_history", exc)
         return None

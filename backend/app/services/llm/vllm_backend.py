@@ -144,8 +144,9 @@ class VLLMRemoteClient:
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
         json_schema: dict[str, Any] | None = None,
+        regex: str | None = None,
     ) -> ChatMessage:
-        """One turn with function calling, or with an answer that must fit ``json_schema``.
+        """One turn with function calling, or with an answer that must fit ``json_schema`` or ``regex``.
 
         vLLM must run with ``--enable-auto-tool-choice`` and a
         ``--tool-call-parser`` that matches the model (``hermes`` for Qwen).
@@ -162,6 +163,8 @@ class VLLMRemoteClient:
             payload |= {"tools": tools, "tool_choice": tool_choice}
         if json_schema:
             payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": json_schema, "strict": True}}
+        if regex:  # vLLM's own field; json_schema is the one other servers know too
+            payload["structured_outputs"] = {"regex": regex}
         with self._guard():
             raw = await self._post_with_retry(payload)
         try:

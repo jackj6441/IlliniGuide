@@ -43,13 +43,13 @@ def read_by_rules(cases: list[Case], catalog: Catalog) -> list[Any]:
     return [understand(case["text"], [], [], ConversationContext(), catalog) for case in cases]
 
 
-async def ask(client: VLLMRemoteClient, turns: list[Any], parallel: int) -> tuple[list[dict[str, str] | None], list[float]]:
+async def ask(client: VLLMRemoteClient, turns: list[Any], parallel: int, short: bool) -> tuple[list[dict[str, str] | None], list[float]]:
     limit = asyncio.Semaphore(parallel)
 
     async def one(turn: Any) -> tuple[dict[str, str] | None, float]:
         async with limit:
             began = perf_counter()
-            status = await course_status(client, turn.raw, extract_course_ids(turn.text), ToolTraceCollector())
+            status = await course_status(client, turn.raw, extract_course_ids(turn.text), ToolTraceCollector(), short=short)
             return status, perf_counter() - began
 
     rows = await asyncio.gather(*(one(turn) for turn in turns))
@@ -63,8 +63,8 @@ async def run(args: argparse.Namespace, catalog: Catalog) -> None:
         cases = data[split]
         turns = read_by_rules(cases, catalog)
         rules = [catalog.expand(turn.done) for turn in turns]
-        alone, seconds = await ask(client, turns, 1)
-        _, busy = await ask(client, turns, 8)
+        alone, seconds = await ask(client, turns, 1, args.short)
+        _, busy = await ask(client, turns, 8, args.short)
         llm = [catalog.expand(i for i, s in (status or {}).items() if s in DONE) for status in alone]
         out[split] = {
             "rules": score(cases, rules), "llm": score(cases, llm), "unusable": sum(status is None for status in alone),
@@ -87,6 +87,7 @@ def main() -> None:
     parser.add_argument("out", type=Path)
     parser.add_argument("--url", default="http://localhost:8000")
     parser.add_argument("--model", required=True)
+    parser.add_argument("--short", action="store_true", help="one letter for each course instead of JSON")
     args = parser.parse_args()
     with Session(create_db_engine()) as session:
         catalog = load_catalog(session)

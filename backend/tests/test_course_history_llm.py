@@ -71,3 +71,10 @@ def test_score_counts_messages_and_courses():
     assert score(cases, [{"CS 1"}, {"CS 1", "CS 2"}]) == {
         "messages": 2, "right": 1, "missed": 1, "of_done": 3, "wrongly_done": 1, "of_not_done": 2,
     }
+
+
+def test_the_short_form_names_courses_by_number():
+    model = Model("1c 2n")
+    status = asyncio.run(course_status(model, "took 340 over 341", ["CS 340", "CS 341"], ToolTraceCollector(), short=True))
+    assert status == {"CS 340": "completed", "CS 341": "not_taken"} and model.sent[0][1]["regex"] == "1[ctn] 2[ctn]"
+    assert asyncio.run(course_status(Model("1c"), "x", ["CS 340", "CS 341"], ToolTraceCollector(), short=True)) is None
