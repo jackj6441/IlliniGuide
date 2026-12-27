@@ -96,6 +96,8 @@ API 和引擎分属两个进程，分词和 JSON 处理不会挡住 GPU 循环�
 
 单个请求时流水线不重叠，所以冒烟测试看不出来。CPU 版 `ngram` 会关掉 async scheduling，草稿在排进去之前已经检查过，所以 0 错误。这是已知问题（[#49694](https://github.com/vllm-project/vllm/issues/49694)，我是测到之后才查到的），维护者说 0.34.0 已修复。
 
+**语法也能当草稿。** 上面说的是语法检查草稿；反过来，语法已经确定的 token 可以直接拿来当草稿。写成插件后，JSON 请求的中位延迟少 19%，再把空白的位置也固定下来，少一半（格式选错会让准确率大跌），见 [grammar_draft.md](grammar_draft.md)。
+
 测量见 [agent_serving.md](agent_serving.md) 和 [inference_optimization_report.md](inference_optimization_report.md) §7。
 
 ## 6. CUDA graph 和补齐
