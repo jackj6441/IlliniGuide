@@ -1,11 +1,14 @@
 import asyncio
+import gc
 import json
+import random
+import re
 import time
 
 import httpx
 import pytest
 
-from router.main import create_app
+from router.main import RelayResponse, create_app
 from router.policy import BLOCK_CHARS, Picker, Replica, prefix_hashes
 
 
@@ -945,3 +948,132 @@ def test_the_settings_reach_the_right_fields(monkeypatch) -> None:
     assert [(r.url, r.canary, r.capacity_blocks) for r in picker.replicas] == [("http://a", False, 228), ("http://b", False, 228), ("http://c", True, 228)]
     picker.update(["http://d"])
     assert picker.replicas[0].capacity_blocks == 228
+
+
+async def ask_and_leave(app, after_s: float) -> list[bytes]:
+    """A streaming client that disconnects after ``after_s``; the chunks it got."""
+    body, got = [{"type": "http.request", "body": json.dumps(chat("hi") | {"stream": True}).encode()}], []
+
+    async def receive():
+        if body:
+            return body.pop()
+        await asyncio.sleep(after_s)
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        got.append(message.get("body", b""))
+
+    await app({"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [], "query_string": b"", "asgi": {"version": "3.0"}}, receive, send)
+    return [part for part in got if part]
+
+
+class HangsAfterOne(httpx.AsyncByteStream):
+    """An answer that starts and never goes on."""
+
+    async def __aiter__(self):
+        yield b"data: 1\n\n"
+        await asyncio.sleep(60)
+
+
+@pytest.mark.anyio
+async def test_the_checks_survive_a_client_that_left_before_its_replica_hung(monkeypatch) -> None:
+    """The answer it left behind was still in the books, with a timer that had ended.
+    Moving that timer raised in the check loop, and nothing was ever checked again."""
+    fast(monkeypatch)
+    hung = True
+
+    def server(request: httpx.Request) -> httpx.Response:
+        works = not hung or request.url.path != "/v1/chat/completions"
+        return httpx.Response(200, stream=Stream([b'{"data": [{"id": "m"}]}']) if works else HangsAfterOne(), headers={"content-type": "text/event-stream"})
+
+    for name, value in (("EJECT_S", 0.05), ("CHECK_S", 0.1)):  # the mock transport has no timeouts
+        monkeypatch.setattr(f"router.main.{name}", value)
+    replica = Replica("http://a")
+    app = create_app(Picker([replica]), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    async with app.router.lifespan_context(app), asyncio.timeout(5):
+        assert await ask_and_leave(app, 0.03) == [b"data: 1\n\n"]
+        told = await ask_and_leave(app, 60)  # stays, and must hear that the replica hangs
+        assert b"stopped answering" in told[-1] and not replica.healthy
+        hung = False
+        while not replica.healthy:  # only the loop can bring it back
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.anyio
+async def test_one_check_that_fails_in_an_unexpected_way_does_not_end_the_loop(monkeypatch) -> None:
+    fast(monkeypatch)
+    calls = 0
+
+    def server(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if request.url.host == "odd":
+            raise RuntimeError("a bug in our code")
+        return httpx.Response(200)
+
+    odd, good = Replica("http://odd"), Replica("http://good", healthy=False)
+    app = create_app(Picker([odd, good]), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client, asyncio.timeout(5):
+        while calls < 20 or not good.healthy:
+            await asyncio.sleep(0.01)
+        errors = re.search(r"^router_check_errors_total (\S+)", (await client.get("/metrics")).text, re.M)
+        assert errors and float(errors[1]) >= 5
+
+
+@pytest.mark.anyio
+async def test_the_liveness_probe_fails_when_the_checks_have_stopped(monkeypatch) -> None:
+    fast(monkeypatch, CHECKS_STOPPED_S=0.1)
+    app = create_app(Picker([Replica("http://a")]), httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200))))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://router") as client:
+        async with app.router.lifespan_context(app):
+            await asyncio.sleep(0.2)
+            assert (await client.get("/live")).status_code == 200
+        await asyncio.sleep(0.2)  # the loop has ended
+        assert (await client.get("/live")).status_code == 503
+
+
+@pytest.mark.anyio
+async def test_nothing_is_left_after_many_clients_and_faults(monkeypatch) -> None:
+    """Clients that stay, leave early and leave late, while engines hang, break and recover."""
+    fast(monkeypatch, STALL_S=0.05, EJECT_S=0.02)
+    rng, faults = random.Random(1), {"a": "", "b": "", "c": ""}
+
+    class Answer(httpx.AsyncByteStream):
+        def __init__(self, host: str) -> None:
+            self.host = host
+
+        async def __aiter__(self):
+            for _ in range(4):
+                if faults[self.host] == "hang":
+                    await asyncio.sleep(60)
+                if faults[self.host] == "break":
+                    raise httpx.ReadError("gone")
+                yield b"data: 1\n\n"
+                await asyncio.sleep(0.002)
+
+    def server(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/chat/completions":
+            if faults[request.url.host] == "refuse":
+                raise httpx.ConnectError("refused")
+            return httpx.Response(200, stream=Answer(request.url.host))
+        return httpx.Response(200, stream=Stream([b'{"data": [{"id": "m"}]}']))
+
+    async def one() -> None:
+        try:
+            await ask_and_leave(app, rng.choice([0.001, 0.004, 0.03, 60]))
+        except httpx.HTTPError:  # half an answer: the server closes the connection
+            pass
+
+    replicas = [Replica(f"http://{host}") for host in faults]
+    app = create_app(Picker(replicas), httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    async with app.router.lifespan_context(app), asyncio.timeout(30):
+        for _ in range(25):
+            faults[rng.choice("abc")] = rng.choice(["", "", "hang", "break", "refuse"])
+            await asyncio.gather(*(one() for _ in range(10)))
+        faults.update(dict.fromkeys(faults, ""))
+        while not all(r.healthy for r in replicas):
+            await asyncio.sleep(0.01)
+    assert [(r.inflight, r._waiting, r.pending) for r in replicas] == [(0, 0, 0)] * 3
+    gc.collect()
+    assert sum(isinstance(o, RelayResponse) for o in gc.get_objects()) == 0
+

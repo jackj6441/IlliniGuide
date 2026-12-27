@@ -67,6 +67,11 @@ STALL_CHECK_S = 1.0
 # replicas are checked together, so a slow answer delays the checks of the others.
 ANSWER_S = 2.0
 DISCOVER_S = 1.0
+# One round of checks takes a few seconds at most. After this long without one the
+# liveness probe fails: a router that checks nothing still answers, but never takes a
+# broken replica out or back in.
+CHECK_S = 10.0
+CHECKS_STOPPED_S = 60.0
 # A request that was sent may have reached the engine. Try it this often in total;
 # refused connections don't count.
 MAX_SENT = 2
@@ -98,6 +103,7 @@ class Metrics:
         self.blocks = Counter("router_prompt_blocks_total", "Full prompt blocks routed.", registry=self.registry)
         self.matched = Counter("router_matched_blocks_total", "Blocks the chosen replica had probably cached.", registry=self.registry)
         self.stalls = Counter("router_stalls_total", "Replica taken out: work, but no output.", ("replica",), registry=self.registry)
+        self.check_errors = Counter("router_check_errors_total", "Health checks that failed in a way the code did not expect.", registry=self.registry)
         self.rejected = Counter("router_rejections_total", "Answered 503: no replica answered.", registry=self.registry)
         self.shed = Counter("router_shed_total", "Answered 429: a new turn while every replica was full.", registry=self.registry)
         self.first_byte = Histogram(
@@ -153,6 +159,7 @@ class RelayResponse(StreamingResponse):
         client should know now, and not when its own timeout ends, if it has one."""
         if self._wait and self._waiting_since and now - self._waiting_since > STALL_S:
             self._wait.reschedule(0)
+            self._wait = None  # once: a timer that has ended can't be moved
 
     def _pause(self) -> None:
         self._client_reads = True
@@ -203,6 +210,7 @@ class RelayResponse(StreamingResponse):
             if self._status == "cancelled" and self._waiting_since and time.monotonic() - self._waiting_since > STALL_S:
                 self._status = "stalled"  # the client left because nothing came any more
             self._resume()  # a client that left while it was reading
+            self._wait = None
             # Count first: closing may itself be cancelled. The close ends the
             # connection, which tells vLLM to stop generating.
             self._finish(self._replica, self._status)
@@ -337,6 +345,16 @@ def create_app(
         else:
             check_failed(replica)
 
+    async def check_safely(replica: Replica) -> None:
+        """What goes wrong with one replica must not end the checks of all."""
+        try:
+            await asyncio.wait_for(check(replica), CHECK_S)
+        except TimeoutError as exc:
+            check_failed(replica, exc)
+        except Exception:
+            metrics.check_errors.inc()
+            log.exception("the check of %s failed", replica.url)
+
     async def start(replica: Replica, raw: bytes, headers: dict[str, str]) -> tuple[httpx.Response, bytes, AsyncIterator[bytes]]:
         """Send, and wait for the first body bytes: vLLM sends the headers of a
         stream before the prefill, so headers alone don't mean it will answer."""
@@ -382,11 +400,16 @@ def create_app(
 
         async def watch() -> None:
             while True:
-                if peers_target:
-                    await count_peers()
-                if target or canary_target:
-                    await refresh()
-                await asyncio.gather(*(check(r) for r in picker.replicas))
+                try:
+                    if peers_target:
+                        await count_peers()
+                    if target or canary_target:
+                        await refresh()
+                except Exception:
+                    metrics.check_errors.inc()
+                    log.exception("looking up the servers failed")
+                await asyncio.gather(*(check_safely(r) for r in picker.replicas))
+                app.state.checked_at = time.monotonic()
                 await asyncio.sleep(HEALTH_INTERVAL_S)
 
         task = asyncio.create_task(watch())
@@ -397,6 +420,7 @@ def create_app(
 
     app = FastAPI(title="vLLM router", lifespan=lifespan)
     app.state.ready = False
+    app.state.checked_at = time.monotonic()
 
     def finish(
         replica: Replica, status: str, conversation: bytes, span: Span,
@@ -534,7 +558,12 @@ def create_app(
                 continue
             if upstream.status_code >= 500:
                 request_failed(replica, request=request)
-            done = partial(finish, conversation=conversation, span=span, first_byte_s=time.monotonic() - sent_at, last_resort=last_resort, request=request)
+            count = partial(finish, conversation=conversation, span=span, first_byte_s=time.monotonic() - sent_at, last_resort=last_resort, request=request)
+
+            def done(replica: Replica, status: str) -> None:
+                relays.discard(relay)
+                count(replica, status)
+
             relay = RelayResponse(upstream, first, rest, replica, done, partial(request_failed, request=request))
             relays.add(relay)
             return relay
@@ -563,8 +592,9 @@ def create_app(
 
     @app.get("/live")
     async def live() -> Response:
-        """For the liveness probe: answers only while the event loop runs."""
-        return Response()
+        """For the liveness probe: answers only while the event loop runs, and 503
+        when the checks have stopped."""
+        return Response(status_code=200 if time.monotonic() - app.state.checked_at < CHECKS_STOPPED_S else 503)
 
     @app.get("/ready")
     async def ready() -> Response:
