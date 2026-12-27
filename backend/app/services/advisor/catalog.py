@@ -29,6 +29,7 @@ _CATCH_ALL = re.compile(
     re.IGNORECASE,
 )
 _NOT_FOR_MAJORS = re.compile(r"non-?engineer|non-tech$|non-majors|non-science|non-specialists", re.IGNORECASE)
+_ICAN = re.compile(r"\bcurrent enrollment in the illinois computing accelerator\b", re.IGNORECASE)
 _SCHOLARS = re.compile(r"james scholars?", re.IGNORECASE)
 _MATH_HEAVY = re.compile(
     r"\b(?:linear algebra|probability|statistic\w*|calculus|mathematic\w*|optimization|proofs?|"
@@ -129,6 +130,12 @@ class CourseFacts:
             _CATCH_ALL.search(self.title) or _NOT_FOR_MAJORS.search(self.title) or _NOT_FOR_MAJORS.search(text) or
             _SCHOLARS.search(text)
         )
+
+    @cached_property
+    def is_for_other_majors(self) -> bool:
+        """CS 105, ECE 101, ECE 205: gives ECE and CS majors nothing, but others are looking for it."""
+        text = f"{self.title} {self.description}"
+        return bool(_NOT_FOR_MAJORS.search(text)) and not _ICAN.search(self.prerequisite_text or "")
 
     @cached_property
     def has_projects(self) -> bool:

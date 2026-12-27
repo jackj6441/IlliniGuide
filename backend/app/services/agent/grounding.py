@@ -69,6 +69,7 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
             found.append(f"{item} was not returned by any tool; look it up or leave it out")
     numbers = set(_GPA.findall(evidence))
     topic: CourseFacts | None = None
+    before: list[str] = []
     for sentence in filter(None, _SPLIT.split(answer)):
         ids = extract_course_ids(sentence)
         # "CS 423 is a solid option. You have the prerequisites."
@@ -76,7 +77,9 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
             topic = None if _HEDGED.search(sentence) and not _CAN.search(sentence) else _one_course(ids, box)
         elif _SEVERAL.search(sentence):
             topic = None
-        found += _wrong_gpas(sentence, ids, box, numbers)
+        # "ECE 538 fits best. It averages 3.79 and requires ECE 340."
+        found += _wrong_gpas(sentence, [*before, *ids] if _ABOUT_THE_LAST.match(sentence) else ids, box, numbers)
+        before = ids or before
         found += _wrong_eligibility(sentence, topic, box)
         found += _wrong_no_prerequisites(sentence, topic)
         found += _wrong_comparisons(sentence)
@@ -85,7 +88,27 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
         found += _wrong_titles(sentence, box)
         found += _wrong_prerequisites(sentence, box)
     found += _outside_the_limit(answer, box)
+    found += _past_terms(answer, evidence)
+    if _BARE_REFUSAL.fullmatch(answer):
+        found.append("it only refuses; say what the catalog does not hold, what it does say about the course, and where the student can ask")
+    if _PROMISE.search(answer):
+        found.append("it ends by promising to look something up; the student gets no second message, so give the result now")
     return list(dict.fromkeys(found))
+
+
+_ABOUT_THE_LAST = re.compile(r"\W*(?:it|its|this|the course)\b", re.I)
+# "Let me find some lighter options for you." and nothing after it.
+_PROMISE = re.compile(r"(?:^|[.!?:]\s+|\n)\W*(?:let me|i['\u2019]ll|i will) (?:find|look|check|search|see|get)\b(?! (?:me )?know)[^\n?]*$", re.I)
+_BARE_REFUSAL = re.compile(r"\W*(?:(?:i['\u2019]?m |i am )?sorry\W+(?:but )?)?i (?:can['\u2019]?t|cannot|can not) (?:help|assist|answer)\b[^.!]{0,30}[.!]?\s*", re.I)
+_TERM = re.compile(r"\b(Spring|Summer|Fall) (20\d\d)\b")
+_CATALOG_TERM = (2026, 2)  # Fall 2026: the next semester a student can plan
+
+
+def _past_terms(answer: str, evidence: str) -> list[str]:
+    """Past semesters no tool named: a plan that starts in Fall 2024."""
+    known = set(_TERM.findall(evidence))
+    past = [f"{s} {y}" for s, y in dict.fromkeys(_TERM.findall(answer)) if (s, y) not in known and (int(y), ("Spring", "Summer", "Fall").index(s)) < _CATALOG_TERM]
+    return [f"{' and '.join(past)} is in the past and in no tool result; the next semester to plan is Fall 2026 or later"] if past else []
 
 
 # "Courses with an average GPA over 3.5:" and then a list.

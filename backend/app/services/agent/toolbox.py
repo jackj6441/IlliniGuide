@@ -53,6 +53,7 @@ _TURNS_DOWN = re.compile(
 _NOT_TURNED_DOWN = re.compile(
     r"\b(?:have\s*n['\u2019o]t|haven['\u2019]?t|not|never|didn['\u2019]?t|don['\u2019]?t)\s+(?:yet\s+)?"
     r"(?:taken?|took|done|finished|completed|know|sure|mind|(?:want to |wanna )?miss)\b"
+    r"|\b(?:i['\u2019]?m|i am|we['\u2019]?re|we are|am i) not in\b"  # "I'm not in ECE"
     r"|\bnot only\b|\bno (?:idea|clue|problem|experience|background)\b|不知道|不了解|不太懂|不只|不仅|不错|不想错过",
     re.I,
 )
@@ -71,6 +72,11 @@ def asked_to_avoid(topic: str, said: str) -> bool:
         return any(down)
     # "signal processing? I hate it", "no thanks to ..."
     return any(down[n] or (n + 1 < len(clauses) and down[n + 1] and _REFERS_BACK.search(clauses[n + 1])) for n in named_in)
+
+
+def _how_low(share_higher: float) -> str:
+    """A number like "lower than 87%" was read as praise every time it was used, so say it in words."""
+    return "among the lowest" if share_higher >= 0.8 else "on the low side" if share_higher >= 0.6 else "about average" if share_higher > 0.4 else "on the high side" if share_higher > 0.2 else "among the highest"
 
 
 def _is_about(course: CourseFacts, topic: str) -> bool:
@@ -207,6 +213,8 @@ class Toolbox:
         # "ECE 210" may ask about the course itself or about what needs it: show both.
         if (one := _only_course(args.about)) in self.catalog.courses:
             lines += [self._details(one), f"\nCourses that need {one}:"]
+        elif several := [c for i in _named_courses(args.about) if (c := self.catalog.get(i))][:_FEW]:
+            lines += ["The courses you named:", *(self._line(c) for c in several), "Courses that need them:"]
         found = self._matches(args)
         # The check reads words, not intentions, and is wrong about one time in
         # three. So whatever it decides is said, and the model can correct it.
@@ -230,10 +238,16 @@ class Toolbox:
                 nothing = f"No course to show that lists {needed} as a prerequisite." if (needed := _only_course(args.about)) else "No course matches. Tell the student so."
                 return "\n".join([*lines, f"{nothing} Don't name courses from memory."])
             lines.append("No course matches all of these filters.")
+            # Only a few are shown, so first those the student can take: "no
+            # programming experience" once got CS 128 and not CS 102.
+            without = [(names, sorted(courses, key=lambda c: not self.catalog.is_open(c, self.done_set))) for names, courses in without]
+            without.sort(key=lambda item: "can_take_now" in item[0])
             for names, courses in without:
                 shown = courses[: MAX_RESULTS if len(without) == 1 and "topic" not in names else _FEW_SHOWN]
                 lines.append(f"Without the {names} filter, {len(courses)} match" + (f", the first {len(shown)}:" if len(shown) < len(courses) else ":"))
                 lines += [self._result(course, args, unclear) for course in shown]
+        if others := self._for_other_majors(args):
+            lines += ["Only for students outside ECE and CS (no credit for ECE/CS majors):", *(self._line(c) for c in others)]
         if unclear and any(_is_about(course, unclear) for course in shown):
             lines.append(f"The student did not clearly turn down {unclear}, so those courses are marked, not left out. Skip them only if the student said so.")
         if (goal := find_goal(args.about)) and goal.note:
@@ -259,6 +273,18 @@ class Toolbox:
             if found := self._matches(args.model_copy(update={key: value for _, change in items for key, value in change.items()})):
                 return [(listing([names for names, _ in items]), found)]
         return []
+
+    def _for_other_majors(self, args: SearchCourses) -> list[CourseFacts]:
+        """Searches leave these out. A business major who asked for an easy first course never heard of CS 105."""
+        if any(i.startswith(("ECE ", "CS ")) for i in self.done) or _named_courses(args.about):
+            return []
+        scores = self._relevance(args.about)
+        return [
+            c for c in self.catalog.courses.values()
+            if c.is_for_other_majors and not c.is_dormant and c.course_id not in self.catalog.expand(args.exclude)
+            and args.subject in ("", c.department) and args.min_level <= c.number // 100 * 100 + 100 and args.max_level >= c.number // 100 * 100
+            and (scores is None or c.course_id in scores or args.max_level <= 200)
+        ]
 
     def _matches(self, args: SearchCourses) -> list[CourseFacts]:
         scores = self._relevance(args.about)
@@ -425,7 +451,7 @@ class Toolbox:
         else:
             harder = self.catalog.share_with_higher_gpa(course) or 0
             last = course.regular_terms[-1]
-            lines.append(f"Grades: average GPA {gpa(course)} ({letter(course.gpa)}) over {course.students} students, lower than in {harder:.0%} of ECE/CS courses; {term_name(last.term)}: {last.gpa:.2f}")
+            lines.append(f"Grades: average GPA {gpa(course)} ({letter(course.gpa)}) over {course.students} students; {harder:.0%} of ECE/CS courses have a higher average, so its grades are {_how_low(harder)}; {term_name(last.term)}: {last.gpa:.2f}")
             seasons = sorted({term_name(t.term).split()[0] for t in course.terms if t.term[:4] >= "2023"})
             lines.append(f"Ran since 2023 in: {listing(seasons) or 'no term'}")
         if course.aliases:

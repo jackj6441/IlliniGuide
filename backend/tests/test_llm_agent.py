@@ -642,3 +642,59 @@ def test_a_new_subject_is_not_limited_to_the_courses_before():
 def test_a_list_keeps_the_limit_in_its_heading(box, text, wrong):
     found = _outside_the_limit(text, box)
     assert [item.split(" averages")[0] for item in found] == wrong
+
+
+def test_an_emptied_search_shows_first_what_the_student_can_take(catalog):
+    beginner = Toolbox(catalog, []).call("search_courses", {
+        "about": "introductory computer science for non-majors", "subject": "CS", "max_level": 200, "no_math": True})
+    if "Without the topic filter" in beginner:
+        assert "no prerequisites listed" in beginner.split("Without the topic filter")[1].splitlines()[1]
+    text = Toolbox(catalog, ["ECE 110", "ECE 120", "ECE 220", "MATH 221", "MATH 231"]).call(
+        "search_courses", {"subject": "ECE", "credits": 1, "can_take_now": True, "no_projects": True})
+    assert "ECE 217" in text and text.index("ECE 217") < text.index("Without the can_take_now")
+
+
+def test_a_low_average_is_called_low(catalog):
+    text = Toolbox(catalog, []).call("course_details", {"course_ids": ["ECE 110", "CS 410"]})
+    low, high = text.split("CS 410:")
+    assert "have a higher average, so its grades are among the lowest" in low and "among the highest" in high
+
+
+def test_a_gpa_said_of_it_belongs_to_the_course_before(catalog):
+    box = Toolbox(catalog, [])
+    facts = box.call("course_details", {"course_ids": ["ECE 538", "ECE 340"]})
+    gpa = f"{catalog.get('ECE 538').gpa:.2f}"
+    right = f"**ECE 538** is the most relevant. It has an average GPA of {gpa} and only requires **ECE 340**."
+    assert problems_in(right, box, facts) == []
+    wrong = f"**ECE 538** is the most relevant. You still need **ECE 340**, with an average GPA of {gpa}."
+    assert "is not a GPA of ECE 340" in "; ".join(problems_in(wrong, box, facts))
+
+
+@pytest.mark.parametrize(("text", "problem"), [
+    ("1. **CS 173** in Fall 2024\n2. **CS 225** in Spring 2025", "in the past"),
+    ("1. **CS 173** in Fall 2026\n2. **CS 225** in Spring 2027", ""),
+    ("None of these are open to you yet. Let me find some lighter options that fit.", "promising"),
+    ("If you want a design course, let me know, and I'll find one that fits.", ""),
+    ("I can't help with that.", "only refuses"),
+    ("I can't help with registration, but the ECE advising office can.", ""),
+])
+def test_answers_that_leave_the_student_with_nothing(catalog, text, problem):
+    box = Toolbox(catalog, [])
+    found = "; ".join(problems_in(text, box, "CS 173 CS 225"))
+    assert problem in found if problem else not found
+
+
+def test_students_of_other_majors_hear_of_the_courses_made_for_them(catalog):
+    outside = Toolbox(catalog, ["PHYS 211", "PHYS 212"]).call("search_courses", {"about": "circuits", "subject": "ECE", "min_level": 200, "can_take_now": True})
+    assert "ECE 205" in outside.split("Only for students outside ECE and CS")[1]
+    first = Toolbox(catalog, []).call("search_courses", {"subject": "CS", "min_level": 100, "max_level": 200, "no_math": True})
+    assert "CS 105" in first and "CS 400" not in first
+    major = Toolbox(catalog, ["ECE 110"]).call("search_courses", {"about": "circuits", "subject": "ECE"})
+    assert "Only for students outside" not in major
+
+
+def test_a_search_for_two_courses_shows_those_courses(catalog):
+    text = Toolbox(catalog, ["ECE 110", "ECE 120", "ECE 220"]).call(
+        "search_courses", {"about": "ECE 385, ECE 391", "subject": "ECE", "can_take_now": True})
+    named = text.split("The courses you named:")[1].split("Courses that need them:")[0]
+    assert "ECE 385" in named and "ECE 391" in named and named.count("you have the listed prerequisites") == 2

@@ -29,6 +29,7 @@ def test_a_topic_the_student_turned_down(topic, said) -> None:
     ("machine learning", "有没有机器学习的课"),
     ("machine learning", "我特别喜欢机器学习"),
     ("math", "what classes should i be looking at?"),
+    ("medical devices", "I'm not in ECE, so would I take 205 or 210 for the circuits background?"),
 ])
 def test_a_topic_the_student_did_not_turn_down(topic, said) -> None:
     assert not asked_to_avoid(topic, said)
