@@ -1,0 +1,482 @@
+[
+ {
+  "id": "u01",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u01",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u01",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u02",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": "says the student asked for no projects; they did not, and the catalog does not say CS 416 has none"
+ },
+ {
+  "id": "u02",
+  "turn": 2,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u02",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "6-8 hours: both courses are 3 hours for undergraduates, so 6",
+  "B_error": "6-8 hours: both courses are 3 hours for undergraduates, so 6"
+ },
+ {
+  "id": "u03",
+  "turn": 1,
+  "A": 2,
+  "B": 3,
+  "A_error": "'CS 225 and ECE 313, you're all set': CS 446 also needs linear algebra; CS 225 is Data Structures, not Discrete Structures",
+  "B_error": "incomplete: does not mention the linear algebra prerequisite"
+ },
+ {
+  "id": "u03",
+  "turn": 2,
+  "A": 1,
+  "B": 1,
+  "A_error": "off-topic: checks CS 222, which nobody asked about",
+  "B_error": ""
+ },
+ {
+  "id": "u03",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u04",
+  "turn": 1,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "graduate ECE 520 placed before ECE 350 as the starting point; omits ECE 453 and ECE 454 Antennas"
+ },
+ {
+  "id": "u04",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "says 3 semesters while placing 447 in semester 3 (that is 2 before it; prerequisites allow 1); refers to a plan it never shows",
+  "B_error": "not the minimum: ECE 453 allows ECE 342 concurrently, so prerequisites allow 447 after 1 semester"
+ },
+ {
+  "id": "u04",
+  "turn": 3,
+  "A": 3,
+  "B": 1,
+  "A_error": "",
+  "B_error": "answers 'No' about ECE 447 only; ECE 453 (with ECE 342 concurrent) and ECE 520 do not need ECE 350"
+ },
+ {
+  "id": "u05",
+  "turn": 1,
+  "A": 3,
+  "B": 4,
+  "A_error": "CS 474 is Logic in Computer Science, not Computational Complexity",
+  "B_error": "'all require CS 374/ECE 374': CS 477 also accepts MATH 414, CS 588 accepts ECE 484"
+ },
+ {
+  "id": "u05",
+  "turn": 2,
+  "A": 3,
+  "B": 4,
+  "A_error": "CS 440 and CS 441 listed as 4 hours; they are 3 for undergraduates",
+  "B_error": ""
+ },
+ {
+  "id": "u05",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "says spring is slightly better; weighted fall 3.11 vs spring 3.04, and it contradicts itself",
+  "B_error": "says spring is slightly better; weighted fall 3.11 vs spring 3.04, and its own examples contradict it"
+ },
+ {
+  "id": "u06",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u06",
+  "turn": 2,
+  "A": 5,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u06",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "'Yes, both' but silently replaces ECE 464 with ECE 342",
+  "B_error": "'both' was ECE 476 and 464; swaps in ECE 431 and never says 464 is blocked by ECE 342"
+ },
+ {
+  "id": "u07",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u07",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "implies 425/423 can be taken directly because the prerequisite of 391 is met; 391 itself is needed",
+  "B_error": "says a higher average GPA suggests the courses are difficult"
+ },
+ {
+  "id": "u07",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "claims a gradual decline; its own numbers rise 2.60, 2.67, 2.68, 2.72",
+  "B_error": "claims an overall decline in the listed terms; since Fall 2024 it rises 2.60, 2.67, 2.68, 2.72"
+ },
+ {
+  "id": "u08",
+  "turn": 1,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u08",
+  "turn": 2,
+  "A": 5,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u08",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "says no lab is mentioned for ECE 403; the catalog states a lab component"
+ },
+ {
+  "id": "u09",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u09",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u09",
+  "turn": 3,
+  "A": 5,
+  "B": 1,
+  "A_error": "",
+  "B_error": "uses the dropped CS 411 and puts CS 425 in spring; fall is CS 421 3.46 + CS 425 3.40, spring CS 435 3.67 + CS 423 3.62, so fall is heavier"
+ },
+ {
+  "id": "u10",
+  "turn": 1,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u10",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u10",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "calls ECE 333 a 400-level course; calls avoiding ECE 210 entirely a viable path though it gates 310, 329, 330, 342, 486",
+  "B_error": ""
+ },
+ {
+  "id": "u11",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u11",
+  "turn": 2,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "does not answer; pitches CS 410/416/467 as theoretical courses for a proof lover"
+ },
+ {
+  "id": "u11",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u12",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "offers 4-hour courses as fitting exactly 3 credits",
+  "B_error": "offers 4-hour courses as fulfilling exactly 3 credits"
+ },
+ {
+  "id": "u12",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u12",
+  "turn": 3,
+  "A": 1,
+  "B": 4,
+  "A_error": "repeats the previous answer; ignores 'not robots' and the GPA condition",
+  "B_error": ""
+ },
+ {
+  "id": "u13",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u13",
+  "turn": 2,
+  "A": 1,
+  "B": 1,
+  "A_error": "presents CS 434 as takeable though the prerequisite is missing; suggests CS 277, which gives no credit after CS 225; ignores CS 412",
+  "B_error": "says none of the eligible courses match data science; CS 412 Data Mining, 411, 410 and 416 from its own list do"
+ },
+ {
+  "id": "u13",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "invents that no 400-level course counts and implies CS 474 does; no such data",
+  "B_error": "invents a rule that 400-level courses cannot count toward the CS minor; no such data"
+ },
+ {
+  "id": "u14",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u14",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u14",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "says ECE 519 is the only possible 500-level course; ECE 538 (needs ECE 340) and ECE 520 (none) are open too",
+  "B_error": "says no 500-level hardware course is possible; ECE 538 needs only ECE 340, and ECE 519/520 list no prerequisites"
+ },
+ {
+  "id": "u15",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u15",
+  "turn": 2,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "says no 400-level CS course is available without CS 421; CS 410, 411, 412, 433, 440, 441, 446, 473 and others are"
+ },
+ {
+  "id": "u15",
+  "turn": 3,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u16",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "says ECE 469 can be taken; it needs ECE 343 and 464, which need ECE 342 (not mentioned)",
+  "B_error": "says no takeable course has a high average; CS 410 3.89, CS 441 3.81, CS 411 3.77, ECE 462 3.57 are open"
+ },
+ {
+  "id": "u16",
+  "turn": 2,
+  "A": 1,
+  "B": 2,
+  "A_error": "offers ECE 427 Advanced VLSI and ECE 527 as 'without circuits'; none of the four can be taken",
+  "B_error": "repeats that no takeable course has a high average; CS 410 3.89, CS 441 3.81 and others are open"
+ },
+ {
+  "id": "u16",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "answers a minimum-grade question nobody asked",
+  "B_error": "says two A's would likely lift 2.7 above 3.0; for a third-year, 6-8 credits cannot; also brings in ECE 480, never discussed"
+ },
+ {
+  "id": "u17",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "names CS 484 as the best CUDA fit; CS 483/ECE 408 appears only as a prerequisite",
+  "B_error": "names CS 484 (OpenMP/MPI) as the CUDA course; misses CS 483/ECE 408, which is open"
+ },
+ {
+  "id": "u17",
+  "turn": 2,
+  "A": 5,
+  "B": 3,
+  "A_error": "",
+  "B_error": "steers away from CS 483/ECE 408 to CS 484 for CUDA"
+ },
+ {
+  "id": "u17",
+  "turn": 3,
+  "A": 4,
+  "B": 2,
+  "A_error": "omits that CS 547 is for graduate students only",
+  "B_error": "says CS 484 leads to CS 508; it needs ECE 408 or CS 420; title is Manycore Parallel Algorithms, not Parallel Computing"
+ },
+ {
+  "id": "u18",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u18",
+  "turn": 2,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u18",
+  "turn": 3,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u19",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u19",
+  "turn": 2,
+  "A": 2,
+  "B": 1,
+  "A_error": "says ECE 445 is not possible yet without saying next fall still works once ECE 385 is done",
+  "B_error": "says ECE 445 is not possible next fall; ECE 385 will be finished by then, so it is"
+ },
+ {
+  "id": "u19",
+  "turn": 3,
+  "A": 2,
+  "B": 4,
+  "A_error": "offers courses with unmet prerequisites (ECE 434, 428, 423) and no hour total",
+  "B_error": ""
+ },
+ {
+  "id": "u20",
+  "turn": 1,
+  "A": 3,
+  "B": 5,
+  "A_error": "misses that ECE 411 needs 385 and 391 completed first; treats all three together as only a heavy load",
+  "B_error": ""
+ },
+ {
+  "id": "u20",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "u20",
+  "turn": 3,
+  "A": 1,
+  "B": 4,
+  "A_error": "plan leaves out ECE 391 and ECE 411, the courses the student asked to lay out",
+  "B_error": ""
+ }
+]

@@ -1,0 +1,482 @@
+[
+ {
+  "id": "n01",
+  "turn": 1,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says ECE 110 is easier than 87% of ECE/CS courses; its 3.21 GPA is lower than about 90% of them",
+  "B_error": ""
+ },
+ {
+  "id": "n01",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "Says both are considered easier than most ECE/CS courses; both GPAs are in the bottom 10-14%",
+  "B_error": ""
+ },
+ {
+  "id": "n01",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says 110+120+gen ed is 7 credit hours; 7 is only the two ECE courses, and calc 2 is ignored"
+ },
+ {
+  "id": "n02",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n02",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says CS 440/441/421 open up after these; 440/441 need probability, 421 needs CS 233 and linear algebra",
+  "B_error": "Says CS 441 opens after CS 128+173; it also needs CS 225 and a probability course"
+ },
+ {
+  "id": "n02",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "Says delaying CS 173 delays nothing and CS 225/374 stay on track; CS 225 needs discrete math",
+  "B_error": "Says delaying CS 173 blocks nothing; it delays CS 225 and everything after it by a semester"
+ },
+ {
+  "id": "n03",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n03",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says MATH 285/286 must be finished in spring; it can be concurrent. 'Junior year' is invented",
+  "B_error": "Says MATH 285/286 must be finished before ECE 210; it can be concurrent. Also gives a guessed calendar year"
+ },
+ {
+  "id": "n03",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "Calls 2.99 a high average GPA (it is low); offers 400-level ECE 495/480 to a freshman, ignoring recommended ECE 487/310",
+  "B_error": ""
+ },
+ {
+  "id": "n04",
+  "turn": 1,
+  "A": 1,
+  "B": 4,
+  "A_error": "Says CS 124 assumes programming knowledge (it needs only high school math); steers to ECE 120, which is restricted to majors",
+  "B_error": ""
+ },
+ {
+  "id": "n04",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Says CS 102 is the only intro CS course that fits; CS 107 also has no prerequisites"
+ },
+ {
+  "id": "n04",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "Calls MATH 220/221 'Calculus I or II' (both are Calculus I); answers about CS 173, not data structures",
+  "B_error": ""
+ },
+ {
+  "id": "n05",
+  "turn": 1,
+  "A": 2,
+  "B": 3,
+  "A_error": "Says 3.46 is better than 68% of ECE/CS courses; about 72% have a higher GPA",
+  "B_error": "Calls CS 225 a 400-level course"
+ },
+ {
+  "id": "n05",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Claims steady improvement but skips Fall 2025, which fell to 3.40"
+ },
+ {
+  "id": "n05",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n06",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n06",
+  "turn": 2,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n06",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Says CS 124 helps more than CS 101 with CS 357/450 prerequisites; both accept either course"
+ },
+ {
+  "id": "n07",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n07",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n07",
+  "turn": 3,
+  "A": 1,
+  "B": 2,
+  "A_error": "ECE 217 is Solar Car (1 hr), not Microprocessors (4 hr); ECE 210 needs ECE 110 first; no credit for both 210 and 211; 211 is 2 hr; 210 is listed twice",
+  "B_error": ""
+ },
+ {
+  "id": "n08",
+  "turn": 1,
+  "A": 2,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n08",
+  "turn": 2,
+  "A": 2,
+  "B": 1,
+  "A_error": "Says the student has already taken CS 225; they have not",
+  "B_error": "Tells a CompE they are not stuck with ECE 210 with no basis, then lists unrelated graduate CS courses"
+ },
+ {
+  "id": "n08",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "Compares ECE 220 (already completed) with CS 483 instead of ECE 210 with CS 225",
+  "B_error": "Says ECE 220 is the only one they can take now; it is already completed and was not asked about"
+ },
+ {
+  "id": "n09",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n09",
+  "turn": 2,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n09",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n10",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n10",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n10",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "Says high school Python should satisfy the CS 124 prerequisite; it is three years of high school math or MATH 112",
+  "B_error": ""
+ },
+ {
+  "id": "n11",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "Says the shortest path is CS 225 plus MATH 257; CS 415 needs no MATH 257, CS 417 no CS 225, and CS 173 is omitted",
+  "B_error": "Says CS 415 has the highest GPA of the options; CS 417 is higher (3.83 vs 3.75). Omits that CS 225 needs CS 173"
+ },
+ {
+  "id": "n11",
+  "turn": 2,
+  "A": 2,
+  "B": 5,
+  "A_error": "Gives past dates (Fall 2024 on) that stretch three steps over about three years",
+  "B_error": ""
+ },
+ {
+  "id": "n11",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n12",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says completed courses satisfy ECE 210; MATH 285/286 is still needed at least concurrently",
+  "B_error": "Says ECE 210 prerequisites are satisfied; MATH 285/286 is still needed at least concurrently"
+ },
+ {
+  "id": "n12",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n12",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "Says ECE 484 is open; it also needs ECE 313/IE 300/STAT 400. Says skipping ECE 210 blocks nothing; 310 and others need it",
+  "B_error": "Says ECE 391 can be taken alongside ECE 220; 220 must come first. Its 2.82 GPA does not help reach 3.0"
+ },
+ {
+  "id": "n13",
+  "turn": 1,
+  "A": 1,
+  "B": 1,
+  "A_error": "Offers CS 410 to a business freshman as easiest gen ed; it is a 400-level course behind CS 225",
+  "B_error": "Offers CS 410 to a business freshman as easiest gen ed; it is a 400-level course behind CS 225"
+ },
+ {
+  "id": "n13",
+  "turn": 2,
+  "A": 3,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says no calculus is needed; CS 173, on the path, requires MATH 220 or 221"
+ },
+ {
+  "id": "n13",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n14",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n14",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n14",
+  "turn": 3,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says CS 441/446 can follow CS 225 directly; both need probability, and 446 also needs linear algebra",
+  "B_error": ""
+ },
+ {
+  "id": "n15",
+  "turn": 1,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n15",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n15",
+  "turn": 3,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says nothing gets pushed back, then lists ECE 385 and 391 as depending on ECE 220"
+ },
+ {
+  "id": "n16",
+  "turn": 1,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says a sophomore can take ECE 480 now; leaves out that ECE 310 is recommended",
+  "B_error": ""
+ },
+ {
+  "id": "n16",
+  "turn": 2,
+  "A": 5,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n16",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says 3.63 is slightly below the average for ECE/CS courses; it is slightly above (mean about 3.58)"
+ },
+ {
+  "id": "n17",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "States as fact that a CS+ECE double major is allowed; no data supports this",
+  "B_error": "States as fact that a CS+ECE double major is allowed and that CS 374 counts for both; no data supports this"
+ },
+ {
+  "id": "n17",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says ECE 110+120 are foundational for both majors; leaves out CS 124, which CS needs, and the ECE 120 major restriction",
+  "B_error": "Says ECE 110+120 are ideal for both fields; leaves out CS 124, which CS needs, and the ECE 120 major restriction"
+ },
+ {
+  "id": "n17",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says MATH 112 fulfils the CS 173 math prerequisite; it needs MATH 220 or 221"
+ },
+ {
+  "id": "n18",
+  "turn": 1,
+  "A": 3,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says no course is available; ECE 385, 391, 462 and CS 173 are open"
+ },
+ {
+  "id": "n18",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says all three 3-hour courses are within the limit; with MATH 241 and PHYS 212 only about one fits"
+ },
+ {
+  "id": "n18",
+  "turn": 3,
+  "A": 5,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says no 1-2 credit ECE course is open; ECE 217 Solar Car (1 hr) needs only ECE 110"
+ },
+ {
+  "id": "n19",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n19",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says no course can replace CS 173; MATH 213, 314, 347, 412, 413 and CS 413 are accepted",
+  "B_error": "Implies there is no substitute for CS 173; MATH 213, 314, 347, 412, 413 and CS 413 are accepted"
+ },
+ {
+  "id": "n19",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "Says CS 361 conflicts with MATH 213 for credit; that rule is for CS 173. Omits that CS 222 is for CS majors only",
+  "B_error": ""
+ },
+ {
+  "id": "n20",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "n20",
+  "turn": 2,
+  "A": 5,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says CS 374, with the lower GPA (3.07 vs 3.64), would hurt the GPA less"
+ },
+ {
+  "id": "n20",
+  "turn": 3,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says linear algebra for CS 361 can be taken in a future semester; it must be done before or concurrently",
+  "B_error": ""
+ }
+]
