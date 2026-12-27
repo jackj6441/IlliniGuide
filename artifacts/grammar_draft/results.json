@@ -1687,7 +1687,7 @@
   }
  },
  "why_compact_fails": {
-  "note": "80 held-out messages, 283 courses, no speculation; how the status is written after the course name",
+  "note": "backend/scripts/json_layout_trace.py: 80 held-out messages, 278 courses, no speculation; how the status is written after the course name",
   "compact_tokens": [
    {
     "tokens": [
@@ -1695,7 +1695,7 @@
      "\"",
      "completed"
     ],
-    "right": 108,
+    "right": 104,
     "wrong": 0
    },
    {
@@ -1704,8 +1704,8 @@
      "\"c",
      "om"
     ],
-    "right": 46,
-    "wrong": 16
+    "right": 47,
+    "wrong": 15
    },
    {
     "tokens": [
@@ -1713,8 +1713,17 @@
      "not",
      "_taken"
     ],
-    "right": 52,
+    "right": 49,
     "wrong": 1
+   },
+   {
+    "tokens": [
+     "\":",
+     "\"",
+     "not"
+    ],
+    "right": 22,
+    "wrong": 0
    },
    {
     "tokens": [
@@ -1724,15 +1733,6 @@
     ],
     "right": 6,
     "wrong": 14
-   },
-   {
-    "tokens": [
-     "\":",
-     "\"",
-     "not"
-    ],
-    "right": 20,
-    "wrong": 0
    },
    {
     "tokens": [
@@ -1778,7 +1778,7 @@
      " \"",
      "completed"
     ],
-    "right": 164,
+    "right": 161,
     "wrong": 0
    },
    {
@@ -1787,7 +1787,7 @@
      " \"",
      "not"
     ],
-    "right": 100,
+    "right": 98,
     "wrong": 0
    },
    {
@@ -1809,6 +1809,71 @@
     "heldout_of_80": 77,
     "conversations_of_60": 55
    }
-  }
+  },
+  "compact_tokens_with_96946_banned": [
+   {
+    "tokens": [
+     "\":",
+     "\"",
+     "completed"
+    ],
+    "right": 141,
+    "wrong": 0
+   },
+   {
+    "tokens": [
+     "\":",
+     "\"",
+     "not"
+    ],
+    "right": 50,
+    "wrong": 1
+   },
+   {
+    "tokens": [
+     "\":\"",
+     "not",
+     "_taken"
+    ],
+    "right": 49,
+    "wrong": 0
+   },
+   {
+    "tokens": [
+     "\":",
+     "\"",
+     "taking"
+    ],
+    "right": 13,
+    "wrong": 1
+   },
+   {
+    "tokens": [
+     "\":\"",
+     "completed",
+     "\"}"
+    ],
+    "right": 12,
+    "wrong": 0
+   },
+   {
+    "tokens": [
+     "\":\"",
+     "completed",
+     "\",\""
+    ],
+    "right": 7,
+    "wrong": 0
+   },
+   {
+    "tokens": [
+     "\":\"",
+     "taking",
+     "_now"
+    ],
+    "right": 4,
+    "wrong": 0
+   }
+  ]
  }
 }
