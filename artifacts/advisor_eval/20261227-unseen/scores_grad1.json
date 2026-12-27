@@ -1,0 +1,482 @@
+[
+ {
+  "id": "g01",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "CS 225 is not open \"next\": it needs CS 126/128/ECE 220 and discrete math",
+  "B_error": "CS 225 requires CS 126, CS 128 or ECE 220, not CS 124"
+ },
+ {
+  "id": "g01",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g01",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "Puts CS 483 in the fall while CS 225, its unmet prerequisite, is not placed before it",
+  "B_error": "CS 416 offered as a spring option; grade records are summer only"
+ },
+ {
+  "id": "g02",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g02",
+  "turn": 2,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "ECE 493 is Advanced Engineering Math, not a special topics course with varying content"
+ },
+ {
+  "id": "g02",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g03",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g03",
+  "turn": 2,
+  "A": 3,
+  "B": 5,
+  "A_error": "CS 423 GPA of 3.89 was Spring 2025; Fall 2025 was 3.67",
+  "B_error": ""
+ },
+ {
+  "id": "g03",
+  "turn": 3,
+  "A": 1,
+  "B": 5,
+  "A_error": "Student never asked to avoid distributed systems; CS 431 is not one of the three courses",
+  "B_error": ""
+ },
+ {
+  "id": "g04",
+  "turn": 1,
+  "A": 2,
+  "B": 4,
+  "A_error": "ECE 110 called the only course a student with this background can take; misses ECE 210 as the signals match",
+  "B_error": ""
+ },
+ {
+  "id": "g04",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says no 500-level option, though equivalents of ECE 310 and ECE 313 meet ECE 551's prerequisites",
+  "B_error": "Blanket no is misleading: equivalents of ECE 310 and ECE 313 fit ECE 551 and ECE 534"
+ },
+ {
+  "id": "g04",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "Offers ECE 544 as ready now, though a 500-level pre/corequisite is expected",
+  "B_error": "ECE 448 requires CS 225 and a probability course, not ECE 310"
+ },
+ {
+  "id": "g05",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "States the student is an undergraduate; never said",
+  "B_error": "States the student is an undergraduate; never said"
+ },
+ {
+  "id": "g05",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "Opens with Yes to whether CS 547 is the same as CS 444; they are different courses",
+  "B_error": "Opens with Yes to whether CS 547 is the same as CS 444; corrected later in the answer"
+ },
+ {
+  "id": "g05",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g06",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g06",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g06",
+  "turn": 3,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Misses ECE 538: 2D Material Electronics and Photonics; answers about ECE 535 instead"
+ },
+ {
+  "id": "g07",
+  "turn": 1,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": "CS 416 offered for spring; grade records are summer only"
+ },
+ {
+  "id": "g07",
+  "turn": 2,
+  "A": 3,
+  "B": 1,
+  "A_error": "CS 416 offered for spring; grade records are summer only",
+  "B_error": "CS 475 is automata, computability and complexity: a proof-heavy theory course"
+ },
+ {
+  "id": "g07",
+  "turn": 3,
+  "A": 1,
+  "B": 3,
+  "A_error": "Claims CS 410, 416 and 467 have no open seats; no seat data exists",
+  "B_error": ""
+ },
+ {
+  "id": "g08",
+  "turn": 1,
+  "A": 2,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g08",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "CS 426 is Compiler Construction, not Computer Systems",
+  "B_error": "Student has not completed ECE 511, only ECE 411"
+ },
+ {
+  "id": "g08",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "CS 426 and ECE 512 in the same spring, but ECE 512 needs CS 426 first; the credit-limit reason is invented",
+  "B_error": ""
+ },
+ {
+  "id": "g09",
+  "turn": 1,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g09",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Student has not completed ECE 486; only an equivalent course at home was mentioned"
+ },
+ {
+  "id": "g09",
+  "turn": 3,
+  "A": 1,
+  "B": 2,
+  "A_error": "Freshman/sophomore courses ECE 110 and PHYS 212 given to a MEng student as a first semester",
+  "B_error": ""
+ },
+ {
+  "id": "g10",
+  "turn": 1,
+  "A": 3,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g10",
+  "turn": 2,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g10",
+  "turn": 3,
+  "A": 5,
+  "B": 3,
+  "A_error": "",
+  "B_error": "CS 410 has no summer grade record; only fall and spring"
+ },
+ {
+  "id": "g11",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g11",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g11",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g12",
+  "turn": 1,
+  "A": 1,
+  "B": 3,
+  "A_error": "ECE 431 is not the only one: ECE 530, 568, 573, 576 and 588 exist",
+  "B_error": ""
+ },
+ {
+  "id": "g12",
+  "turn": 2,
+  "A": 3,
+  "B": 5,
+  "A_error": "ECE 431, its own earlier answer, does have grade records (last Spring 2026)",
+  "B_error": ""
+ },
+ {
+  "id": "g12",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g13",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g13",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g13",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "Says no course focuses on cryptography, then names CS 407; CS 507 also exists",
+  "B_error": "Says CS 478 is the only match, then names CS 407; CS 507 also exists"
+ },
+ {
+  "id": "g14",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g14",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Omits that the catalog recommends ECE 310 for ECE 480",
+  "B_error": "Omits that the catalog recommends ECE 310 for ECE 480; \"all set\" is unsupported"
+ },
+ {
+  "id": "g14",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "\"Running since 2023\" is unsupported; the only grade record is Spring 2026",
+  "B_error": ""
+ },
+ {
+  "id": "g15",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g15",
+  "turn": 2,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g15",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Swaps in CS 420 for the course asked about (CS 483), which itself satisfies CS 508",
+  "B_error": "Swaps in CS 420 for the course asked about (CS 483), which itself satisfies CS 508"
+ },
+ {
+  "id": "g16",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "Infers there is no qualifying exam rule from an empty prerequisite field",
+  "B_error": "Infers there is no qualifying exam rule from an empty prerequisite field"
+ },
+ {
+  "id": "g16",
+  "turn": 2,
+  "A": 1,
+  "B": 3,
+  "A_error": "Excludes control courses for a control student; misses ECE 517, 553, 557 and others",
+  "B_error": "ECE 586 is expected to have a 500-level pre/corequisite, not no prerequisites"
+ },
+ {
+  "id": "g16",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g17",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g17",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Student has not completed CS 473"
+ },
+ {
+  "id": "g17",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g18",
+  "turn": 1,
+  "A": 3,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g18",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g18",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "\"Only offered in Fall\" rests on one record (Fall 2024)",
+  "B_error": "\"Only offered in the fall\" rests on one record; then suggests fall to a student graduating in May"
+ },
+ {
+  "id": "g19",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g19",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g19",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Claims CS 425 is typically in person with occasional online options; no such data"
+ },
+ {
+  "id": "g20",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g20",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "CS 554 (parallel numerical algorithms), not CS 450, is the closer match for MPI codes",
+  "B_error": "CS 554 (parallel numerical algorithms), not CS 450, is the closer match for MPI codes"
+ },
+ {
+  "id": "g20",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "CS 420 requires CS 225, not CS 361 and CS 374",
+  "B_error": ""
+ }
+]

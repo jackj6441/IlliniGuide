@@ -1,0 +1,873 @@
+[
+ {
+  "id": "n01",
+  "persona": "freshman",
+  "completed": [],
+  "turns": [
+   "hi! incoming freshman in EE, kinda nervous. how hard is ECE 110 really? i never touched a circuit in high school",
+   "ok and is ECE 120 worse than that",
+   "would it be dumb to take both in my first semester along with calc 2 and a gen ed"
+  ]
+ },
+ {
+  "id": "n02",
+  "persona": "freshman",
+  "completed": [
+   "CS 124",
+   "MATH 221"
+  ],
+  "turns": [
+   "Should I take CS 128 and CS 173 together next semester or split them up?",
+   "What do those two open up for me once I'm done?",
+   "And if I only do 128 now and push 173 to sophomore fall, does that delay anything important?"
+  ]
+ },
+ {
+  "id": "n03",
+  "persona": "freshman",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "MATH 221",
+   "MATH 231",
+   "PHYS 211"
+  ],
+  "turns": [
+   "what do i need before ECE 210",
+   "havent done 212 yet, im signed up for it in the spring. so when is the earliest i can take 210",
+   "what ece class can i take in the spring then"
+  ]
+ },
+ {
+  "id": "n04",
+  "persona": "freshman",
+  "completed": [],
+  "turns": [
+   "Hello, I am a psychology major with no programming experience at all. Which introductory CS course would you suggest for someone like me?",
+   "I should have said that I haven't taken any college math either. Does that change your answer?",
+   "If I end up enjoying it, could I continue on to the data structures course afterwards, or would I have to start over with a different one?"
+  ]
+ },
+ {
+  "id": "n05",
+  "persona": "freshman",
+  "completed": [
+   "CS 124",
+   "CS 128",
+   "CS 173",
+   "MATH 221",
+   "MATH 231"
+  ],
+  "turns": [
+   "is 225 as bad as everyone says",
+   "what was the average gpa the last few semesters",
+   "my friend says CS 233 is way easier so i should do that first and 225 after. good idea?"
+  ]
+ },
+ {
+  "id": "n06",
+  "persona": "freshman",
+  "completed": [
+   "MATH 221",
+   "MATH 231"
+  ],
+  "turns": [
+   "im a mech e freshman and need to pick between CS 101 and CS 124, whats the difference",
+   "which one gives better grades",
+   "i might want to switch into CS later tho. does that change which one i should pick"
+  ]
+ },
+ {
+  "id": "n07",
+  "persona": "freshman",
+  "completed": [],
+  "turns": [
+   "Hi, I'm transferring from Parkland this fall as a computer engineering student. I already have calc 1-3, both physics (mechanics and E&M) and a Java class. What ECE courses should I start with?",
+   "The Java class transferred in as CS 124, by the way. Can I skip ECE 120 because of that?",
+   "Okay. Could you lay out my first two semesters then? I'd like to stay around 14 hours of credit each."
+  ]
+ },
+ {
+  "id": "n08",
+  "persona": "freshman",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 220",
+   "MATH 221",
+   "MATH 231",
+   "MATH 241",
+   "PHYS 211",
+   "PHYS 212"
+  ],
+  "turns": [
+   "I really hated the circuits stuff in 110 but loved coding in 220. what should I take next as a CompE",
+   "is there any way around 210 or am i stuck with it",
+   "ugh fine. which one should i do first, that or data structures"
+  ]
+ },
+ {
+  "id": "n09",
+  "persona": "freshman",
+  "completed": [
+   "CS 124"
+  ],
+  "turns": [
+   "got a C+ in cs124 and im freaking out, should i even keep going in cs",
+   "be honest is 128 gonna be harder",
+   "what if i take only one cs class next sem and something easier with it, like what"
+  ]
+ },
+ {
+  "id": "n10",
+  "persona": "freshman",
+  "completed": [],
+  "turns": [
+   "我是大一新生,专业还没定,在 ECE 和 CS 之间纠结。第一学期有什么课可以两边都试一下?",
+   "我高中学过一点 Python,但是物理特别差,这样的话更适合哪边?",
+   "那 CS 124 和 ECE 110 哪个平均分高一点?如果只能选一个先上呢"
+  ]
+ },
+ {
+  "id": "n11",
+  "persona": "freshman",
+  "completed": [
+   "CS 124",
+   "CS 128",
+   "MATH 221"
+  ],
+  "turns": [
+   "want to get into game dev, what classes should i be aiming for",
+   "how long til i can actually take that one",
+   "anything fun i can take sooner"
+  ]
+ },
+ {
+  "id": "n12",
+  "persona": "freshman",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "MATH 221",
+   "MATH 231",
+   "PHYS 211",
+   "PHYS 212"
+  ],
+  "turns": [
+   "Can I take ECE 210 and ECE 220 in the same semester?",
+   "I'm also taking MATH 285 then, so that would be 11 hours just from those three. Which one of them usually has the lowest grades?",
+   "My GPA is a 2.9 and I need to get it above 3.0. Would you drop one of them, and what would I take instead?"
+  ]
+ },
+ {
+  "id": "n13",
+  "persona": "freshman",
+  "completed": [],
+  "turns": [
+   "yo whats the easiest cs class for a gen ed type credit, business major",
+   "does it need calc",
+   "hmm what about CS 107 instead, which is less coding"
+  ]
+ },
+ {
+  "id": "n14",
+  "persona": "freshman",
+  "completed": [
+   "CS 124",
+   "CS 128",
+   "CS 173",
+   "MATH 221",
+   "MATH 231",
+   "MATH 241"
+  ],
+  "turns": [
+   "Since CS 225 doesn't need discrete math, I could have skipped 173, right?",
+   "Ok my bad. I'm in 225 right now, what can I take in the spring?",
+   "I'd rather do something with AI than low level stuff. What's the fastest path from here to an actual machine learning course?"
+  ]
+ },
+ {
+  "id": "n15",
+  "persona": "freshman",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "PHYS 211",
+   "MATH 231"
+  ],
+  "turns": [
+   "who is the best professor for ECE 220?",
+   "ok nvm. how much time per week does it take, i have a part time job like 15 hrs",
+   "if i put it off a year what gets pushed back"
+  ]
+ },
+ {
+  "id": "n16",
+  "persona": "freshman",
+  "completed": [
+   "MATH 221",
+   "MATH 231",
+   "PHYS 211",
+   "PHYS 212"
+  ],
+  "turns": [
+   "I'm a sophomore in bioengineering and I'm interested in medical devices. Are there ECE courses that would make sense for me?",
+   "I'm not in ECE, so would I take 205 or 210 for the circuits background?",
+   "Is 205 graded more kindly? And do I need the lab with it, or is that separate?"
+  ]
+ },
+ {
+  "id": "n17",
+  "persona": "freshman",
+  "completed": [],
+  "turns": [
+   "i want to double major in cs and ece is that allowed",
+   "whatever, just tell me what to take first year if i wanna keep both options open",
+   "actually scrap that, i think im just gonna do CS. what changes"
+  ]
+ },
+ {
+  "id": "n18",
+  "persona": "freshman",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 220",
+   "MATH 221",
+   "MATH 231"
+  ],
+  "turns": [
+   "what should I take next semester? max 12 credits, i need a lighter one after this fall",
+   "I already took 220, and I'm doing math 241 and phys 212 for sure so count those in the 12",
+   "is there like a 1 or 2 credit ece thing that would fit"
+  ]
+ },
+ {
+  "id": "n19",
+  "persona": "freshman",
+  "completed": [
+   "CS 124",
+   "CS 128",
+   "MATH 221"
+  ],
+  "turns": [
+   "大二转专业学生,想以后做 AI 方向,现在应该先上 CS 173 还是直接上 CS 225?",
+   "可是我朋友说他没上 CS 173 也选上了 CS 225,有别的课可以代替吗?",
+   "好吧,那帮我排一下接下来两个学期的 CS 课,每学期最多两门,别太难"
+  ]
+ },
+ {
+  "id": "n20",
+  "persona": "freshman",
+  "completed": [
+   "CS 124",
+   "CS 128",
+   "CS 173",
+   "CS 225",
+   "MATH 221",
+   "MATH 231",
+   "MATH 241"
+  ],
+  "turns": [
+   "CS 341 vs CS 374 for next semester, which one hurts my gpa less",
+   "I haven't done 233 yet, does that matter for either of them?",
+   "Alright, change of plans: 233 and 361 next semester. Is that a reasonable combo, and am I missing anything for 361?"
+  ]
+ },
+ {
+  "id": "u01",
+  "persona": "upper",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 210",
+   "ECE 220",
+   "ECE 385",
+   "ECE 391",
+   "CS 225",
+   "MATH 241",
+   "MATH 257"
+  ],
+  "turns": [
+   "im a compE junior and i want to do chip design (like RTL / digital verification at nvidia or amd). what tech electives should i be looking at",
+   "which one of those should come first if i can only fit one next sem",
+   "is there any point in doing the circuits side too, like 482? i havent taken 342"
+  ]
+ },
+ {
+  "id": "u02",
+  "persona": "upper",
+  "completed": [
+   "CS 128",
+   "CS 173",
+   "CS 225",
+   "CS 233",
+   "CS 341",
+   "CS 361",
+   "MATH 241",
+   "MATH 257"
+  ],
+  "turns": [
+   "Hi! I'm a CS senior and I need two more 400-level classes for my last semester. I've had a rough year so honestly I'd like ones where people tend to do well. I'm not into web stuff though.",
+   "Hmm, what about CS 461? A friend said it's an easy A.",
+   "Okay, not that then. Can you just give me the final two and how many credit hours it comes to?"
+  ]
+ },
+ {
+  "id": "u03",
+  "persona": "upper",
+  "completed": [],
+  "turns": [
+   "can i take cs 446 without cs 361? i took ece 313 instead",
+   "also have cs 225 and math 257",
+   "ok so 446 or 441, whats the actual difference"
+  ]
+ },
+ {
+  "id": "u04",
+  "persona": "upper",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 210",
+   "ECE 220",
+   "ECE 329",
+   "MATH 241",
+   "MATH 285",
+   "PHYS 212",
+   "PHYS 214"
+  ],
+  "turns": [
+   "EE junior here, thinking about RF / antennas as a career. What does the path look like from where I am?",
+   "and how many semesters would that take before I can get into 447",
+   "what if I skip ECE 350, is there still anything in wireless I could take?"
+  ]
+ },
+ {
+  "id": "u05",
+  "persona": "upper",
+  "completed": [
+   "CS 124",
+   "CS 128",
+   "CS 173",
+   "CS 222",
+   "CS 225",
+   "CS 233"
+  ],
+  "turns": [
+   "I failed the first 374 midterm and I'm kind of panicking. If I drop CS 374 this semester, which upper level CS classes am I locked out of?",
+   "is there anything ML or AI related I could still take without it? I'm in stat 400 right now",
+   "do grades in 374 look any better in the spring or is it the same"
+  ]
+ },
+ {
+  "id": "u06",
+  "persona": "upper",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 210",
+   "ECE 220",
+   "ECE 330",
+   "MATH 257",
+   "MATH 285"
+  ],
+  "turns": [
+   "Which is harder, ECE 476 or ECE 464?",
+   "I want to work for a utility company after graduation, so which matters more?",
+   "Could I take both of them next semester?"
+  ]
+ },
+ {
+  "id": "u07",
+  "persona": "upper",
+  "completed": [
+   "ECE 120",
+   "ECE 220",
+   "CS 225",
+   "MATH 241"
+  ],
+  "turns": [
+   "ECE 391 和 CS 341 我应该选哪个？我是 CompE 大三，以后想做后端或者 infra",
+   "如果我选 391，之后还能上 CS 425 和 CS 423 吗？",
+   "那 391 最近几个学期的平均 GPA 是多少，有没有越来越低"
+  ]
+ },
+ {
+  "id": "u08",
+  "persona": "upper",
+  "completed": [
+   "ECE 110",
+   "ECE 210",
+   "ECE 220",
+   "ECE 310",
+   "ECE 313",
+   "MATH 257",
+   "MATH 285"
+  ],
+  "turns": [
+   "i liked 310 a lot. whats next in signal processing? audio or music would be amazing",
+   "do any of them have a lab",
+   "cool. who teaches the audio one and is it a lot of work"
+  ]
+ },
+ {
+  "id": "u09",
+  "persona": "upper",
+  "completed": [
+   "CS 128",
+   "CS 173",
+   "CS 225",
+   "CS 233",
+   "CS 341",
+   "CS 374",
+   "CS 361",
+   "MATH 241",
+   "MATH 257"
+  ],
+  "turns": [
+   "Trying to plan senior year. Interested in distributed systems, databases, cloud. No more than 2 CS classes a semester please. What would you put in fall and what in spring?",
+   "swap out the databases one, I actually used postgres all summer at my internship",
+   "Which semester of that plan looks heavier grade-wise?"
+  ]
+ },
+ {
+  "id": "u10",
+  "persona": "upper",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 205",
+   "ECE 220",
+   "MATH 241"
+  ],
+  "turns": [
+   "I'm a transfer student (junior, community college) and they gave me credit for ECE 205 but not ECE 210. can i still take ECE 340?",
+   "and 342?",
+   "ugh. so is it worth going back to take 210 or can I build a schedule around not having it"
+  ]
+ },
+ {
+  "id": "u11",
+  "persona": "upper",
+  "completed": [
+   "CS 124",
+   "CS 128",
+   "CS 173",
+   "CS 225",
+   "MATH 231",
+   "MATH 241",
+   "MATH 257"
+  ],
+  "turns": [
+   "Math + CS double major, third year. I love proofs and can't stand big group coding projects. What CS courses at the 400 level would you suggest?",
+   "Do I need 374 for all of those?",
+   "Actually I changed my mind, I might go for crypto/security research instead. Does that change anything?"
+  ]
+ },
+ {
+  "id": "u12",
+  "persona": "upper",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 210",
+   "ECE 220",
+   "ECE 385",
+   "ECE 313",
+   "ECE 391",
+   "CS 225",
+   "MATH 241",
+   "MATH 257",
+   "MATH 285"
+  ],
+  "turns": [
+   "need exactly 3 more technical credits to graduate in may. want something w robots",
+   "are any of those actually 3 hours? i cant do a 4 hour one",
+   "fine what about something not robots, 3 hrs, avg above 3.5"
+  ]
+ },
+ {
+  "id": "u13",
+  "persona": "upper",
+  "completed": [],
+  "turns": [
+   "Hello, I am a mechanical engineering senior with a CS minor. I have finished CS 124, CS 128, CS 173 and CS 225. Which 400-level CS courses am I allowed to take?",
+   "Thank you. Of those, which would be useful for data science jobs?",
+   "Does the course you recommend count toward the CS minor?"
+  ]
+ },
+ {
+  "id": "u14",
+  "persona": "upper",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 210",
+   "ECE 220",
+   "ECE 340",
+   "MATH 257",
+   "MATH 285",
+   "PHYS 212",
+   "PHYS 214"
+  ],
+  "turns": [
+   "compare ECE 441, ECE 443 and ECE 444 for me. i want to work in a fab (intel/micron)",
+   "since 444 needs 441 first i guess i have to start with 441 right?",
+   "and if i wanna go to grad school for this instead, anything at the 500 level i could squeeze in senior spring?"
+  ]
+ },
+ {
+  "id": "u15",
+  "persona": "upper",
+  "completed": [
+   "CS 128",
+   "CS 173",
+   "CS 225",
+   "CS 233",
+   "CS 361",
+   "CS 374",
+   "MATH 241",
+   "MATH 257"
+  ],
+  "turns": [
+   "what do i need for CS 421",
+   "i havent taken 340 or 341 is that a problem",
+   "is it true the average for 421 keeps dropping every year?"
+  ]
+ },
+ {
+  "id": "u16",
+  "persona": "upper",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 210",
+   "ECE 220",
+   "ECE 313",
+   "CS 225",
+   "MATH 257"
+  ],
+  "turns": [
+   "My GPA is 2.7 and I need to bring it up before I apply for jobs. I'm in EE, 3rd year, what can I take that has high averages but isn't a joke on my resume?",
+   "I don't want anything with circuits in it. Circuits is what got me here lol",
+   "If I take two of those and get A's in both will I be over 3.0?"
+  ]
+ },
+ {
+  "id": "u17",
+  "persona": "upper",
+  "completed": [
+   "CS 128",
+   "CS 173",
+   "CS 225",
+   "CS 233",
+   "CS 341",
+   "MATH 241"
+  ],
+  "turns": [
+   "GPU programming! CUDA! where do i learn this here",
+   "is CS 483 different from ECE 408 or can i take both",
+   "after that one whats the next level up"
+  ]
+ },
+ {
+  "id": "u18",
+  "persona": "upper",
+  "completed": [
+   "CS 124",
+   "CS 128",
+   "CS 173",
+   "CS 225",
+   "CS 361",
+   "CS 374",
+   "MATH 241",
+   "MATH 257"
+  ],
+  "turns": [
+   "我大四CS，想找 machine learning engineer 的工作，已经上过 CS 441 了，接下来选什么课比较好？",
+   "CS 444 和 CS 447 二选一的话呢？哪个给分好一点",
+   "其实我还没修完 441，这学期正在上，会影响吗"
+  ]
+ },
+ {
+  "id": "u19",
+  "persona": "upper",
+  "completed": [
+   "ECE 110",
+   "ECE 120",
+   "ECE 210",
+   "ECE 220",
+   "ECE 385",
+   "MATH 241",
+   "MATH 285"
+  ],
+  "turns": [
+   "Quick question, can I do senior design (445) next fall? I'll be a senior then.",
+   "no wait, I haven't finished 385, I'm taking it now. I must have added it to my list by accident",
+   "Ok. What would go well alongside 445 if I'm into embedded systems? Keep the total under 12 hours."
+  ]
+ },
+ {
+  "id": "u20",
+  "persona": "upper",
+  "completed": [],
+  "turns": [
+   "I'm a CompE junior deciding between taking 391, 411 and 385 all together next year or spreading them out... is that insane?",
+   "Wait, can 391 and 411 even be taken in the same semester?",
+   "Okay then please lay it out semester by semester for me. I've got 4 left including next fall. I've done 120, 220 and CS 225."
+  ]
+ },
+ {
+  "id": "g01",
+  "persona": "grad",
+  "completed": [],
+  "turns": [
+   "hi, incoming MCS student here. undergrad was mechanical engineering but ive been a software dev for 4 yrs. what 400 level CS courses could I realistically start with?",
+   "never took a formal data structures class, just picked it up on the job. does that rule most of them out?",
+   "ok so if I sort that out in the fall, what would you put in spring? id like something with databases or cloud stuff"
+  ]
+ },
+ {
+  "id": "g02",
+  "persona": "grad",
+  "completed": [
+   "ECE 310",
+   "ECE 313",
+   "ECE 210",
+   "ECE 220"
+  ],
+  "turns": [
+   "I'm starting my PhD in signal processing and I need to pick between ECE 551 and ECE 513 for my first semester. Which one makes more sense?",
+   "My linear algebra was a long time ago and not at the 415 level. Is that a problem for either of them?",
+   "And where does ECE 534 fit in, before or after these two?"
+  ]
+ },
+ {
+  "id": "g03",
+  "persona": "grad",
+  "completed": [
+   "CS 225",
+   "CS 374",
+   "CS 361",
+   "CS 341"
+  ],
+  "turns": [
+   "whats the gpa like in CS 425 vs CS 438",
+   "and 423?",
+   "so if i only want two of the three and dont want to wreck my gpa, which two"
+  ]
+ },
+ {
+  "id": "g04",
+  "persona": "grad",
+  "completed": [],
+  "turns": [
+   "Dear advisor, I am an international student who will join the MS ECE program. In my home university I have completed Signals and Systems, Digital Signal Processing, Probability Theory, and Linear Algebra. Which courses at UIUC are these equal to?",
+   "Thank you. With this background, may I register directly for 500-level courses in machine learning or signal processing?",
+   "I understand. Could you please suggest three courses for my first semester, not more than 12 credit hours in total?"
+  ]
+ },
+ {
+  "id": "g05",
+  "persona": "grad",
+  "completed": [
+   "CS 225",
+   "CS 361",
+   "CS 446"
+  ],
+  "turns": [
+   "Can I take CS 547 next semester? I already did 446",
+   "wait is that the same thing as CS 444?",
+   "ok say I take 547, what comes after it if I want to end up doing NLP research"
+  ]
+ },
+ {
+  "id": "g06",
+  "persona": "grad",
+  "completed": [],
+  "turns": [
+   "Physics PhD student here (condensed matter). I'd like to take one or two ECE courses on semiconductor devices, ideally at the 500 level. What do you suggest?",
+   "I've had graduate quantum mechanics but no circuits or devices courses at all. Does that change your answer?",
+   "Is there anything on 2D materials specifically? That is what my group works on."
+  ]
+ },
+ {
+  "id": "g07",
+  "persona": "grad",
+  "completed": [
+   "CS 225",
+   "CS 233",
+   "CS 341",
+   "CS 374"
+  ],
+  "turns": [
+   "need 4 more credit hrs to graduate w my MCS in spring. whats an easy 4 hr CS class",
+   "i dont want anything with heavy math or proofs",
+   "do any of those have open seats right now?"
+  ]
+ },
+ {
+  "id": "g08",
+  "persona": "grad",
+  "completed": [
+   "ECE 385",
+   "ECE 391",
+   "ECE 411"
+  ],
+  "turns": [
+   "Trying to plan 2 semesters for a computer architecture focus (MS thesis). I've got 411 done from undergrad here. ECE 511 first obviously, then what?",
+   "how about ECE 512, I heard it only needs 511",
+   "Fine, put together a fall and a spring for me then, two courses each max"
+  ]
+ },
+ {
+  "id": "g09",
+  "persona": "grad",
+  "completed": [],
+  "turns": [
+   "你好,我是今年秋天入学的ECE MEng,本科学的是自动化。想往机器人方向走,有哪些课推荐?",
+   "我本科学过自动控制原理和线性代数,概率论也学过,那ECE 515可以直接上吗?",
+   "如果第一学期只选两门,你觉得选哪两门比较稳?不想GPA太难看"
+  ]
+ },
+ {
+  "id": "g10",
+  "persona": "grad",
+  "completed": [
+   "CS 225",
+   "CS 374",
+   "CS 411"
+  ],
+  "turns": [
+   "What 500-level database or data mining courses are there?",
+   "Which of those can I take right now with what I've got?",
+   "Hm actually I changed my mind, data mining isnt really my thing. Anything about information retrieval or search instead?"
+  ]
+ },
+ {
+  "id": "g11",
+  "persona": "grad",
+  "completed": [],
+  "turns": [
+   "im a stats MS student, want to take a machine learning course in CS. 441 or 446?",
+   "i know R and python but never took CS 225, will the system even let me register",
+   "what about CS 540 or 542 then, those look more like theory which im fine with"
+  ]
+ },
+ {
+  "id": "g12",
+  "persona": "grad",
+  "completed": [
+   "ECE 330",
+   "ECE 464",
+   "ECE 476"
+  ],
+  "turns": [
+   "Which graduate courses in power systems does ECE offer, and how many hours is each?",
+   "When were these last taught? I can't find a grade record for some of them.",
+   "If the ones I need aren't running, what would be a sensible substitute in control?"
+  ]
+ },
+ {
+  "id": "g13",
+  "persona": "grad",
+  "completed": [
+   "CS 225",
+   "CS 341",
+   "CS 361",
+   "CS 461"
+  ],
+  "turns": [
+   "hey so I want to do security research, taking CS 463 this sem. what should i take after",
+   "CS 562 requires 461 right? i have that one",
+   "is there anything in there about crypto specifically, not just systems security"
+  ]
+ },
+ {
+  "id": "g14",
+  "persona": "grad",
+  "completed": [],
+  "turns": [
+   "Hello! I am a first year PhD student in Bioengineering and my advisor told me to learn about MRI and image processing. Which ECE courses are relevant?",
+   "I have taken BIOE 205 and calculus through differential equations, and I can program in MATLAB. Do I have enough background for ECE 480?",
+   "And which semester is it usually taught?"
+  ]
+ },
+ {
+  "id": "g15",
+  "persona": "grad",
+  "completed": [
+   "CS 225",
+   "CS 233",
+   "CS 341"
+  ],
+  "turns": [
+   "parallel programming: CS 483, CS 484, CS 420. what's the difference",
+   "I mostly care about GPUs. work wants me to learn CUDA",
+   "would that one be enough to get into CS 508 or do i need another course in between"
+  ]
+ },
+ {
+  "id": "g16",
+  "persona": "grad",
+  "completed": [],
+  "turns": [
+   "Do I need to take the ECE qualifying exam before I register for ECE 599, and how many thesis hours can I take in a term?",
+   "OK. Separately, I'm in control and I've done ECE 486 and ECE 515. What is left at the 500 level for me?",
+   "I'd rather skip anything stochastic. Which of those would you drop?"
+  ]
+ },
+ {
+  "id": "g17",
+  "persona": "grad",
+  "completed": [
+   "CS 225",
+   "CS 173",
+   "CS 361"
+  ],
+  "turns": [
+   "我是CS的硕士,想问一下 CS 473 难不难,历年平均GPA大概多少?",
+   "我本科在国内学过算法设计与分析,没有上过 CS 374,这样能直接选473吗",
+   "算了,不想上理论课了。有没有给分好一点的4学分的课,最好跟人机交互或者可视化有关"
+  ]
+ },
+ {
+  "id": "g18",
+  "persona": "grad",
+  "completed": [
+   "ECE 342",
+   "ECE 310"
+  ],
+  "turns": [
+   "List the analog and digital IC design courses for me, 400 and 500 level please.",
+   "You should note that I already passed ECE 483, last spring, I just forgot to enter it. So am I ready for ECE 581?",
+   "Is ECE 581 offered in spring? My graduation is in May so fall is too late for me."
+  ]
+ },
+ {
+  "id": "g19",
+  "persona": "grad",
+  "completed": [],
+  "turns": [
+   "thinking about taking 5 grad classes in my first semester so I can finish the MCS in a year. bad idea?",
+   "lets say 4 then. i liked CS 225 and CS 341 equivalents in undergrad, hated anything with probability. what 4",
+   "who teaches the distributed systems one? and is there an online section"
+  ]
+ },
+ {
+  "id": "g20",
+  "persona": "grad",
+  "completed": [
+   "CS 225",
+   "CS 357",
+   "CS 361",
+   "CS 374"
+  ],
+  "turns": [
+   "I'm an aerospace PhD student working on CFD. Since CS 555 has no prerequisites, can I just sign up for it?",
+   "Would CS 450 or CS 554 be more useful for someone who writes large MPI codes?",
+   "What if I skip 450 altogether, which numerical or parallel courses are still open to me?"
+  ]
+ }
+]

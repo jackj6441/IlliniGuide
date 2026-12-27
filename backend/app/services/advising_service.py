@@ -1,6 +1,6 @@
 import json
 import os
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from time import perf_counter
 
@@ -24,9 +24,10 @@ from app.observability.tracing import current as current_span, span as trace_spa
 from app.services.advisor import Reply, respond
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext, Selection
-from app.services.advisor.language import CHINESE_NOTE, understand
+from app.services.advisor.language import CHINESE_NOTE, Turn, understand
 from app.services.advisor.topics import find_topics
 from app.services.agent import is_chinese, run_agent, to_chinese, to_english
+from app.services.agent.course_history import courses_taken
 from app.services.agent.toolbox import Toolbox
 from app.services.answer_synthesis import MODE_EVIDENCE_ONLY, MODE_LLM, build_answer, stream_answer
 from app.services.citations import citations_from_results
@@ -104,7 +105,8 @@ async def _prepare_agent_chat(
     asked = request
     if is_chinese(request.message) and (english := await to_english(client, request.message, collector)):
         asked = request.model_copy(update={"message": english})
-    (plan, results, reply), box = await run_in_threadpool(_draft, db_session, asked, collector)
+    taken = await _courses_taken(request, asked, db_session, client, collector)
+    (plan, results, reply), box = await run_in_threadpool(_draft, db_session, asked, collector, taken)
     # Blind tests: the LLM explains better, the engine computes better.
     if not _enabled("LLM_TOOLS_ALL", "false") and reply.kind not in _LANGUAGE_KINDS:
         text = reply.text
@@ -130,6 +132,22 @@ async def _prepare_agent_chat(
     return _PreparedChat(plan, results, collector, client, started_at, context, answer.text)
 
 
+async def _courses_taken(
+    request: ChatRequest, asked: ChatRequest, db_session: Session, client: LLMClient, collector: ToolTraceCollector
+) -> dict[str, bool] | None:
+    """Which mentioned courses are completed, or None to leave it to the word rules."""
+    if not _enabled("LLM_COURSE_HISTORY", "true"):
+        return None
+    turn = await run_in_threadpool(_understand, db_session, asked)
+    # The student's own words, not the translation: that is one more chance to lose a "not".
+    return await courses_taken(client, turn, [*request.history, request.message], request.completed_courses, collector)
+
+
+def _understand(db_session: Session, request: ChatRequest, taken: Mapping[str, bool] | None = None) -> Turn:
+    shown = request.context or ConversationContext()
+    return understand(request.message, request.completed_courses, request.history, shown, load_catalog(db_session), taken)
+
+
 def _choices(message: str, reply: Reply) -> Sequence[str]:
     """The courses to pick from. "What about security, that's the one I care about"
     names a new subject, so the courses discussed before are no limit."""
@@ -139,14 +157,13 @@ def _choices(message: str, reply: Reply) -> Sequence[str]:
 
 
 def _draft(
-    db_session: Session, request: ChatRequest, collector: ToolTraceCollector
+    db_session: Session, request: ChatRequest, collector: ToolTraceCollector, taken: Mapping[str, bool] | None = None
 ) -> tuple[tuple[ToolPlan, DispatchedResults, Reply], Toolbox]:
     catalog = load_catalog(db_session)
-    shown = request.context or ConversationContext()
-    done = understand(request.message, request.completed_courses, request.history, shown, catalog).done
-    drafted, _ = _ask_advisor(db_session, request, collector, EvidenceOnlyClient())
+    done = _understand(db_session, request, taken).done
+    drafted, _ = _ask_advisor(db_session, request, collector, EvidenceOnlyClient(), taken)
     if drafted is None:
-        reply = Reply("clarify", "I'm not sure what you'd like to know. Name a course or tell me your goal.", [], shown)
+        reply = Reply("clarify", "I'm not sure what you'd like to know. Name a course or tell me your goal.", [], request.context or ConversationContext())
         drafted = (ToolPlan("course_qa", [], None, request.completed_courses, [], []), DispatchedResults(), reply)
     db_session.close()
     return drafted, Toolbox(catalog, done)
@@ -178,6 +195,7 @@ def _ask_advisor(
     request: ChatRequest,
     collector: ToolTraceCollector,
     client: LLMClient,
+    taken: Mapping[str, bool] | None = None,
 ) -> tuple[tuple[ToolPlan, DispatchedResults, Reply] | None, str]:
     """Try the conversation engine; also return the question, tidied. A
     failure falls back to the tool pipeline."""
@@ -185,7 +203,7 @@ def _ask_advisor(
         return None, request.message
     try:
         reply, question = respond(
-            db_session, request.message, request.completed_courses, request.history, request.context
+            db_session, request.message, request.completed_courses, request.history, request.context, taken
         )
         # A real LLM writes a better answer to a first question about facts:
         # the tools find the evidence and the model explains it.

@@ -29,6 +29,7 @@ A self-hosted LLM (Qwen3-14B-AWQ on vLLM) understands the question and explains 
 
 ```text
 question (Chinese: translated to English first, ids and numbers checked)
+  -> which of the courses mentioned so far are completed (JSON schema, one short call)
   -> rules engine answer and the kind of question
   -> plan / list / count / eligibility: show it (translated back if needed), done
   -> meaning, comparison, choice, not understood:
@@ -44,10 +45,11 @@ question (Chinese: translated to English first, ids and numbers checked)
 | `services/agent/toolbox.py` | 6 个工具：参数用 Pydantic 定义，返回短文本，参数错误也返回文本让模型重试 |
 | `services/agent/loop.py` | 提示词、工具循环、重写一次、放弃 |
 | `services/agent/grounding.py` | 可以精确检查的说法：课号、课名、GPA、先修关系、“你现在能上” |
+| `services/agent/course_history.py` | 提到过的每门课：修过、正在修、没修；课由代码找出，模型只选状态 |
 | `services/agent/translate.py` | 中英互译；课号、数字有任何不同就弃用译文 |
 | `services/llm/vllm_backend.py` 的 `chat()` | OpenAI 格式的 function calling |
 
-开关：`LLM_TOOLS=true`（默认关）、`LLM_TOOLS_ALL`（所有问题都交给 LLM，用来做对照）、`LLM_THINKING`、`LLM_TOOLS_DRAFT`。
+开关：`LLM_TOOLS=true`（默认关）、`LLM_TOOLS_ALL`（所有问题都交给 LLM，用来做对照）、`LLM_THINKING`、`LLM_TOOLS_DRAFT`、`LLM_COURSE_HISTORY`（默认开；关掉就用词语规则判断修过哪些课）。
 vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3`。
 
 ## 3. 关键取舍
@@ -127,6 +129,8 @@ vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-par
 上面四条是同一个问题：**工具悄悄藏了东西，然后说“没有”，模型只能照说。** 所以现在的规则是，搜索去掉任何东西都要说出来。把录下的 706 次搜索重放一遍，回答“没有匹配的课”的从 15 次变成 0 次；代价是结果平均从约 530 字符变成约 790 字符。
 
 **改完之后再盲评：+0.42 分（95% 区间 +0.23 到 +0.62）**，同样的 189 轮、同样的规则，78 轮变好，36 轮变差。低年级 +0.70，研究生 +0.33，高年级 +0.23（区间含 0，不能算变好）。要注意的是，这些错误就是在这批题上找到的，所以它证明的是“找到的错误修好了”，不是“新问题也答得更好”；后者要用没看过的题测。数据：`artifacts/advisor_eval/20261227-tools-say-what-they-hide/`。
+
+**后来用 180 轮没人看过的题测了：总体持平，+0.02 分（95% 区间 −0.19 到 +0.23）；低年级反而变差，−0.39（−0.73 到 −0.08）。** 高年级 +0.30、研究生 +0.14，区间都含 0。也就是说，+0.42 完全没有带到新题上：修好的是那批题里的错，不是回答问题的能力。以后只引用新题上的数字。数据：`artifacts/advisor_eval/20261227-unseen/`。
 
 盲评也抓到一处新的退步：学生要“均分 3.5 以上”，回答的标题写着“超过 3.5”，下面却列了 3.43 和 3.40 的课。工具给的数字是对的，是模型自己放错了。现在代码会核对：标题写了 GPA 界限，列出的课就必须满足。在 1,134 条历史回答上它只触发 3 次，三次都对。
 

@@ -1,0 +1,482 @@
+[
+ {
+  "id": "g01",
+  "turn": 1,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says CS 441 also needs linear algebra (it does not) and that CS 225 requires CS 124 (it requires CS 126/128 or ECE 220 plus discrete math)"
+ },
+ {
+  "id": "g01",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g01",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "Puts CS 483 in the fall before CS 225, but CS 483 itself requires CS 225 or ECE 220",
+  "B_error": ""
+ },
+ {
+  "id": "g02",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g02",
+  "turn": 2,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Calls ECE 493 a special topics course with varying content; it is Advanced Engineering Math with fixed content"
+ },
+ {
+  "id": "g02",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g03",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g03",
+  "turn": 2,
+  "A": 3,
+  "B": 5,
+  "A_error": "CS 423 GPA of 3.89 was Spring 2025, not Fall 2025 (Fall 2025 was 3.67)",
+  "B_error": ""
+ },
+ {
+  "id": "g03",
+  "turn": 3,
+  "A": 1,
+  "B": 4,
+  "A_error": "Recommends CS 431, not one of the three; invents that the student wanted to avoid distributed systems; claims no project work although CS 431 has a robot-car lab",
+  "B_error": "Says CS 423 and CS 438 have no overlapping prerequisites; both take CS 241/341 or ECE 391 (minor)"
+ },
+ {
+  "id": "g04",
+  "turn": 1,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says ECE 110 is the only course the student can take, ignoring the stated background; misses ECE 210 as the Signals and Systems match",
+  "B_error": ""
+ },
+ {
+  "id": "g04",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says no 500-level signal processing course is open; the ECE 551 prerequisites it lists are the ones the student has equivalents for",
+  "B_error": "Says no 500-level signal processing course is open; DSP and probability equivalents meet the ECE 551 prerequisites (ECE 310, ECE 313)"
+ },
+ {
+  "id": "g04",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "Offers ECE 544 as a first course although it expects a 500-level prerequisite or co-requisite",
+  "B_error": "Says ECE 448 requires ECE 310 and ECE 313; it requires CS 225 and a probability course. Only one course given instead of three"
+ },
+ {
+  "id": "g05",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "Asserts the student is an undergraduate; never stated",
+  "B_error": "Asserts the student is an undergraduate; never stated"
+ },
+ {
+  "id": "g05",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Opens with Yes although CS 547 and CS 444 are different courses",
+  "B_error": "Opens with Yes although CS 547 and CS 444 are different courses; repeats the undergraduate assumption"
+ },
+ {
+  "id": "g05",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g06",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g06",
+  "turn": 2,
+  "A": 3,
+  "B": 4,
+  "A_error": "Says no 500-level semiconductor device course can be taken now, while recommending ECE 535, which is one",
+  "B_error": ""
+ },
+ {
+  "id": "g06",
+  "turn": 3,
+  "A": 5,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Does not name ECE 538 (2D Material Electronics and Photonics); garbled reply about the ECE 535 text"
+ },
+ {
+  "id": "g07",
+  "turn": 1,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": "Offers CS 416 for spring; it has only summer grade records"
+ },
+ {
+  "id": "g07",
+  "turn": 2,
+  "A": 3,
+  "B": 1,
+  "A_error": "CS 416 has only summer grade records, but the student needs spring",
+  "B_error": "Says CS 475 avoids heavy math or proofs; it is automata, computability and complexity theory"
+ },
+ {
+  "id": "g07",
+  "turn": 3,
+  "A": 1,
+  "B": 3,
+  "A_error": "States that CS 410, 416 and 467 have no open seats; there is no seat data",
+  "B_error": ""
+ },
+ {
+  "id": "g08",
+  "turn": 1,
+  "A": 2,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g08",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "Calls CS 426 Computer Systems; it is Compiler Construction. Says only ECE 511 is required, then adds CS 426",
+  "B_error": "Says the student already completed ECE 511; only ECE 411 is completed"
+ },
+ {
+  "id": "g08",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Puts CS 426 and ECE 512 in the same term although CS 426 is a prerequisite of ECE 512; invents a credit limit",
+  "B_error": ""
+ },
+ {
+  "id": "g09",
+  "turn": 1,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says ECE 586 has no required prerequisites; it expects a 500-level prerequisite or co-requisite. English reply to a Chinese question, no robotics course named"
+ },
+ {
+  "id": "g09",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Says the student completed ECE 486; the student took a possible equivalent elsewhere"
+ },
+ {
+  "id": "g09",
+  "turn": 3,
+  "A": 1,
+  "B": 2,
+  "A_error": "Tells a graduate student to start with ECE 110 and PHYS 212",
+  "B_error": ""
+ },
+ {
+  "id": "g10",
+  "turn": 1,
+  "A": 3,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g10",
+  "turn": 2,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g10",
+  "turn": 3,
+  "A": 5,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Says CS 410 is offered in summer; grade records show only fall and spring (minor)"
+ },
+ {
+  "id": "g11",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g11",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g11",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g12",
+  "turn": 1,
+  "A": 1,
+  "B": 3,
+  "A_error": "Says ECE 431 is the only graduate-level power course; ECE 530, 568, 573, 576 and 588 exist",
+  "B_error": ""
+ },
+ {
+  "id": "g12",
+  "turn": 2,
+  "A": 3,
+  "B": 4,
+  "A_error": "Says the other courses have no grade records, but ECE 431, the course it had named, has records through Spring 2026",
+  "B_error": ""
+ },
+ {
+  "id": "g12",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g13",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g13",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g13",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says no course focuses on cryptography; CS 407 and CS 507 do (it named CS 507 itself in turn 1)",
+  "B_error": "Says CS 478 is the only cryptography match; CS 407 and CS 507 are cryptography courses"
+ },
+ {
+  "id": "g14",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "Lists CS 361 as meeting the ECE 418 probability requirement; the options are ECE 313, STAT 400, IE 300, MATH 461 (minor)",
+  "B_error": ""
+ },
+ {
+  "id": "g14",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says nothing is listed for ECE 480; ECE 310 is listed as recommended",
+  "B_error": "Says nothing is listed for ECE 480; ECE 310 is listed as recommended"
+ },
+ {
+  "id": "g14",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "Says ECE 480 has been running since 2023; the only grade record is Spring 2026",
+  "B_error": ""
+ },
+ {
+  "id": "g15",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g15",
+  "turn": 2,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g15",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Answers about CS 420 although the student meant CS 483 / ECE 408, which itself satisfies CS 508",
+  "B_error": "Answers about CS 420 although the student meant CS 483 / ECE 408, which itself satisfies CS 508"
+ },
+ {
+  "id": "g16",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "States flatly that no qualifying exam is needed; the data has no degree rules",
+  "B_error": "States flatly that no qualifying exam is needed; the data has no degree rules"
+ },
+ {
+  "id": "g16",
+  "turn": 2,
+  "A": 1,
+  "B": 3,
+  "A_error": "Excludes control courses although the student is in control; ECE 517, 553 and 557 are open. ECE 544 and 559 expect a 500-level prerequisite or co-requisite",
+  "B_error": "Says ECE 586 has no prerequisites; it expects a 500-level prerequisite or co-requisite"
+ },
+ {
+  "id": "g16",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g17",
+  "turn": 1,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g17",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says the student already completed CS 473"
+ },
+ {
+  "id": "g17",
+  "turn": 3,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g18",
+  "turn": 1,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g18",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g18",
+  "turn": 3,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Suggests taking it in the upcoming fall although the student graduates in May"
+ },
+ {
+  "id": "g19",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g19",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g19",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Says CS 425 is typically in person with occasional online options; the data has nothing on this"
+ },
+ {
+  "id": "g20",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "g20",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says CS 450 is more useful than CS 554 for large MPI codes; CS 554 is the parallel numerical algorithms course",
+  "B_error": "Says CS 450 is more useful than CS 554 for large MPI codes; CS 554 is the parallel numerical algorithms course"
+ },
+ {
+  "id": "g20",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "Says CS 420 requires CS 361 and CS 374; it requires only CS 225",
+  "B_error": ""
+ }
+]

@@ -12,7 +12,7 @@ intent is then tried.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 
 from sqlalchemy.orm import Session
@@ -64,6 +64,7 @@ def respond(
     completed: Sequence[str] = (),
     history: Sequence[str] = (),
     context: ConversationContext | None = None,
+    taken: Mapping[str, bool] | None = None,
 ) -> tuple[Reply | None, str]:
     """The reply, if this engine has one, and the tidied question."""
     if context is None and history:
@@ -74,7 +75,7 @@ def respond(
             if len(named) >= 2:
                 break
         context = ConversationContext(courses=named[:8])
-    turn = understand(message, completed, history, context or ConversationContext(), load_catalog(session))
+    turn = understand(message, completed, history, context or ConversationContext(), load_catalog(session), taken)
     if context and not context.courses and not turn.named and turn.points_back:
         return None, turn.text  # "those", from a client that didn't say which
     reply = _answer(session, turn)

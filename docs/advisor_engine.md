@@ -144,3 +144,22 @@ top-3 有用，因为第一个意图答不了时（例如没有可比较的课�
 | 新规则 | 49 | 67/181 | 2/102 |
 
 这组句子只在规则定稿后测过一次。写规则时用的另外 80 句是 41 → 68，明显更高，所以那个数不能当成真实水平。**仍有 31/80 句判错，多数是漏记**；页面上可以直接填写修过的课，那条路径不受影响。数据：`backend/evaluation/course_history_cases.v1.json`。
+
+### 有 LLM 时，让它来判断
+
+状态：**Implemented**，只用于 `LLM_TOOLS=true` 的路径；公开网站没有 GPU，仍用上面的规则。代码：`services/agent/course_history.py`。
+
+分工是关键：**代码找出提到了哪些课，模型只给每门课选一个状态**（修过、正在修、没修）。请求带一个 JSON schema，key 就是这几门课，值只有三种，vLLM 用 structured output 保证输出符合它。所以模型可能判断错，但不可能编出一门课、漏掉一门或换个格式。回答不可用时退回规则；学生在页面上填的列表始终优先。
+
+| 整段判对（Qwen3-14B-AWQ，vLLM 0.35） | 规则 | LLM |
+|---|---:|---:|
+| 80 句，规则定稿后才测 | 49 | **77** |
+| 60 段对话，每段 2–5 句，代码定稿后才写 | 43 | **57** |
+| 其中：修过但漏掉 | 17/78 | 1/78 |
+| 其中：没修却当成修过 | 5/131 | 3/131 |
+
+- **代价：** 每次提问多一次短调用，p50 约 0.7–0.9 秒，同时 8 个请求时 1.0–1.3 秒。整个回答的 p50 约 7 秒。
+- **试过更短的格式**（每门课一个编号加一个字母，如 `1c 2n`）：p50 降到 0.29–0.37 秒，但第一组从 77 降到 73。差 4 句可能只是巧合，另一组两种格式一样（73/80）；既然没有证据说它一样准，就用 JSON。
+- 题目和标签都由 LLM 写，没有人工复核。数据：`course_history_cases.v1.json`、`course_history_conversations.v1.json`；重现：`python -m scripts.course_history_eval`。
+
+> "Code finds the courses and the model only labels them. The JSON schema makes an invented course impossible, so the only error left is a wrong label, and that I can measure."
