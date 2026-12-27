@@ -9,9 +9,10 @@ Qwen3-14B-AWQ stores its weights in 4 bits, but vLLM multiplies them in 16 bits.
 - **Speed:** at 0.3 sessions/s, turns within 15 s go from 28% with the deployed vLLM 0.19.1 to 92% (+64 ± 11 points; a second run gave 91%), and the median turn from 22.5 to 8.6 s. At 0.25 sessions/s: 77 to 98%.
 - **Why so much:** the deployed setup is past its limit at that load, FP8 just below its own. At half the load (0.15) both answer 99–100% in time and FP8 only shortens the median turn by 2.4 ± 1.1 s (6.7 to 4.3 s). At 0.35 FP8 breaks down too: 25, 96 and 4% in three runs.
 - **Quality:** FP8 changes answers but does not make them worse where I can measure it. 1,319 GSM8K questions, compared one by one: 95.3% right before, 95.5% after (+0.2 ± 0.7 points). 60 labelled tool calls: the same number right. It does choose another tool in 7–8% of about 130 recorded tool calls. INT8 decodes as fast but has the slower prefill (230 against 208 ms for 750 tokens), so I prefer FP8; its −0.7 ± 0.9 points on GSM8K are not a clear loss.
+- **Course advice:** no relevant loss. Blind LLM judges scored 189 turns twice: -0.05 points of 5 (95% interval -0.16 to +0.06), with the limit of -0.25 fixed before the runs. The judges are not students or advisors.
 - **Which part helps:** the new kernels alone (16-bit) make decoding 29% faster for one stream and prefill 8% *slower*, and move the replay by +5 ± 4 points at 0.3 sessions/s (same version, same speculation). Rounding to FP8 is what makes prefill 14% faster and carries the load.
 - **What it needs:** vLLM 0.35.0 with an open upstream fix ([PR 68304](https://github.com/vllm-project/vllm/pull/68304), not mine): without it the AWQ weights stay in memory twice and the model does not fit this slice.
-- **Not deployed:** it waits for that fix to be in a release. GSM8K says nothing about course advice, and all of this is one model on one GPU slice.
+- **Not deployed:** it waits for that fix to be in a release; vLLM 0.36.0 does not have it. All of this is one model on one GPU slice.
 
 ## 1. 为什么可能更快
 
@@ -108,7 +109,20 @@ FP8 会舍入，所以**一定**改变一些答案。要问的是有没有变差
 | 配对差，百分点 | +0.1 ± 0.1 | **+0.2 ± 0.7** | −0.7 ± 0.9 |
 
 - 逐题配对，再用精确 McNemar 检验：只有**结果不同**的题才带信息。FP8 的区间排除了超过约 0.5 点的下降；60 道标注题只能发现大的损坏。
-- 数学题的意义是“模型的能力有没有被破坏”，**不是**“选课建议有没有变差”。
+- 数学题的意义是“模型的能力有没有被破坏”，**不是**“选课建议有没有变差”。后者另外测了：
+
+**选课建议：没有明显变差。** 70 段学生对话、189 轮，两种设置各答两遍，每轮由两位 LLM 评委盲评（A/B 顺序相反）。
+
+| FP8 减 16-bit，满分 5 分 | 第一轮 | 第二轮 | 两轮合并 |
+|---|---:|---:|---:|
+| 全部 189 轮 | −0.07 | −0.03 | **−0.05（−0.16 到 +0.06）** |
+| 研究生 62 轮 | **−0.28（−0.59 到 −0.03）** | +0.07（−0.13 到 +0.27） | −0.10（−0.30 到 +0.07） |
+
+- 标准在运行前提交：区间要全部高于 −0.25，大约等于 LLM 比规则引擎多出来的分数。
+- 第一轮里研究生组看起来变差。那是看到结果后才分的组，所以先提交第二轮的标准再复测，结果没有重现。
+- 局限：评委是 LLM，不是学生或导师；很小的损失（0.16 分以内）排除不了。数据和做法：[advice_quality.md](../artifacts/linear_kernels/advice_quality.md)。
+
+English interview phrase: "A subgroup looked worse after the first round. I had not planned to look at it, so I committed a criterion and ran it again on fresh answers. It did not come back."
 
 ## 5. 0.35.0 的显存问题
 
@@ -116,14 +130,14 @@ FP8 会舍入，所以**一定**改变一些答案。要问的是有没有变差
 
 ## 6. 决定
 
-**现在不部署。** 线上 0.19.1 没有这条路径；0.35.0 要打一个未合并的补丁。它进入正式版本后：
+**现在不部署。** 线上 0.19.1 没有这条路径；0.35.0 要打一个未合并的补丁，0.36.0 也还没有它（同一个补丁能直接打上，但没有在 0.36.0 上运行过）。它进入正式版本后：
 
 1. 用 [vllm_upgrade.md](vllm_upgrade.md) 第 5 节的清单升级，参数加 `--quantization humming`，环境变量加 `VLLM_HUMMING_INPUT_QUANT_CONFIG='{"dtype":"float8_e4m3"}'`。
 2. 用 canary 先给 5% 的流量（[router.md](router.md) 第 7 节）。
 
 这也修正了 vllm_upgrade.md 的结论“0.35.0 更慢，所以不升”：那只对默认的 kernel 成立。
 
-**没有回答的问题：** 同样的权重和 FP16，Humming 单路为什么比 Machete 快 29%；FP8 对选课建议本身的质量有没有影响；换一块整卡或另一个模型会怎样。
+**没有回答的问题：** 同样的权重和 FP16，Humming 单路为什么比 Machete 快 29%；换一块整卡或另一个模型会怎样。
 
 ## 7. 重现
 

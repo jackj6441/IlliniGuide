@@ -1,0 +1,506 @@
+[
+ {
+  "id": "a01",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a01",
+  "turn": 2,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "calls MATH 285 Calculus I and MATH 286 Calculus II; both are differential equations courses"
+ },
+ {
+  "id": "a01",
+  "turn": 3,
+  "A": 2,
+  "B": 4,
+  "A_error": "builds the plan on ECE 120 and ECE 310 instead of ECE 210; ECE 551 also needs ECE 313, ECE 418 needs MATH 415",
+  "B_error": ""
+ },
+ {
+  "id": "a02",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "says 3.46 is slightly below a B+ (3.3); it is above",
+  "B_error": "says 3.46 is slightly below a B+ (3.3); it is above"
+ },
+ {
+  "id": "a02",
+  "turn": 2,
+  "A": 2,
+  "B": 1,
+  "A_error": "says MATH 221 satisfies the discrete math requirement of CS 225; it does not, CS 173 (or similar) is needed; CS 225 is not reachable in the following semester",
+  "B_error": "says CS 128 and MATH 221 are the prerequisites of CS 225; discrete math (CS 173) is missing"
+ },
+ {
+  "id": "a02",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "says CS 128 is 4 hours; it is 3",
+  "B_error": "says CS 128 has no prerequisites; it needs CS 124 or CS 125"
+ },
+ {
+  "id": "a02",
+  "turn": 4,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a03",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a03",
+  "turn": 2,
+  "A": 1,
+  "B": 2,
+  "A_error": "presents ECE 480 (MRI) as the low-math course to start with; ECE 310 is recommended and the description names mathematical principles",
+  "B_error": "presents CS 475 (automata theory, needs CS 374) as the course with less math"
+ },
+ {
+  "id": "a03",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "presents ECE 495 as open to a beginner with no prerequisites; ECE 487 is recommended, it is an upper-level laser lab",
+  "B_error": "presents ECE 495 as open to a beginner with no prerequisites; ECE 487 is recommended, it is an upper-level laser lab"
+ },
+ {
+  "id": "a04",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a04",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a04",
+  "turn": 3,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a05",
+  "turn": 1,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a05",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": "says approval is needed for ECE 220; majors in CE/EE need none"
+ },
+ {
+  "id": "a05",
+  "turn": 3,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a06",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a06",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a06",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "calls MATH 221 Calculus II; it is Calculus I",
+  "B_error": "calls MATH 220/221 second-semester calculus (they are Calculus I); omits that both courses need CS 124"
+ },
+ {
+  "id": "a07",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a07",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a07",
+  "turn": 3,
+  "A": 3,
+  "B": 1,
+  "A_error": "",
+  "B_error": "offers CS 210 as takeable now; it needs CS 225 and junior standing. CS 211 and CS 410 also need CS 225"
+ },
+ {
+  "id": "a08",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a08",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "presents ECE 495 as open to a beginner with no prerequisites; ECE 487 is recommended, it is an upper-level laser lab",
+  "B_error": "presents ECE 495 as open to a beginner with no prerequisites; ECE 487 is recommended, it is an upper-level laser lab"
+ },
+ {
+  "id": "a08",
+  "turn": 3,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a08",
+  "turn": 4,
+  "A": 1,
+  "B": 1,
+  "A_error": "takes ECE 487 as the second course it named; that was ECE 495. Says ECE 495 is open to all without the recommended ECE 487",
+  "B_error": "takes ECE 487 as the second course it named; that was ECE 495. Says ECE 495 is open to all without the recommended ECE 487"
+ },
+ {
+  "id": "a09",
+  "turn": 1,
+  "A": 3,
+  "B": 2,
+  "A_error": "says CS 101 has no prerequisites; it needs calculus (MATH 220/221/231/241)",
+  "B_error": ""
+ },
+ {
+  "id": "a09",
+  "turn": 2,
+  "A": 3,
+  "B": 1,
+  "A_error": "presents ECE 495 and ECE 480 as open with no prerequisites; ECE 487 and ECE 310 are recommended",
+  "B_error": ""
+ },
+ {
+  "id": "a09",
+  "turn": 3,
+  "A": 3,
+  "B": 1,
+  "A_error": "",
+  "B_error": "says ECE 342 can be taken in the same semester as ECE 464; it must come before, and it needs ECE 210"
+ },
+ {
+  "id": "a09",
+  "turn": 4,
+  "A": 2,
+  "B": 1,
+  "A_error": "says no course is as easy as ECE 210 (2.69), then lists easier ones; ECE 210 has the lowest average in the data; suggests ECE 205, which gives no credit to EE/CE majors",
+  "B_error": "says no course but ECE 464 matches and to take ECE 342 next semester; ECE 342 needs ECE 210, not completed, and nearly every course has a higher average than ECE 210"
+ },
+ {
+  "id": "a10",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a10",
+  "turn": 2,
+  "A": 2,
+  "B": 4,
+  "A_error": "says CS 126 or ECE 220 is needed for CS 225 besides CS 128; any one of the three is enough",
+  "B_error": ""
+ },
+ {
+  "id": "a10",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "lists CS 434 as takeable now (needs ECE 391, CS 341 or ECE 310); says CS 102 requires math, it has no prerequisites",
+  "B_error": ""
+ },
+ {
+  "id": "a11",
+  "turn": 1,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a11",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a11",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "says CS 558 has no strict prerequisites; they are set per topic, and it is a graduate course",
+  "B_error": "says CS 558 has no strict prerequisites listed; they are set per topic"
+ },
+ {
+  "id": "a12",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a12",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a12",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "claims CS 225 was moved later; the plan is unchanged",
+  "B_error": "claims CS 225 was moved later; the plan is unchanged"
+ },
+ {
+  "id": "a13",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "a13",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h01",
+  "turn": 1,
+  "A": 3,
+  "B": 4,
+  "A_error": "says 3.21 is slightly below a B; it is above (B = 3.0)",
+  "B_error": ""
+ },
+ {
+  "id": "h01",
+  "turn": 2,
+  "A": 1,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h01",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h02",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "says the student already completed ECE 220; they have not",
+  "B_error": "says ECE 220 is graded higher than 95% of courses; about 96% of courses have a higher average than ECE 220"
+ },
+ {
+  "id": "h02",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "says the student already completed ECE 220; they have not",
+  "B_error": "says ECE 220 is graded higher than 95% of courses; about 96% of courses have a higher average than ECE 220"
+ },
+ {
+  "id": "h02",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h03",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "says MATH 221 satisfies the discrete math requirement of CS 225; it does not, CS 173 (or similar) is needed",
+  "B_error": "says MATH 221 satisfies the discrete math requirement of CS 225; it does not, CS 173 (or similar) is needed"
+ },
+ {
+  "id": "h03",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h03",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "offers CS 571 as the discrete math course; it is a graduate course and not accepted for CS 225",
+  "B_error": ""
+ },
+ {
+  "id": "h04",
+  "turn": 1,
+  "A": 3,
+  "B": 2,
+  "A_error": "says no course matches; CS 124 and CS 107 need no calculus",
+  "B_error": "says no course matches; CS 124 and CS 107 need no calculus"
+ },
+ {
+  "id": "h04",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "offers ECE 110 as the coding class; it is an electronics course",
+  "B_error": "offers ECE 110 as the coding class; it is an electronics course"
+ },
+ {
+  "id": "h04",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "calls CS 265 and CS 266 directly CS-focused; they are about innovation history and communities",
+  "B_error": "offers CS 265 and CS 266 as coding classes; they are about innovation history and communities"
+ },
+ {
+  "id": "h05",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h05",
+  "turn": 2,
+  "A": 3,
+  "B": 1,
+  "A_error": "offers ECE 205 as a good option without saying that EE/CE majors get no credit for it (course description)",
+  "B_error": "says yes, ECE 205 can replace ECE 210; EE/CE majors get no credit for it and ECE 310/342/330 need ECE 210. Says ECE 205 is not offered in summer; it has grades for summer 2025 and 2026"
+ },
+ {
+  "id": "h05",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "lists ECE 340 and ECE 414 as locked; both accept ECE 205",
+  "B_error": "says ECE 205 locks out ECE 340, ECE 333 and ECE 414; all accept ECE 205. The locked ones (ECE 310, 342, 330) are missing"
+ },
+ {
+  "id": "h06",
+  "turn": 1,
+  "A": 2,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h06",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "calls Spring 2026 (3.18) the better bet although Fall 2025 is 3.22",
+  "B_error": "calls Spring 2026 (3.18) the highest average although Fall 2025 is 3.22"
+ },
+ {
+  "id": "h07",
+  "turn": 1,
+  "A": 1,
+  "B": 1,
+  "A_error": "says ECE 120 meets the prerequisite of CS 225; it needs CS 128 or ECE 220, and discrete math",
+  "B_error": "says CS 225, CS 415 and CS 431 fit the current background; none is open after ECE 110 and ECE 120"
+ },
+ {
+  "id": "h07",
+  "turn": 2,
+  "A": 1,
+  "B": 1,
+  "A_error": "says CS 225 can be taken now; it needs CS 128 or ECE 220, and discrete math",
+  "B_error": "says CS 225, CS 415 and CS 431 fit the current background; none is open after ECE 110 and ECE 120"
+ },
+ {
+  "id": "h07",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "says CS 225 fits the current background; prerequisites are not met",
+  "B_error": "says ECE 220 was below 3.0 in spring 2024 and spring 2025; they were 3.00 and 3.12"
+ },
+ {
+  "id": "h08",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "h08",
+  "turn": 2,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ }
+]
