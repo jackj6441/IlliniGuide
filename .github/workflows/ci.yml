@@ -89,7 +89,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install torch==2.10.0 pytest numpy --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
-      - run: python -m pytest -q kernels/test_fuse.py
+      - run: python -m pytest -q kernels
 
   # The Lambda package must build and serve from a clean checkout.
   serverless:
