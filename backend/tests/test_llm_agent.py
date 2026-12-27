@@ -182,6 +182,11 @@ def test_schemas_are_openai_functions():
         ("**ECE 220** is a prerequisite for **ECE 391**.", None),
         ("**ECE 391** is a prerequisite for **ECE 470**.", "not a listed prerequisite of ECE 470"),
         ("**ECE 391** is not a prerequisite for **ECE 470**.", None),
+        # Correct sentences of the model that were rejected: only the list right after "for" is claimed.
+        ("**CS 173** is a prerequisite for **CS 225**, and you need to complete **CS 173** first.", None),
+        ("Take **CS 173** to satisfy the prerequisites for **CS 225**, which is a prerequisite for **ECE 470**.", None),
+        ("You can take **CS 225** if you have the prerequisites for **CS 225** (which you do, with **CS 173**).", None),
+        ("**ECE 391** is a prerequisite for both **ECE 411** and **ECE 470**.", "not a listed prerequisite of ECE 470"),
         ("You can take **CS 421** now.", "can't take CS 421 yet"),
         ("You should take **CS 421** next semester.", "can't take CS 421 yet"),
         ("You should take **ECE 391** next semester.", None),

@@ -31,7 +31,8 @@ _LIMIT = re.compile(r"\b(?:above|below|under|over|between|at least|at most)\b", 
 _COMPLETED = re.compile(r"\byou(?:'ve| have) (?:already )?(?:completed|taken|finished|passed) it\b|\byou (?:already )?(?:completed|took|finished|passed) it\b", re.I)
 _OTHER_NUMBER = re.compile(r"(?<![\d.,])[1-5]\d\d(?![\d,]|\.\d| (?:students|people))")
 _TITLE = re.compile(r"\b((?:ECE|CS) \d{3})\W{0,4}(?::|\(|–|—|-)\s*\W{0,2}([A-Z][A-Za-z&,'/ -]{5,80})")
-_PREREQ_OF = re.compile(r"\bprerequisites? (?:for|of|to)\b([^.;\n]*)", re.I)
+# Only the ids in a row are claimed: "for CS 225, which leads to ECE 391" says nothing about ECE 391.
+_PREREQ_OF = re.compile(r"\bprerequisites? (?:for|of|to) (?:both |either )?((?:ECE|CS) \d{3}(?:(?:, (?:and |or )?| and | or | ?/ ?)(?:ECE|CS) \d{3})*)", re.I)
 # "It averages 3.46, which is below a B+ (3.3)", "gentler, with 3.27 compared to 3.33".
 _MORE = "higher|above|better|gentler|kinder|easier"
 _LESS = "lower|below|worse|harder|tougher"
@@ -124,7 +125,7 @@ def _wrong_course_comparison(sentence: str, box: Toolbox) -> list[str]:
     lower = f"{first.gpa:.2f}" < f"{second.gpa:.2f}"
     if higher if match[2].lower() in _MORE.split("|") else lower:
         return []
-    return [f'"{match[2]}" is wrong: {first.course_id} averages {first.gpa:.2f} and {second.course_id} {second.gpa:.2f}']
+    return [f'"{match[2]}" is wrong: {first.course_id} averages {first.gpa:.2f} and {second.course_id} {second.gpa:.2f}; the higher average is the easier grade']
 
 
 def _wrong_topics(sentence: str, box: Toolbox) -> list[str]:
@@ -183,11 +184,12 @@ def _wrong_titles(sentence: str, box: Toolbox) -> list[str]:
 
 
 def _wrong_prerequisites(sentence: str, box: Toolbox) -> list[str]:
+    sentence = sentence.replace("*", "")
     match = _PREREQ_OF.search(sentence)
     if match is None or _NOT.search(sentence):
         return []
     before = extract_course_ids(sentence[: match.start()])
-    targets = [c for i in extract_course_ids(match.group(1)) if (c := box.catalog.get(i))]
+    targets = [c for i in extract_course_ids(match[1]) if i not in before and (c := box.catalog.get(i))]
     if len(before) != 1:
         return []
     names = box.catalog.expand(before)
