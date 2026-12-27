@@ -8,7 +8,7 @@
 #   grammar     sync, and the plugin kernels/ig_grammar_draft
 #   sync_fixed, grammar_fixed   the same two, and JSON without free whitespace: after
 #               a value the grammar then knows the next characters, too
-# K=N sets the length of a draft. ROUNDS repeats everything with new servers.
+# K=N sets the length of a draft, LIMIT the requests of a group. ROUNDS repeats everything with new servers.
 set -uo pipefail
 mkdir -p "$1"; OUT=$(realpath "$1"); shift
 VENV="${VENV:?a virtualenv with vLLM 0.35}" MODEL="${MODEL:-Qwen/Qwen3-14B-AWQ}" K="${K:-8}"
@@ -33,7 +33,7 @@ for round in ${ROUNDS:-1 2}; do for variant in ${VARIANTS:-async sync grammar sy
   for _ in $(seq 300); do curl -sf localhost:8000/health > /dev/null && break; kill -0 $server 2>/dev/null || break; sleep 2; done
   echo "== $variant $round"; grep -o "ig_grammar_draft: .*" "$log" | sort | uniq -c
   if curl -sf localhost:8000/health > /dev/null; then
-    "$VENV/bin/python" kernels/bench_grammar_draft.py http://localhost:8000 "$OUT/${variant}_$round.json" "${groups[@]}" || grep -E "Error|error" "$log" | tail -n 5
+    "$VENV/bin/python" kernels/bench_grammar_draft.py http://localhost:8000 "$OUT/${variant}_$round.json" "${groups[@]}" --limit "${LIMIT:-40}" --repeats "${REPEATS:-1}" || grep -E "Error|error" "$log" | tail -n 5
   else grep -E "Error" "$log" | tail -n 5; fi
   stop
 done; done

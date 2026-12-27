@@ -4,7 +4,11 @@
 
 A group is a file in the trace format of ``backend/scripts/agent_bench.py``. Each group is
 sent once to warm the prefix cache, which also gives the answers to compare, then timed one
-at a time and eight at a time, so what is timed is mostly the decoding.
+at a time and eight at a time.
+
+Look at ``cached`` before calling the result decoding speed: when the prompts of a group do
+not all fit in the KV cache, sending them in a circle evicts each one just before it is
+needed again, and most of the time goes to prefill. Use a smaller ``--limit`` then.
 """
 
 from __future__ import annotations
@@ -36,25 +40,28 @@ def send(url: str, model: str, request: dict) -> tuple[float, int, str]:
     return time.perf_counter() - began, answer["usage"]["completion_tokens"], json.dumps(said, ensure_ascii=False)
 
 
-def drafts(url: str) -> dict[str, float]:
+def counters(url: str) -> dict[str, float]:
     text = urllib.request.urlopen(f"{url}/metrics", timeout=30).read().decode()
-    names = ("num_drafts", "num_draft_tokens", "num_accepted_tokens")
-    return {n: sum(map(float, re.findall(rf"^vllm:spec_decode_{n}_total{{[^}}]*}} (\S+)", text, re.M))) for n in names}
+    names = ("spec_decode_num_drafts", "spec_decode_num_draft_tokens", "spec_decode_num_accepted_tokens", "prefix_cache_queries", "prefix_cache_hits")
+    return {n.removeprefix("spec_decode_"): sum(map(float, re.findall(rf"^vllm:{n}_total{{[^}}]*}} (\S+)", text, re.M))) for n in names}
 
 
 def measure(url: str, model: str, requests: list[dict], parallel: int, repeats: int) -> dict:
-    before, began = drafts(url), time.perf_counter()
+    before, began = counters(url), time.perf_counter()
     with ThreadPoolExecutor(parallel) as pool:
         rows = list(pool.map(lambda r: send(url, model, r), requests * repeats))
-    wall, after = time.perf_counter() - began, drafts(url)
+    wall, after = time.perf_counter() - began, counters(url)
     seconds = sorted(row[0] for row in rows)
     tokens = sum(row[1] for row in rows)
+    change = {n: after[n] - before[n] for n in after}
+    prompt, hits = change.pop("prefix_cache_queries"), change.pop("prefix_cache_hits")
     return {
         "p50_ms": round(1000 * median(seconds), 1), "p95_ms": round(1000 * seconds[int(0.95 * len(seconds))], 1),
         "tokens": tokens, "tokens_per_s": round(tokens / wall, 1),
         # Each token is an accepted draft or the one a step always adds.
-        "tokens_per_step": round(tokens / max(1, tokens - (after["num_accepted_tokens"] - before["num_accepted_tokens"])), 2),
-        **{n: after[n] - before[n] for n in after},
+        "tokens_per_step": round(tokens / max(1, tokens - change["num_accepted_tokens"]), 2),
+        "cached": round(hits / max(1, prompt), 2), "computed_per_request": round((prompt - hits) / len(rows)),
+        **change,
     }
 
 
