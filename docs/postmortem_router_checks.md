@@ -1,6 +1,6 @@
 # Postmortem: one client could stop all health checks
 
-Found by a code review on 2026-12-27, not by an incident. Reproduced with simulated engines, fixed the same day.
+Found by a code review on 2026-12-27, not by an incident. Reproduced with simulated engines and then with real vLLM, fixed the same day.
 
 ## What could happen
 
@@ -22,6 +22,17 @@ The pod's limit is 256 MB, so a router would have been killed after about 12,000
 ## Why
 
 The router keeps a set of open answers, so that it can end them when their replica hangs. **Nothing ever removed an answer from the set.** When a client left in the middle, its answer stayed there with a timer that had already ended. On the next hang the loop tried to move that timer, Python raised `RuntimeError`, and the loop's task ended. Nobody was waiting for that task, so nobody saw the error.
+
+## On real vLLM
+
+One vLLM 0.35.0 server (Qwen3-4B-AWQ, H200 slice) behind the router. Five clients leave in the middle of an answer. Then the engine process is frozen with `SIGSTOP` while another client reads, and later released. One run for each version ([log](../artifacts/router/health_loop_gpu/README.md)).
+
+| | Before | After |
+|---|---|---|
+| The client that was reading | Waited for its own timeout, 60 s | Got an error after 20.4 s |
+| The engine works again | Still out after 60 s, when I stopped waiting. `/live`: 200 | Back after 12.2 s |
+
+The replica would have stayed out until somebody restarted the router. With a single replica answers went on, because a router whose replicas are all out tries them anyway. With several, the recovered one would never have been used again.
 
 ## Why the tests missed it
 
