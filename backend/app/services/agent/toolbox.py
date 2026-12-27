@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -183,6 +184,7 @@ class Toolbox:
     said: str | None = None
     # UIUC courses that stand for a subject completed at another school.
     counted: dict[str, str] = field(default_factory=dict)
+    today: date = field(default_factory=date.today)
     # Everything a tool showed. The answer may only use facts from here.
     shown: dict[str, CourseFacts] = field(default_factory=dict)
 

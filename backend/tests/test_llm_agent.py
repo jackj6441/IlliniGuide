@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import date
 
 import httpx
 import pytest
@@ -679,7 +680,7 @@ def test_a_gpa_said_of_it_belongs_to_the_course_before(catalog):
     ("I can't help with registration, but the ECE advising office can.", ""),
 ])
 def test_answers_that_leave_the_student_with_nothing(catalog, text, problem):
-    box = Toolbox(catalog, [])
+    box = Toolbox(catalog, [], today=date(2026, 5, 1))
     found = "; ".join(problems_in(text, box, "CS 173 CS 225"))
     assert problem in found if problem else not found
 

@@ -12,6 +12,7 @@ import re
 
 from app.services.advisor.catalog import CourseFacts
 from app.services.advisor.phrases import LETTERS, MATH_TOPICS, math_topic, requirements
+from app.services.agent.background import next_term
 from app.services.agent.toolbox import Toolbox
 from app.services.rag.normalize import extract_course_ids
 
@@ -90,8 +91,10 @@ def problems_in(answer: str, box: Toolbox, evidence: str) -> list[str]:
         found += _wrong_topics(sentence, box)
         found += _wrong_titles(sentence, box)
         found += _wrong_prerequisites(sentence, box)
+        found += _planned_too_early(sentence, box)
+        found += _invented(sentence, ids, box)
     found += _outside_the_limit(answer, box)
-    found += _past_terms(answer, evidence)
+    found += _past_terms(answer, evidence, next_term(box.today))
     if _BARE_REFUSAL.fullmatch(answer):
         found.append("it only refuses; say what the catalog does not hold, what it does say about the course, and where the student can ask")
     if _PROMISE.search(answer):
@@ -110,7 +113,34 @@ _NO_DELAY = re.compile(
 _YOU_ARE = re.compile(r"(?<!\bif )\byou(?:['\u2019]re| are) an? (?P<who>undergrad(?:uate)?|grad(?:uate)? student|freshman|sophomore|junior|senior)\b(?! (?:who|level|course|thesis|design))", re.I)
 _BARE_REFUSAL = re.compile(r"\W*(?:(?:i['\u2019]?m |i am )?sorry\W+(?:but )?)?i (?:can['\u2019]?t|cannot|can not) (?:help|assist|answer)\b[^.!]{0,30}[.!]?\s*", re.I)
 _TERM = re.compile(r"\b(Spring|Summer|Fall) (20\d\d)\b")
-_CATALOG_TERM = (2026, 2)  # Fall 2026: the next semester a student can plan
+_SEASONS = ("Spring", "Summer", "Fall")
+_PLANS = re.compile(r"\b(?:earliest|eligible|take|taking|complet\w+|finish\w*|enroll(?:ing)?|semester \d)\b", re.I)
+_RECORDS = re.compile(r"\b(?:average\w*|GPA|offered|taught|students|grades?|you took|you completed|you finished)\b", re.I)
+_HOURS_A_WEEK = re.compile(r"\b(\d+)(?:\s*(?:-|\u2013|to)\s*(\d+))?\+? (?:hours?|hrs?)(?: of \w+)? (?:a|per|each|every) week\b", re.I)
+_TWO_MAJORS = re.compile(r"\b(?:double|dual)[- ]?(?:major\w*|degrees?)\b[^.]{0,60}\b(?:allowed|possible|permitted|common)\b|\byou can (?:double|dual)[- ]major\b", re.I)
+_UNSURE = re.compile(r"\b(?:whether|if|can['\u2019]?t|cannot|don['\u2019]?t|not|no|ask|advisor)\b", re.I)
+_LOW_SO_EASY = re.compile(r"\blow(?:er)?\b[^.;,]{0,20}\b(?:GPA|average)\b[^.;]{0,50}\b(?:easy|easier|gentler?|manageable)\b", re.I)
+
+
+def _planned_too_early(sentence: str, box: Toolbox) -> list[str]:
+    """In December: "the earliest you can take it is Fall" of the year that is ending."""
+    if not _PLANS.search(sentence) or _RECORDS.search(sentence):
+        return []
+    season, year = next_term(box.today)
+    early = [f"{s} {y}" for s, y in dict.fromkeys(_TERM.findall(sentence)) if (int(y), _SEASONS.index(s)) < (year, _SEASONS.index(season))]
+    return [f"{' and '.join(early)} can't be planned any more; the next semester is {season} {year}"] if early else []
+
+
+def _invented(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
+    """Claims about things the catalog does not hold, and one that turns a number round."""
+    found = []
+    if (hours := _HOURS_A_WEEK.search(sentence)) and not any(n in (box.said or "") for n in hours.groups() if n):
+        found.append("there is no data on hours per week; leave that number out and say so")
+    if _TWO_MAJORS.search(sentence) and not _UNSURE.search(sentence):
+        found.append("the catalog has no rules about double majors; say that an academic advisor can tell")
+    if len(set(ids)) < 2 and _LOW_SO_EASY.search(sentence) and not _HEDGED.search(sentence):
+        found.append("a low average GPA means a harder course, not an easier one")
+    return found
 
 
 def _wrong_no_delay(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
@@ -123,11 +153,11 @@ def _wrong_no_delay(sentence: str, ids: list[str], box: Toolbox) -> list[str]:
     return [f"taking {item} later does delay the courses that need it, such as {', '.join(courses)}"]
 
 
-def _past_terms(answer: str, evidence: str) -> list[str]:
+def _past_terms(answer: str, evidence: str, coming: tuple[str, int]) -> list[str]:
     """Past semesters no tool named: a plan that starts in Fall 2024."""
     known = set(_TERM.findall(evidence))
-    past = [f"{s} {y}" for s, y in dict.fromkeys(_TERM.findall(answer)) if (s, y) not in known and (int(y), ("Spring", "Summer", "Fall").index(s)) < _CATALOG_TERM]
-    return [f"{' and '.join(past)} is in the past and in no tool result; the next semester to plan is Fall 2026 or later"] if past else []
+    past = [f"{s} {y}" for s, y in dict.fromkeys(_TERM.findall(answer)) if (s, y) not in known and (int(y), _SEASONS.index(s)) < (coming[1], _SEASONS.index(coming[0]))]
+    return [f"{' and '.join(past)} is in the past and in no tool result; the next semester to plan is {coming[0]} {coming[1]}"] if past else []
 
 
 # "Courses with an average GPA over 3.5:" and then a list.

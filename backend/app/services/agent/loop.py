@@ -10,6 +10,7 @@ broken or lying model never leaves a student without a correct reply.
 from __future__ import annotations
 
 import asyncio
+import difflib
 import json
 import re
 from collections.abc import Sequence
@@ -20,6 +21,7 @@ from typing import Any, Protocol
 from app.observability.metrics import observe_agent_turn
 from app.observability.request_log import log_agent_turn, log_failure
 from app.observability.tracing import current as current_span
+from app.services.agent.background import about_policy, calendar, courses_by_name, names_of
 from app.services.agent.elsewhere import note as counted_note
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import TOOL_NAMES, Toolbox, tool_schemas
@@ -134,6 +136,8 @@ async def run_agent(
             strays = _strays(text, among, box) if rewrites and not wrong else []
             if strays:
                 wrong.append(f"the question is only about {' and '.join(among)}; leave out {', '.join(strays)}")
+            if rewrites and not wrong and _repeats(text, answers):
+                wrong.append("it repeats your last answer; the student has said something new, so say what that changes, or that it changes nothing and why")
             if not wrong:
                 ids = [i for i in dict.fromkeys(extract_course_ids(text)) if box.catalog.get(i)]
                 outcome = "accepted" if rewrites else "rewritten"
@@ -185,6 +189,10 @@ def _strays(text: str, among: Sequence[str], box: Toolbox) -> list[str]:
     return [i for i in dict.fromkeys(extract_course_ids(text)) if i not in fine and box.catalog.get(i)]
 
 
+def _repeats(text: str, answers: Sequence[str]) -> bool:
+    return bool(answers) and len(text) > 80 and difflib.SequenceMatcher(None, text, answers[-1], autojunk=False).ratio() > 0.9
+
+
 def _opening(
     box: Toolbox, question: str, history: Sequence[str], answers: Sequence[str], draft: str | None
 ) -> list[dict[str, Any]]:
@@ -196,7 +204,7 @@ def _opening(
         messages.append({"role": "user", "content": item})
         if place >= first and answers[place - first]:
             messages.append({"role": "assistant", "content": answers[place - first]})
-    known = [f"Courses the student has completed: {', '.join(box.done) or 'none given'}."]
+    known = [calendar(box.today), f"Courses the student has completed: {', '.join(box.done) or 'none given'}."]
     # Look up what is being talked about before the first model call: it saves
     # a round, and a small model with facts in front of it invents fewer.
     # The latest answer that names a course: small talk in between changes nothing.
@@ -204,6 +212,9 @@ def _opening(
     # "Any of those?" is about that answer, whatever course the draft took it for.
     refers = None if extract_course_ids(question) else _REFERS_BACK.search(question)
     named = [*(spoken if refers else ()), *(i for text in (question, draft or "", *history[-1:]) for i in extract_course_ids(text))]
+    # "The data structures course": a small model searched for that and offered CS 482.
+    by_name = courses_by_name(question)
+    named = [*by_name.values(), *named]
     facts = [box.call("course_details", {"course_ids": [i]}) for i in dict.fromkeys(named) if box.catalog.get(i)][:MAX_PREFETCH]
     if assumed := sorted(box.catalog.implied(box.done)):
         known.append(f"Assumed completed, because those require them: {', '.join(assumed)}.")
@@ -214,6 +225,10 @@ def _opening(
     if spoken:
         meant = f' "{refers[0].strip()}" in the question most likely refers to these, not to other courses.' if refers else ""
         known.append(f"Courses in your last answer, in order: {', '.join(f'{n}. {i}' for n, i in enumerate(spoken, 1))}.{meant}")
+    if by_name:
+        known.append(f"Courses the question names by subject: {', '.join(f'{name} = {item}' for name, item in by_name.items())}.")
+    if policy := about_policy(question):
+        known.append(policy)
     if draft:
         known.append(
             "A rules engine without language understanding produced this draft. Its facts are correct, but it may answer "
@@ -221,6 +236,8 @@ def _opening(
         )
     if facts:
         known.append("Catalog facts looked up for this question:\n" + "\n\n".join(facts))
+    if names := names_of("\n".join([question, *known])):
+        known.append(names)
     messages.append({"role": "user", "content": f"<notes>\n{chr(10).join(known)}\n</notes>\n\n{question}"})
     return messages
 
@@ -246,5 +263,7 @@ def _run(box: Toolbox, call: ToolCall, collector: ToolTraceCollector) -> str:
     name = call.name if call.name in TOOL_NAMES else "unknown_tool"
     with collector.time_tool(name, arguments) as span:
         result = box.call(call.name, arguments)[:MAX_TOOL_CHARS]
+        if names := names_of(result):
+            result += f"\n{names}"
         span.set_result_summary({"chars": len(result)})
     return result

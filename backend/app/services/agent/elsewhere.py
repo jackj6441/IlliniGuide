@@ -33,7 +33,7 @@ _SUBJECTS: tuple[tuple[str, str, str], ...] = (
     ("Semiconductor Devices", "ECE 340", r"semiconductors?\b|(?:solid[- ]state|microelectronic) (?:devices?|electronics)|半导体"),
     ("Control Systems", "ECE 486", r"\bcontrols?(?= (?:systems?|theory|class|course|engineering)\b|[.,;]|$)|(?:feedback|automatic|classical|modern) controls?\b|自动控制|自控|控制理论"),
 )
-_PATTERNS = tuple((name, item, re.compile(pattern, re.I)) for name, item, pattern in _SUBJECTS)
+PATTERNS = tuple((name, item, re.compile(pattern, re.I)) for name, item, pattern in _SUBJECTS)
 EQUIVALENT = {name: item for name, item, _ in _SUBJECTS}
 
 # Without one of these a subject is an interest, and asking the model costs a second.
@@ -50,7 +50,7 @@ def subjects_named(said: str) -> list[str]:
     """Subjects the student may have completed: named, next to words about having studied."""
     if not _STUDIED.search(said):
         return []
-    return [name for name, _, pattern in _PATTERNS if pattern.search(said)]
+    return [name for name, _, pattern in PATTERNS if pattern.search(said)]
 
 
 def note(counted: dict[str, str]) -> str:
