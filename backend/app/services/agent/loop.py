@@ -41,6 +41,9 @@ _REFERS_BACK = re.compile(
     re.I,
 )
 
+# A question about exactly the two or three courses of the last answer.
+_AMONG_THEM = re.compile(r"\b(?:either|which|both|neither) of (?:those|these|them|the two(?! \w))\b|\bthe other one\b|\b(?:do|did|take|took|taking|doing) both\b", re.I)
+
 SYSTEM = """You are IlliniGuide, an unofficial course advisor for UIUC ECE and CS students. You talk like a knowledgeable senior: direct, warm, concrete.
 
 How to work
@@ -94,6 +97,7 @@ async def run_agent(
     calls, outcome, started, before = 0, "error", perf_counter(), len(collector.tool_calls())
     box.said = "\n".join([*history, question])
     messages = _opening(box, question, history, answers, draft)
+    among = _courses_spoken_of(box, answers) if _AMONG_THEM.search(question) and not extract_course_ids(question) else []
     evidence = [m["content"] for m in messages[1:]]
     # Left to itself a small model answers from the first text it sees, so the
     # first turn must look something up. Small talk and the like need nothing.
@@ -125,6 +129,10 @@ async def run_agent(
                 wrong.insert(0, f"the student chooses between {' and '.join(choices)}; start with one of those, not {first}")
             if "<tool_call>" in text:  # the server parses no calls when the tools are closed
                 wrong.insert(0, "it was a tool call written as text; answer in words from the facts you have")
+            # Worth one rewrite, but true facts about another course are no reason to give up.
+            strays = _strays(text, among, box) if rewrites and not wrong else []
+            if strays:
+                wrong.append(f"the question is only about {' and '.join(among)}; leave out {', '.join(strays)}")
             if not wrong:
                 ids = [i for i in dict.fromkeys(extract_course_ids(text)) if box.catalog.get(i)]
                 outcome = "accepted" if rewrites else "rewritten"
@@ -162,6 +170,20 @@ async def run_agent(
     return None
 
 
+def _courses_spoken_of(box: Toolbox, answers: Sequence[str]) -> list[str]:
+    return next((found for text in reversed(answers) if (found := [i for i in extract_course_ids(text) if box.catalog.get(i)])), [])[:MAX_PREFETCH]
+
+
+def _strays(text: str, among: Sequence[str], box: Toolbox) -> list[str]:
+    """Courses an answer brings in although the student asked about ``among``. Their prerequisites are fine."""
+    courses = [box.catalog.get(i) for i in among]
+    # After an answer about one course, "both" and "the other one" mean something said earlier.
+    if len({min([c.course_id, *c.aliases]) for c in courses if c}) not in (2, 3):
+        return []
+    fine = box.catalog.expand([*among, *(i for c in courses if c for clause in c.clauses for i in clause.course_ids())]) | box.done_set
+    return [i for i in dict.fromkeys(extract_course_ids(text)) if i not in fine and box.catalog.get(i)]
+
+
 def _opening(
     box: Toolbox, question: str, history: Sequence[str], answers: Sequence[str], draft: str | None
 ) -> list[dict[str, Any]]:
@@ -177,7 +199,7 @@ def _opening(
     # Look up what is being talked about before the first model call: it saves
     # a round, and a small model with facts in front of it invents fewer.
     # The latest answer that names a course: small talk in between changes nothing.
-    spoken = next((found for text in reversed(answers) if (found := [i for i in extract_course_ids(text) if box.catalog.get(i)])), [])[:MAX_PREFETCH]
+    spoken = _courses_spoken_of(box, answers)
     # "Any of those?" is about that answer, whatever course the draft took it for.
     refers = None if extract_course_ids(question) else _REFERS_BACK.search(question)
     named = [*(spoken if refers else ()), *(i for text in (question, draft or "", *history[-1:]) for i in extract_course_ids(text))]

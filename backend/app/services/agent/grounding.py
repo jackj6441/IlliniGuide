@@ -28,7 +28,7 @@ _ADVISES = re.compile(
 # Not about the one course just named: "this plan ensures you meet all prerequisites".
 _SEVERAL = re.compile(r"\b(?:plan|schedule|courses|classes|labs|these|those|both|each|make sure)\b", re.I)
 _NO_PREREQUISITES = re.compile(r"\b(?:no|without(?: any)?|(?:has|have) no|(?:doesn't|does not) (?:have|list|need|require)(?: any)?) (?:listed |required |formal |strict |course )?prerequisites?\b", re.I)
-_HEDGED = re.compile(r"\b(?:if|once|after|unless|until|when|not|can't|cannot|don't|need|needs|missing|except|then|still|compared|than)\b", re.I)
+_HEDGED = re.compile(r"\b(?:make sure|be sure|ensure|if|once|after|unless|until|when|not|can't|cannot|don't|need|needs|missing|except|then|still|compared|than)\b", re.I)
 
 
 _LIMIT = re.compile(r"\b(?:above|below|under|over|between|at least|at most)\b", re.I)

@@ -15,6 +15,8 @@ from app.services.advising_service import build_chat_response
 from app.services.advisor.catalog import load_catalog
 from app.services.agent import run_agent, to_chinese
 from app.services.advisor.phrases import letter
+from app.services.advising_service import _choices
+from app.services.advisor.phrases import Reply
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, ToolCall
@@ -597,3 +599,34 @@ def test_small_talk_does_not_lose_the_courses(catalog):
 def test_a_question_that_names_its_course_does_not_refer_back(catalog):
     notes = opening(catalog, "is ECE 210 harder than those?", ["Look at **ECE 556**."])
     assert "most likely" not in notes and "1. ECE 556" in notes
+
+
+def follow_up(catalog, question, *replies):
+    box = Toolbox(catalog, ["CS 124", "CS 128", "CS 173", "CS 225"])
+    model = ScriptedModel(call("course_details", course_ids=["CS 415", "CS 418", "CS 416"]), *map(ChatMessage, replies))
+    answer = asyncio.run(run_agent(model, box, question, ToolTraceCollector(), history=["CS 418 or CS 415?"], answers=["**CS 415** beats **CS 418**."]))
+    return answer, model
+
+
+def test_either_of_them_gets_no_third_course(catalog):
+    answer, model = follow_up(catalog, "can i take either of them right now?", "**CS 415** yes. **CS 416** is open too.", "**CS 415** yes, **CS 418** needs **MATH 257**.")
+    assert answer.text.startswith("**CS 415** yes, **CS 418**")
+    assert "only about CS 415 and CS 418; leave out CS 416" in model.seen[-1][0][-1]["content"]
+
+
+def test_a_true_answer_about_a_third_course_is_still_better_than_none(catalog):
+    answer, _ = follow_up(catalog, "which of them is easier", "**CS 416** is another one.", "**CS 416** is another one.")
+    assert answer.text == "**CS 416** is another one."
+
+
+def test_make_sure_is_not_a_promise(box):
+    text = "To take **ECE 411**, you need more.\nMake sure you have these prerequisites in place."
+    box.call("course_details", {"course_ids": ["ECE 411"]})
+    assert problems_in(text, box, text) == []
+
+
+def test_a_new_subject_is_not_limited_to_the_courses_before():
+    reply = Reply("choose_course", "", ["CS 436", "CS 423"])
+    assert _choices("what about security, thats the one i really care about", reply) == ()
+    assert _choices("ok just one then. pick for me", reply) == ["CS 436", "CS 423"]
+    assert _choices("CS 436 or CS 423 for security?", reply) == ["CS 436", "CS 423"]
