@@ -402,3 +402,36 @@ async def test_generate_does_not_retry_a_read_timeout() -> None:
         await _client(handler).generate(_messages())
 
     assert calls["n"] == 1
+
+
+def _event(**error) -> bytes:
+    return f"data: {json.dumps({'error': error})}\n\n".encode()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("end", "raised", "failures"),
+    [
+        (_event(message="the model server stopped answering", code=503) + b"data: [DONE]\n\n", VLLMServerError, 1),
+        (b'data: {"object": "error", "message": "x", "code": 500}\n\ndata: [DONE]\n\n', VLLMServerError, 1),
+        (_event(message="too long", code=400) + b"data: [DONE]\n\n", VLLMClientError, 0),
+        (b"", VLLMServerError, 1),  # the connection ended without the last event
+    ],
+)
+async def test_an_answer_that_was_cut_off_is_not_a_whole_one(end, raised, failures) -> None:
+    """The status was 200 by the time of the error, so only the stream can say so."""
+    client = _client(lambda _: httpx.Response(200, content=_sse_chunk("CS 225 needs") + end))
+    got = []
+    with pytest.raises(raised):
+        async for delta in client.stream_generate(_messages()):
+            got.append(delta)
+    assert got == ["CS 225 needs"] and client.breaker._failures == failures
+
+
+@pytest.mark.anyio
+async def test_generate_raises_when_content_is_null() -> None:
+    """vLLM's reasoning parser: the tokens ran out before the answer began."""
+    client = _client(lambda _: httpx.Response(200, json={"choices": [{"message": {"content": None}}]}))
+    with pytest.raises(VLLMServerError):
+        await client.generate(_messages())
+

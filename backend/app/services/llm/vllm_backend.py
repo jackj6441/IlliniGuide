@@ -13,6 +13,7 @@ one retry loop. Everything is testable without a running vLLM by injecting
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
@@ -241,6 +242,9 @@ class VLLMRemoteClient:
                     )
 
                 async for line in response.aiter_lines():
+                    if _DONE.match(line):
+                        return
+                    _raise_stream_error(line)
                     if on_usage is not None:
                         usage = _parse_sse_usage_line(line)
                         if usage is not None:
@@ -249,6 +253,8 @@ class VLLMRemoteClient:
                     delta = _parse_sse_data_line(line)
                     if delta is not None:
                         yield delta
+                # Every whole answer ends with [DONE].
+                raise VLLMServerError("vLLM stream ended before the answer did")
 
     @contextmanager
     def _guard(self) -> Iterator[None]:
@@ -377,6 +383,8 @@ class VLLMRemoteClient:
             raise VLLMServerError(
                 f"vLLM response missing choices/message/content: {raw!r}"
             ) from exc
+        if not isinstance(content, str):  # null when the tokens ran out during the reasoning
+            raise VLLMServerError("vLLM response has no content")
 
         usage = raw.get("usage") or {}
         return LLMResponse(
@@ -387,6 +395,23 @@ class VLLMRemoteClient:
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
         )
+
+
+_DONE = re.compile(r"data: ?\[DONE\]")
+
+
+def _raise_stream_error(line: str) -> None:
+    """vLLM, and our router, report an error in the stream once the status 200 is sent."""
+    try:
+        event = json.loads(line.removeprefix("data:")) if line.startswith("data:") else None
+    except json.JSONDecodeError:
+        return
+    if not isinstance(event, dict) or not (event.get("error") or event.get("object") == "error"):
+        return
+    error = event["error"] if isinstance(event.get("error"), dict) else event
+    code = error.get("code")
+    kind = VLLMClientError if isinstance(code, int) and 400 <= code < 500 else VLLMServerError
+    raise kind(f"vLLM error in the stream: {str(error.get('message') or event)[:500]}")
 
 
 def _parse_sse_data_line(line: str) -> str | None:
