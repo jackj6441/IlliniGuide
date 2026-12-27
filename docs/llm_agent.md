@@ -46,6 +46,7 @@ question (Chinese: translated to English first, ids and numbers checked)
 | `services/agent/loop.py` | 提示词、工具循环、重写一次、放弃 |
 | `services/agent/grounding.py` | 可以精确检查的说法：课号、课名、GPA、先修关系、“你现在能上” |
 | `services/agent/course_history.py` | 提到过的每门课：修过、正在修、没修；课由代码找出，模型只选状态 |
+| `services/agent/elsewhere.py` | 在别的学校修过的课：按科目名对应到 UIUC 的课（18 个科目），当作先修已满足，并说明学分由系里决定 |
 | `services/agent/translate.py` | 中英互译；课号、数字有任何不同就弃用译文 |
 | `services/llm/vllm_backend.py` 的 `chat()` | OpenAI 格式的 function calling |
 
