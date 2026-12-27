@@ -22,6 +22,7 @@ from app.services.advisor.catalog import Catalog
 from app.services.advisor.context import ConversationContext
 from app.services.advisor.language import understand
 from app.services.agent.course_history import courses_taken
+from app.services.agent.elsewhere import EQUIVALENT
 from app.services.llm.vllm_backend import VLLMRemoteClient
 from app.services.tools.trace import ToolTraceCollector
 
@@ -65,6 +66,15 @@ async def ask(
 async def run(args: argparse.Namespace, catalog: Catalog) -> None:
     client = VLLMRemoteClient(args.url, args.model, timeout_seconds=60)
     data, out = json.loads(args.cases.read_text()), {}
+    if isinstance(data, list):  # subjects completed at another school
+        cases = [{"messages": c["messages"], "done": c["completed"], "not_done": c["not_completed"]} for c in data]
+        alone, seconds = await ask(client, cases, catalog, 8, args.short)
+        found = [{item for item, done in (taken or {}).items() if done and item in EQUIVALENT} for taken in alone]
+        out = {"llm": score(cases, found), "not_asked_or_unusable": sum(taken is None for taken in alone),
+               "answers": [{"messages": c["messages"], "llm": taken} for c, taken in zip(cases, alone)]}
+        print("subjects", json.dumps({k: v for k, v in out.items() if k != "answers"}))
+        args.out.write_text(json.dumps(out, ensure_ascii=False, indent=1))
+        return
     for split in (name for name, cases in data.items() if isinstance(cases, list)):
         cases = data[split]
         rules = [catalog.expand(read(case, catalog).done) for case in cases]

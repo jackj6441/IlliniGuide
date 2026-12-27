@@ -20,6 +20,7 @@ from typing import Any, Protocol
 from app.observability.metrics import observe_agent_turn
 from app.observability.request_log import log_agent_turn, log_failure
 from app.observability.tracing import current as current_span
+from app.services.agent.elsewhere import note as counted_note
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import TOOL_NAMES, Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, LLMBusyError, ToolCall, sheddable
@@ -206,6 +207,8 @@ def _opening(
     facts = [box.call("course_details", {"course_ids": [i]}) for i in dict.fromkeys(named) if box.catalog.get(i)][:MAX_PREFETCH]
     if assumed := sorted(box.catalog.implied(box.done)):
         known.append(f"Assumed completed, because those require them: {', '.join(assumed)}.")
+    if box.counted:
+        known.append(counted_note(box.counted))
     if re.search("[\u4e00-\u9fff]", question):
         known.append("The student writes Chinese: answer in Chinese (中文), with course titles in English.")
     if spoken:

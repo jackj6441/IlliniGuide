@@ -181,6 +181,8 @@ class Toolbox:
     done: list[str]
     # What the student wrote in this conversation, in their own words.
     said: str | None = None
+    # UIUC courses that stand for a subject completed at another school.
+    counted: dict[str, str] = field(default_factory=dict)
     # Everything a tool showed. The answer may only use facts from here.
     shown: dict[str, CourseFacts] = field(default_factory=dict)
 
