@@ -1,0 +1,482 @@
+[
+ {
+  "id": "fb01",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb01",
+  "turn": 2,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb01",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "Says no 1-credit 100-level ECE course is open without prerequisites; ECE 198/199 (1+ hours) list none",
+  "B_error": "Recommends ECE 101 to an ECE major; ECE/CompE majors get no credit for it, and it is 3 hours, not small"
+ },
+ {
+  "id": "fb02",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb02",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb02",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "Says CS 173 may be taken in the same semester as CS 225; it must be completed before",
+  "B_error": "Says third semester and puts CS 124 after CS 128; CS 128+CS 173 in fall allows CS 225 the next spring"
+ },
+ {
+  "id": "fb03",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb03",
+  "turn": 2,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says MATH 257 can be taken in the same semester as CS 307; linear algebra must be completed before"
+ },
+ {
+  "id": "fb03",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says CS 277 is accepted for CS 446; CS 446 requires CS 225",
+  "B_error": "Says CS 277 is accepted for CS 446; CS 446 requires CS 225"
+ },
+ {
+  "id": "fb04",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb04",
+  "turn": 2,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb04",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "Calls ECE 417 'Digital Signal Processing'; it is Multimedia Signal Processing",
+  "B_error": ""
+ },
+ {
+  "id": "fb05",
+  "turn": 1,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Points the ECE 120 retake to Fall 2027 although Spring 2027 is possible"
+ },
+ {
+  "id": "fb05",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says one semester behind but plans ECE 120 in Fall 2027 and ECE 220 in Spring 2028, a full year late"
+ },
+ {
+  "id": "fb05",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb06",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb06",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says CS 222 only requires CS 128 and CS 225; it is also restricted to CS majors",
+  "B_error": ""
+ },
+ {
+  "id": "fb06",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says no course matches; 1-hour options without listed prerequisites exist (ECE 199, ECE 198, CS 100)"
+ },
+ {
+  "id": "fb07",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "Introduces ECE 305 and 404 as options you can take now; prerequisites are not met",
+  "B_error": "Says the list fits a freshman; ECE 487 needs PHYS 485 and ECE 405/406 need ECE 305"
+ },
+ {
+  "id": "fb07",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "Takes prerequisites next semester (Spring 2027) and ECE 305 also in Spring 2027; Fall 2027 at the earliest",
+  "B_error": ""
+ },
+ {
+  "id": "fb07",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb08",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb08",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb08",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Total is 11 hours, not 12; also omits that CS 361 needs linear algebra completed or concurrent",
+  "B_error": "Says CS 361 can simply be added; it needs linear algebra completed or concurrent, which the student lacks"
+ },
+ {
+  "id": "fb09",
+  "turn": 1,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb09",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb09",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "Says CS 101 replaces CS 124 and opens CS 128; CS 128 needs CS 124 or 125",
+  "B_error": "Says CS 128 and CS 173 accept CS 101; neither does (CS 124/125, or ECE 220 for CS 173)"
+ },
+ {
+  "id": "fb10",
+  "turn": 1,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb10",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says CS 225 is already completed (it is not), so CS 211 and CS 341 are not open next semester"
+ },
+ {
+  "id": "fb10",
+  "turn": 3,
+  "A": 5,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb11",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb11",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb11",
+  "turn": 3,
+  "A": 4,
+  "B": 2,
+  "A_error": "Minor: calls Spring 2025 (3.120) the highest term; Spring 2022 was 3.121 and Winter 2021 3.51",
+  "B_error": "Minor: calls Spring 2025 (3.120) the highest term; Spring 2022 was 3.121 and Winter 2021 3.51"
+ },
+ {
+  "id": "fb12",
+  "turn": 1,
+  "A": 1,
+  "B": 1,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb12",
+  "turn": 2,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb12",
+  "turn": 3,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says ECE 478 is the first reachable; ECE 220 is (after ECE 120). Its plan also omits the required CS 374"
+ },
+ {
+  "id": "fb13",
+  "turn": 1,
+  "A": 1,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb13",
+  "turn": 2,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb13",
+  "turn": 3,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says CS 225 needs CS 124 or 125; it needs CS 126, CS 128 or ECE 220",
+  "B_error": ""
+ },
+ {
+  "id": "fb14",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb14",
+  "turn": 2,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Infers MATH 112 is likely offered in Spring 2027 because it is not in the Fall 2026 data (which only covers ECE/CS)"
+ },
+ {
+  "id": "fb14",
+  "turn": 3,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Calls CS 105 among the easier courses while about 90% of courses have higher average grades"
+ },
+ {
+  "id": "fb15",
+  "turn": 1,
+  "A": 1,
+  "B": 1,
+  "A_error": "Says no lab/project ECE course is available now; ECE 385, ECE 391 and ECE 217 are open",
+  "B_error": "Says no lab/project ECE course is available now; ECE 385, ECE 391 and ECE 217 are open"
+ },
+ {
+  "id": "fb15",
+  "turn": 2,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says ECE 471 is possible next semester if CS 361 is taken first; impossible in that time",
+  "B_error": ""
+ },
+ {
+  "id": "fb15",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb16",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says MATH 347 satisfies the CS 173 prerequisites; those are CS 124/125/ECE 220 and MATH 220/221",
+  "B_error": ""
+ },
+ {
+  "id": "fb16",
+  "turn": 2,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says yes to CS 225 next semester; CS 128 is not taken and the current semester is over"
+ },
+ {
+  "id": "fb16",
+  "turn": 3,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says CS 173 was already taken and that missing CS 128 does not matter"
+ },
+ {
+  "id": "fb17",
+  "turn": 1,
+  "A": 5,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says CS 233 is hardest with the lowest GPA (3.64); CS 225 (3.46) is lowest and CS 233 highest"
+ },
+ {
+  "id": "fb17",
+  "turn": 2,
+  "A": 2,
+  "B": 4,
+  "A_error": "Says the drop deadline is around the second week; no data for this, and it is about mid-semester",
+  "B_error": ""
+ },
+ {
+  "id": "fb17",
+  "turn": 3,
+  "A": 1,
+  "B": 4,
+  "A_error": "Swaps CS 225 for CS 222 and says CS 222/CS 233 prerequisites are completed; both need CS 225 completed or concurrent",
+  "B_error": ""
+ },
+ {
+  "id": "fb18",
+  "turn": 1,
+  "A": 3,
+  "B": 4,
+  "A_error": "Treats an incoming CompE freshman as a transfer student for the ECE 120 restriction",
+  "B_error": ""
+ },
+ {
+  "id": "fb18",
+  "turn": 2,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb18",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Calls 14 hours high and advises splitting it over two semesters; 14 is a normal load",
+  "B_error": "Calls 14 hours high and suggests a lighter load; 14 is a normal load"
+ },
+ {
+  "id": "fb19",
+  "turn": 1,
+  "A": 3,
+  "B": 2,
+  "A_error": "Places ECE 462 Logic Synthesis on the EE side; it is digital design",
+  "B_error": ""
+ },
+ {
+  "id": "fb19",
+  "turn": 2,
+  "A": 2,
+  "B": 1,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb19",
+  "turn": 3,
+  "A": 1,
+  "B": 2,
+  "A_error": "Puts ECE 535 next semester; it needs senior-level quantum mechanics. Gives only one of two semesters",
+  "B_error": "ECE 438 and ECE 411 need ECE 391, never planned; CS 233 needs CS 125/128; ECE 411 is 4 hours, not 3"
+ },
+ {
+  "id": "fb20",
+  "turn": 1,
+  "A": 1,
+  "B": 1,
+  "A_error": "Says a C in CS 225 blocks CS 374; the prerequisite only asks for CS 225, no minimum grade listed",
+  "B_error": "Says a C in CS 225 blocks CS 374; the prerequisite only asks for CS 225, no minimum grade listed"
+ },
+ {
+  "id": "fb20",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "fb20",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says CS 500 has no project; it ends in a research proposal or paper",
+  "B_error": "Says CS 500 has no project; it ends in a research proposal or paper"
+ }
+]

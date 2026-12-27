@@ -1,0 +1,705 @@
+[
+ {
+  "id": "s01",
+  "messages": [
+   "cs minor here. done w/ DSA at my previous uni. which is more useful for jobs, networking class or db class?"
+  ],
+  "completed": [
+   "Data Structures",
+   "Algorithms"
+  ],
+  "not_completed": [
+   "Computer Networks",
+   "Databases"
+  ]
+ },
+ {
+  "id": "s02",
+  "messages": [
+   "I learned algorithms by myself from CLRS and competitive programming. I have never had a formal class on it. At which level should I begin?"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Algorithms"
+  ]
+ },
+ {
+  "id": "s03",
+  "messages": [
+   "My undergraduate was in mathematics, so I have completed linear algebra, probability theory and ordinary differential equations. I can program in Python and a little C++, mostly from an internship last year where I wrote data cleaning scripts. However I have never taken a programming-heavy course such as operating systems, and I am worried that I would be far behind the CS students. What would be a reasonable first semester for me?"
+  ],
+  "completed": [
+   "Linear Algebra",
+   "Probability",
+   "Differential Equations"
+  ],
+  "not_completed": [
+   "Operating Systems"
+  ]
+ },
+ {
+  "id": "s04",
+  "messages": [
+   "What's the difference between the databases class and the networks class in terms of workload?"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Databases",
+   "Computer Networks"
+  ]
+ },
+ {
+  "id": "s05",
+  "messages": [
+   "all my friends took OS and comp arch already and im behind, havent done either. whats the fastest way to catch up"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Operating Systems",
+   "Computer Architecture"
+  ]
+ },
+ {
+  "id": "s06",
+  "messages": [
+   "i have taken zero cs classes. would computer networks be ok or would i die"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Computer Networks"
+  ]
+ },
+ {
+  "id": "s07",
+  "messages": [
+   "你好，我是大二转学生",
+   "线代和微分方程在社区大学已经上过了，都是A",
+   "电磁场听说很难，能不能不上？"
+  ],
+  "completed": [
+   "Linear Algebra",
+   "Differential Equations"
+  ],
+  "not_completed": [
+   "Electromagnetics"
+  ]
+ },
+ {
+  "id": "s08",
+  "messages": [
+   "Hi! First year MEng",
+   "In my undergrad in Brazil I passed Signals and Systems, Digital Signal Processing and Control. I don't want to repeat them.",
+   "I am curious about machine learning, but I only did a Coursera course on it, not a real one."
+  ],
+  "completed": [
+   "Signals and Systems",
+   "Digital Signal Processing",
+   "Control Systems"
+  ],
+  "not_completed": [
+   "Machine Learning"
+  ]
+ },
+ {
+  "id": "s09",
+  "messages": [
+   "hey so I transferred from Parkland, already got diff eq and linear algebra done there. looking for a chill ECE elective next sem"
+  ],
+  "completed": [
+   "Differential Equations",
+   "Linear Algebra"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s10",
+  "messages": [
+   "BS from UT Austin, took computer networks, computer architecture & operating systems there. Not interested in databases at all, sounds boring."
+  ],
+  "completed": [
+   "Computer Networks",
+   "Computer Architecture",
+   "Operating Systems"
+  ],
+  "not_completed": [
+   "Databases"
+  ]
+ },
+ {
+  "id": "s11",
+  "messages": [
+   "did databases last yr at ISU. Planning on taking compilers and OS together, am i insane?"
+  ],
+  "completed": [
+   "Databases"
+  ],
+  "not_completed": [
+   "Compilers",
+   "Operating Systems"
+  ]
+ },
+ {
+  "id": "s12",
+  "messages": [
+   "I want to work on chips",
+   "had microelectronic devices (pn junctions, MOSFETs etc) and basic circuit analysis during my bachelors in Taiwan",
+   "would computer architecture be a good next step?"
+  ],
+  "completed": [
+   "Semiconductor Devices",
+   "Circuits"
+  ],
+  "not_completed": [
+   "Computer Architecture"
+  ]
+ },
+ {
+  "id": "s13",
+  "messages": [
+   "passed EM fields and waves last spring at UIC. hated every second. pls nothing with antennas"
+  ],
+  "completed": [
+   "Electromagnetics"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s14",
+  "messages": [
+   "数据结构、操作系统、计网都在本科修完了，编译原理没选过，研一想补一下，难不难？"
+  ],
+  "completed": [
+   "Data Structures",
+   "Operating Systems",
+   "Computer Networks"
+  ],
+  "not_completed": [
+   "Compilers"
+  ]
+ },
+ {
+  "id": "s15",
+  "messages": [
+   "完全不想碰电路，看到电阻电容就头疼，纯想写代码，选什么课好"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Circuits"
+  ]
+ },
+ {
+  "id": "s16",
+  "messages": [
+   "sat in on a machine learning lecture for like 2 weeks then stopped going, so not counting that. want something in controls maybe"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Machine Learning",
+   "Control Systems"
+  ]
+ },
+ {
+  "id": "s17",
+  "messages": [
+   "I withdrew from circuits twice ugh. passed linear algebra and probability/stats at COD tho. should i just switch to cs"
+  ],
+  "completed": [
+   "Linear Algebra",
+   "Probability"
+  ],
+  "not_completed": [
+   "Circuits"
+  ]
+ },
+ {
+  "id": "s18",
+  "messages": [
+   "I did a udemy thing on data structures over break. does that mean i can skip the actual class?"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Data Structures"
+  ]
+ },
+ {
+  "id": "s19",
+  "messages": [
+   "Took machine learning as an elective in undergrad (UC Davis), it was mostly sklearn. where do i go from here if i want research?"
+  ],
+  "completed": [
+   "Machine Learning"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s20",
+  "messages": [
+   "is it worth taking semiconductor devices if i want to do software? my dad keeps pushing it"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Semiconductor Devices"
+  ]
+ },
+ {
+  "id": "s21",
+  "messages": [
+   "my OS course at IIT was very heavy on theory, no kernel coding. I finished it in 2023. What would give me hands on systems work?"
+  ],
+  "completed": [
+   "Operating Systems"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s22",
+  "messages": [
+   "在原来学校上过数据库，也修过离散数学，都过了。算法当时挂了没重修……下学期该怎么安排"
+  ],
+  "completed": [
+   "Databases",
+   "Discrete Mathematics"
+  ],
+  "not_completed": [
+   "Algorithms"
+  ]
+ },
+ {
+  "id": "s23",
+  "messages": [
+   "我本科在国内学过信号与系统和概率论，现在想转机器学习方向，有什么推荐的课吗？"
+  ],
+  "completed": [
+   "Signals and Systems",
+   "Probability"
+  ],
+  "not_completed": [
+   "Machine Learning"
+  ]
+ },
+ {
+  "id": "s24",
+  "messages": [
+   "failed diff eq at my old school so that didnt transfer. do i need it for control systems"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Differential Equations",
+   "Control Systems"
+  ]
+ },
+ {
+  "id": "s25",
+  "messages": [
+   "Freshman here, no college classes yet. Which should come first, discrete math or data structures?"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Discrete Mathematics",
+   "Data Structures"
+  ]
+ },
+ {
+  "id": "s26",
+  "messages": [
+   "室友选了机器学习，说作业特别多。我概率论之前中途退课了，一直没补上，还能跟得上吗？"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Machine Learning",
+   "Probability"
+  ]
+ },
+ {
+  "id": "s27",
+  "messages": [
+   "The school I came from did not offer signals and systems or electromagnetics, so I am missing both. How can I make it up before the graduate core courses?"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Signals and Systems",
+   "Electromagnetics"
+  ]
+ },
+ {
+  "id": "s28",
+  "messages": [
+   "Hello, I'm an incoming masters student from Vietnam, my bachelor is in business administration.",
+   "I would like to move to data engineering. Should I learn databases first?"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Databases"
+  ]
+ },
+ {
+  "id": "s29",
+  "messages": [
+   "transfer credit came thru for discrete structures and data structures!! so can i jump into algos this spring or is that dumb"
+  ],
+  "completed": [
+   "Discrete Mathematics",
+   "Data Structures"
+  ],
+  "not_completed": [
+   "Algorithms"
+  ]
+ },
+ {
+  "id": "s30",
+  "messages": [
+   "Took signals + circuits at my old school in Bangalore. Thinking about DSP for fall, is it too much w/ a research assistant job?"
+  ],
+  "completed": [
+   "Signals and Systems",
+   "Circuits"
+  ],
+  "not_completed": [
+   "Digital Signal Processing"
+  ]
+ },
+ {
+  "id": "s31",
+  "messages": [
+   "my gf took DSP and loved it, im more of a software person tho. easy A suggestions?"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Digital Signal Processing"
+  ]
+ },
+ {
+  "id": "s32",
+  "messages": [
+   "我之前在浙大修过计算机体系结构，成绩还行。想继续往GPU方向走，求推荐"
+  ],
+  "completed": [
+   "Computer Architecture"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s33",
+  "messages": [
+   "想问一下操作系统和计算机网络哪个对找工作更有用？两门我都还没上过"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Operating Systems",
+   "Computer Networks"
+  ]
+ },
+ {
+  "id": "s34",
+  "messages": [
+   "how hard is operating systems here? heard its brutal"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Operating Systems"
+  ]
+ },
+ {
+  "id": "s35",
+  "messages": [
+   "took a compilers class at Waterloo on exchange, was awesome. what should i do after that"
+  ],
+  "completed": [
+   "Compilers"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s36",
+  "messages": [
+   "Im a MS student, my undergrad had prob & stats, lin alg, and an intro ML course, did fine in all of them. I want something more theoretical"
+  ],
+  "completed": [
+   "Probability",
+   "Linear Algebra",
+   "Machine Learning"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s37",
+  "messages": [
+   "taking circuits right now and its killing me, might drop. thoughts?"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Circuits"
+  ]
+ },
+ {
+  "id": "s38",
+  "messages": [
+   "please no electromagnetics. anything but that. im a junior in EE and need 2 more electives"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Electromagnetics"
+  ]
+ },
+ {
+  "id": "s39",
+  "messages": [
+   "I really want to learn machine learning but idk where to start. is it super mathy"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Machine Learning"
+  ]
+ },
+ {
+  "id": "s40",
+  "messages": [
+   "what should i take in the fall",
+   "i like math",
+   "maybe probability? or linear algebra? havent had either"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Probability",
+   "Linear Algebra"
+  ]
+ },
+ {
+  "id": "s41",
+  "messages": [
+   "so i watched all the gilbert strang lin alg videos but never took the class. i did take diffeq at harper college. is that enough for signals and systems?"
+  ],
+  "completed": [
+   "Differential Equations"
+  ],
+  "not_completed": [
+   "Linear Algebra",
+   "Signals and Systems"
+  ]
+ },
+ {
+  "id": "s42",
+  "messages": [
+   "read the dragon book over the summer for fun lol. is the compiler course here worth it or would i be bored"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Compilers"
+  ]
+ },
+ {
+  "id": "s43",
+  "messages": [
+   "I self studied comp arch from the Patterson book, never got credit for it. Real courses I finished: discrete math, algorithms, networks (all at UW Madison). What fits a systems track?"
+  ],
+  "completed": [
+   "Discrete Mathematics",
+   "Algorithms",
+   "Computer Networks"
+  ],
+  "not_completed": [
+   "Computer Architecture"
+  ]
+ },
+ {
+  "id": "s44",
+  "messages": [
+   "finished a semiconductors class + DSP at NCSU before coming here for my masters. what do ppl usually take after those"
+  ],
+  "completed": [
+   "Semiconductor Devices",
+   "Digital Signal Processing"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s45",
+  "messages": [
+   "did discrete math as dual enrollment in high school and got an A. want to do data structures next, good idea?"
+  ],
+  "completed": [
+   "Discrete Mathematics"
+  ],
+  "not_completed": [
+   "Data Structures"
+  ]
+ },
+ {
+  "id": "s46",
+  "messages": [
+   "i finished data structures at community college (B+), dropped algorithms halfway tho lol. can i still go for compilers?"
+  ],
+  "completed": [
+   "Data Structures"
+  ],
+  "not_completed": [
+   "Algorithms",
+   "Compilers"
+  ]
+ },
+ {
+  "id": "s47",
+  "messages": [
+   "I've got credit for ECE 110 and ECE 220 here, and I took feedback control at my old college in Ohio. Interested in robotics stuff"
+  ],
+  "completed": [
+   "Control Systems"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s48",
+  "messages": [
+   "本科是自动化的，自控原理和电路都学过了，DSP只是自己在B站看过一点视频，不算正式上过。想选点偏硬件的课"
+  ],
+  "completed": [
+   "Control Systems",
+   "Circuits"
+  ],
+  "not_completed": [
+   "Digital Signal Processing"
+  ]
+ },
+ {
+  "id": "s49",
+  "messages": [
+   "Which classes help for quant jobs? I guess probability and algorithms. I still need to take both."
+  ],
+  "completed": [],
+  "not_completed": [
+   "Probability",
+   "Algorithms"
+  ]
+ },
+ {
+  "id": "s50",
+  "messages": [
+   "dropped signals last semester bc the prof was bad. should i try again in spring or wait"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Signals and Systems"
+  ]
+ },
+ {
+  "id": "s51",
+  "messages": [
+   "Back in Nigeria I offered Electromagnetic Fields, Circuit Theory I & II and Signals in my 2nd and 3rd year and I passed all of them. Here I want to go into power. But the control systems course frightens me, is it compulsory?"
+  ],
+  "completed": [
+   "Electromagnetics",
+   "Circuits",
+   "Signals and Systems"
+  ],
+  "not_completed": [
+   "Control Systems"
+  ]
+ },
+ {
+  "id": "s52",
+  "messages": [
+   "comp arch was my fav class at purdue, got an A. os i failed, gonna be honest. what now"
+  ],
+  "completed": [
+   "Computer Architecture"
+  ],
+  "not_completed": [
+   "Operating Systems"
+  ]
+ },
+ {
+  "id": "s53",
+  "messages": [
+   "半导体器件大三的时候学完了，想问下接下来选什么课比较合适，以后想进晶圆厂"
+  ],
+  "completed": [
+   "Semiconductor Devices"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s54",
+  "messages": [
+   "Got my ECE 210 grade back yikes. anyway thinking about DSP next, or is there something easier"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Digital Signal Processing"
+  ]
+ },
+ {
+  "id": "s55",
+  "messages": [
+   "What classes are good if I want to do backend work?",
+   "I already had databases and OS in undergrad",
+   "never touched networks though"
+  ],
+  "completed": [
+   "Databases",
+   "Operating Systems"
+  ],
+  "not_completed": [
+   "Computer Networks"
+  ]
+ },
+ {
+  "id": "s56",
+  "messages": [
+   "Dear advisor, I have completed my bachelor degree in Electronics Engineering in Turkey. During this degree I have passed the courses of electromagnetic theory, semiconductor device physics and automatic control with good grade. Please suggest me the graduate courses which are suitable. Thank you in advance."
+  ],
+  "completed": [
+   "Electromagnetics",
+   "Semiconductor Devices",
+   "Control Systems"
+  ],
+  "not_completed": []
+ },
+ {
+  "id": "s57",
+  "messages": [
+   "I am planning to study compilers and computer architecture in the next year. Is it recommended to take both in the same semester?"
+  ],
+  "completed": [],
+  "not_completed": [
+   "Compilers",
+   "Computer Architecture"
+  ]
+ },
+ {
+  "id": "s58",
+  "messages": [
+   "is CS 225 required before ML?",
+   "i took data structures at my CC already, just not sure it counts here"
+  ],
+  "completed": [
+   "Data Structures"
+  ],
+  "not_completed": [
+   "Machine Learning"
+  ]
+ },
+ {
+  "id": "s59",
+  "messages": [
+   "Do I need to retake algorthms if I took it at Georgia Tech before I transfered? also my roommate took databases here and says its easy, true?"
+  ],
+  "completed": [
+   "Algorithms"
+  ],
+  "not_completed": [
+   "Databases"
+  ]
+ },
+ {
+  "id": "s60",
+  "messages": [
+   "Already took prob at my home uni. My friend is doing DSP rn and says I should take it next year, but idk if I'm ready"
+  ],
+  "completed": [
+   "Probability"
+  ],
+  "not_completed": [
+   "Digital Signal Processing"
+  ]
+ }
+]

@@ -7,6 +7,7 @@ Status: Implemented（在 ICRN 的 vLLM 上跑过并评测；默认关闭；公�
 A self-hosted LLM (Qwen3-14B-AWQ on vLLM) understands the question and explains the answer; course facts come only from typed tools, and plans and lists stay with a deterministic rules engine.
 
 - **Result:** on 63 unseen questions blind LLM judges gave 2.71 of 5, against 2.44 for the rules engine alone (95% interval of the gain: 0.04 to 0.53).
+- **What did not help:** four rounds of fixing the mistakes found by reading answers. On two later sets of 180 unseen questions the gain was +0.02 and +0.06 (both intervals include 0).
 - **Safety:** course codes and numbers in an answer are checked against the tool results. If the check or the model fails, the rules engine's answer is shown.
 - **Limits:** the judges are LLMs, not students or advisors. It is off by default, and the public site does not use it.
 
@@ -46,6 +47,9 @@ question (Chinese: translated to English first, ids and numbers checked)
 | `services/agent/loop.py` | 提示词、工具循环、重写一次、放弃 |
 | `services/agent/grounding.py` | 可以精确检查的说法：课号、课名、GPA、先修关系、“你现在能上” |
 | `services/agent/course_history.py` | 提到过的每门课：修过、正在修、没修；课由代码找出，模型只选状态 |
+| `services/agent/elsewhere.py` | 在别的学校修过的课：按科目名对应到 UIUC 的课（18 个科目），当作先修已满足，并说明学分由系里决定 |
+| `services/agent/background.py` | 小模型不知道的背景：今天的日期和下学期是哪个、MATH/STAT/PHYS 课的名字、“data structures” 就是 CS 225、换专业这类没有数据的问题 |
+| `services/agent/fit.py` | 答案是否切题：问“那两门选哪门”却推荐第三门、想轻松却给平均分最低的课、本科生没问却给 500 级、和上一条回答几乎一样 |
 | `services/agent/translate.py` | 中英互译；课号、数字有任何不同就弃用译文 |
 | `services/llm/vllm_backend.py` 的 `chat()` | OpenAI 格式的 function calling |
 
@@ -58,6 +62,7 @@ vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-par
 - **工具只读内存目录，不占数据库连接。** 模型要想几秒，连接池只有 15 个。
 - **预取事实。** 第一次试跑时，8B 模型看到草稿就不查资料，把 ECE 313（概率）写成 “Digital Systems”。把资料先放进提示词，省一轮调用，也减少编造。
 - **校验器只管能精确判断的说法。** “这门课对机器人很重要”这类观点不检查。
+- **两种检查，后果不同。** `grounding.py` 找的是假话，重写后还有就不显示。`fit.py` 找的是“句句属实但答非所问”，靠猜学生想要什么，会猜错，所以只换来一次重写，重写后仍然如此也照样显示。
 - **上一轮回答由浏览器带回来。** 服务器仍然无状态。用户能伪造它，但只影响自己的对话。
 
 ## 4. Prefill 与 KV cache
@@ -142,7 +147,11 @@ vLLM 要加 `--enable-auto-tool-choice --tool-call-parser hermes --reasoning-par
 | 回答停在 “Let me find…” | 模型打算再查，但轮数用完了 | 检查出来就重写 |
 | 编了过去几个学期的开课情况 | 材料里没有的学期没有人核对 | 回答里的过去学期必须在材料里出现过 |
 
-用录下的 1,917 条旧回答重放，新检查标出的绝大多数是真错。这一轮有没有让**新**问题答得更好，要等下一批没看过的 180 轮。
+用录下的 1,917 条旧回答重放，新检查标出的绝大多数是真错。之后又补了背景事实（`background.py`）和“是否切题”的检查（`fit.py`）。
+
+**下一批没看过的 180 轮：+0.06 分（95% 区间 −0.13 到 +0.25），55 轮变好，53 轮变差。** 两版平均 2.90 和 2.96。低年级不再退步（+0.01），但总体仍然不能算变好。打 1–2 分的评分从 145 个降到 133 个（共 360 个）。数据：`artifacts/advisor_eval/20261227-unseen2/`。
+
+连续两批新题说的是同一件事：**读错误、修错误、加检查，能去掉读到的那些错，但不会提高下一批题的平均分。** 每批新题的错误大多是新的：隔两步的先修、追问时丢了话题、编造学位规定。所以这条路到此为止，再往上要靠换模型或让它多推理，不是再加规则。检查自己也会犯错：一条旧检查把“那 ECE 401 呢？”的答案硬拉回之前比较的课，两批共 360 轮里触发 6 次，只对 1 次，评完分后已改成只在问题里写明两门课时才用（不在上面的分数里）。
 
 盲评也抓到一处新的退步：学生要“均分 3.5 以上”，回答的标题写着“超过 3.5”，下面却列了 3.43 和 3.40 的课。工具给的数字是对的，是模型自己放错了。现在代码会核对：标题写了 GPA 界限，列出的课就必须满足。在 1,134 条历史回答上它只触发 3 次，三次都对。
 

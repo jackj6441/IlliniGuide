@@ -1,0 +1,482 @@
+[
+ {
+  "id": "ub01",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub01",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub01",
+  "turn": 3,
+  "A": 2,
+  "B": 3,
+  "A_error": "Lists ECE 385/313/391 under \"E&M-related courses\"; never says ECE 329 is needed before ECE 350",
+  "B_error": ""
+ },
+ {
+  "id": "ub02",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub02",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says one semester left (student said two); says CS 426 must wait until CS 421 is completed, though concurrent enrollment is allowed"
+ },
+ {
+  "id": "ub02",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "CS 526 requires CS 426, not CS 421",
+  "B_error": ""
+ },
+ {
+  "id": "ub03",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "\"Didn't close any doors\": CS 423, 424, 431, 438 need CS 341/ECE 391, and CS 461 needs CS 233 with CS 340",
+  "B_error": "\"Didn't close any doors\" is false; CS 461 cannot be taken now (needs CS 233 with CS 340)"
+ },
+ {
+  "id": "ub03",
+  "turn": 2,
+  "A": 3,
+  "B": 1,
+  "A_error": "",
+  "B_error": "CS 423 and CS 431 need CS 241/341 or ECE 391; CS 340 does not qualify"
+ },
+ {
+  "id": "ub03",
+  "turn": 3,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Not eligible for CS 461: CS 340 counts only together with CS 233, which the student lacks"
+ },
+ {
+  "id": "ub04",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub04",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub04",
+  "turn": 3,
+  "A": 2,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub05",
+  "turn": 1,
+  "A": 2,
+  "B": 1,
+  "A_error": "Nothing in the data says CS 463 may meet advanced composition; the ACP course is CS 429",
+  "B_error": "States CS 463 fulfills advanced composition; no support, the ACP course is CS 429"
+ },
+ {
+  "id": "ub05",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub05",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "Implies CS 427 and CS 429 could be taken in one semester; CS 427 is a completed prerequisite",
+  "B_error": ""
+ },
+ {
+  "id": "ub06",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Says ECE 342 is the only power-area course available now; ECE 333 is also open (ECE 210)"
+ },
+ {
+  "id": "ub06",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "Says ECE 343 cannot be taken until ECE 342 is done; concurrent registration is allowed",
+  "B_error": "Says ECE 343 cannot be taken until ECE 342 is done; concurrent registration is allowed"
+ },
+ {
+  "id": "ub06",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub07",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub07",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub07",
+  "turn": 3,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Picks CS 410 (text retrieval) as design-focused; it was not on its list, whose best GPA is CS 416 at 3.84"
+ },
+ {
+  "id": "ub08",
+  "turn": 1,
+  "A": 1,
+  "B": 3,
+  "A_error": "CS 463 does not satisfy any ECE 411 prerequisite (needs ECE 391 or CS 341)",
+  "B_error": ""
+ },
+ {
+  "id": "ub08",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "CS 438 and CS 461 need ECE 391/CS 341, so not open, and none of the listed courses leads to ECE 411",
+  "B_error": "Invents waitlist history \"based on past data\"; no such data exists"
+ },
+ {
+  "id": "ub08",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub09",
+  "turn": 1,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub09",
+  "turn": 2,
+  "A": 2,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Tells a student already in CS 225 to go back and take CS 128"
+ },
+ {
+  "id": "ub09",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Plans CS 124, CS 222, then CS 225 for a student finishing CS 225 now; CS 222 also needs CS 128"
+ },
+ {
+  "id": "ub10",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub10",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub10",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub11",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub11",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub11",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub12",
+  "turn": 1,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub12",
+  "turn": 2,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Fills two slots with four courses, including intro CS 101 for a CS senior"
+ },
+ {
+  "id": "ub12",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub13",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Recommends CS 434 for avoiding projects; its description has students propose and build a system"
+ },
+ {
+  "id": "ub13",
+  "turn": 2,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub13",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub14",
+  "turn": 1,
+  "A": 1,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says no course relates to neuroscience; ECE 410 Neural Circuits and Systems and ECE 421 Neural Interface Engineering exist"
+ },
+ {
+  "id": "ub14",
+  "turn": 2,
+  "A": 2,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Repeats that no neuroscience course exists (ECE 410, ECE 421 do)"
+ },
+ {
+  "id": "ub14",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Repeats that no neuroscience course exists; differential equations is the route to ECE 410"
+ },
+ {
+  "id": "ub15",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "CS 525 does not require CS 423; CS 425 or CS 438 also qualifies",
+  "B_error": "Says CS 423 must be taken for CS 525, contradicting its own list (CS 425 or CS 438 suffice); omits CS 425 and CS 433 for CS 523"
+ },
+ {
+  "id": "ub15",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub15",
+  "turn": 3,
+  "A": 3,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Ranking is reversed: puts the lowest-GPA course (CS 461, 2.96) as lightest"
+ },
+ {
+  "id": "ub16",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub16",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub16",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub17",
+  "turn": 1,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub17",
+  "turn": 2,
+  "A": 2,
+  "B": 1,
+  "A_error": "Offers CS 427 and CS 438 as companions to CS 341; both need it (or an equivalent) completed first",
+  "B_error": "Says CS 427, 438, 435 and 423 can be taken now; all need CS 341 or an equivalent completed first"
+ },
+ {
+  "id": "ub17",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "CS 543 Computer Vision or CS 466 cannot replace CS 374",
+  "B_error": "CS 434 cannot replace CS 374; it is a mobile-computing course and needs CS 341"
+ },
+ {
+  "id": "ub18",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub18",
+  "turn": 2,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub18",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub19",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub19",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "ECE 406 lists \"ECE 305 or equivalent\"; the answer drops the equivalent route for a PHYS 486 student",
+  "B_error": "ECE 406 lists \"ECE 305 or equivalent\"; the answer drops the equivalent route for a PHYS 486 student"
+ },
+ {
+  "id": "ub19",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub20",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub20",
+  "turn": 2,
+  "A": 1,
+  "B": 1,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "ub20",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ }
+]

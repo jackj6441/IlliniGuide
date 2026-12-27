@@ -20,6 +20,9 @@ from typing import Any, Protocol
 from app.observability.metrics import observe_agent_turn
 from app.observability.request_log import log_agent_turn, log_failure
 from app.observability.tracing import current as current_span
+from app.services.agent.background import about_policy, calendar, courses_by_name, gpa_target, names_of
+from app.services.agent.elsewhere import note as counted_note
+from app.services.agent.fit import AMONG_THEM, adds_to, misses
 from app.services.agent.grounding import problems_in
 from app.services.agent.toolbox import TOOL_NAMES, Toolbox, tool_schemas
 from app.services.llm.schemas import ChatMessage, LLMBusyError, ToolCall, sheddable
@@ -41,8 +44,9 @@ _REFERS_BACK = re.compile(
     re.I,
 )
 
-# A question about exactly the two or three courses of the last answer.
-_AMONG_THEM = re.compile(r"\b(?:either|which|both|neither) of (?:those|these|them|the two(?! \w))\b|\bthe other one\b|\b(?:do|did|take|took|taking|doing) both\b", re.I)
+_TWO_OF_THEM = re.compile(r"\b(?:both|either|neither|the two)\b", re.I)
+# After a rewrite: "You're right - I missed that ...". The student said no such thing.
+_ABOUT_THE_CHECK = re.compile(r"^you(?:['\u2019]re| are) (?:absolutely )?right\s*[-\u2013\u2014,.!]\s*(?:i|my)\b[^.!\n]*[.!]\s*(?=\S)", re.I)
 
 SYSTEM = """You are IlliniGuide, an unofficial course advisor for UIUC ECE and CS students. You talk like a knowledgeable senior: direct, warm, concrete.
 
@@ -97,7 +101,7 @@ async def run_agent(
     calls, outcome, started, before = 0, "error", perf_counter(), len(collector.tool_calls())
     box.said = "\n".join([*history, question])
     messages = _opening(box, question, history, answers, draft)
-    among = _courses_spoken_of(box, answers) if _AMONG_THEM.search(question) and not extract_course_ids(question) else []
+    among = _courses_spoken_of(box, answers, history, question) if AMONG_THEM.search(question) and not extract_course_ids(question) else []
     evidence = [m["content"] for m in messages[1:]]
     # Left to itself a small model answers from the first text it sees, so the
     # first turn must look something up. Small talk and the like need nothing.
@@ -124,19 +128,19 @@ async def run_agent(
             wrong = problems_in(text, box, "\n".join(evidence))
             if reply.cut_off:  # HTTP 200 and correct facts, but half an answer
                 wrong.insert(0, "it was cut off at the length limit; answer in at most 6 sentences")
-            first = next(iter(extract_course_ids(text)), None)
-            if choices and first and first not in box.catalog.expand(choices):
-                wrong.insert(0, f"the student chooses between {' and '.join(choices)}; start with one of those, not {first}")
             if "<tool_call>" in text:  # the server parses no calls when the tools are closed
                 wrong.insert(0, "it was a tool call written as text; answer in words from the facts you have")
+            # Only a question that names them: "what about ECE 401?" is no choice between the courses before it.
+            first = next(iter(extract_course_ids(text)), None)
+            if rewrites and len(set(extract_course_ids(question)) & set(choices)) > 1 and first and first not in box.catalog.expand(choices):
+                wrong.insert(0, f"the student chooses between {' and '.join(choices)}; start with one of those, not {first}")
             # Worth one rewrite, but true facts about another course are no reason to give up.
-            strays = _strays(text, among, box) if rewrites and not wrong else []
-            if strays:
-                wrong.append(f"the question is only about {' and '.join(among)}; leave out {', '.join(strays)}")
+            if rewrites and not wrong:
+                wrong = misses(text, question, box, among, answers)
             if not wrong:
                 ids = [i for i in dict.fromkeys(extract_course_ids(text)) if box.catalog.get(i)]
                 outcome = "accepted" if rewrites else "rewritten"
-                return AgentAnswer(text, ids)
+                return AgentAnswer(text if rewrites else _ABOUT_THE_CHECK.sub("", text), ids)
             collector.add_note(f"grounding check: {'; '.join(wrong)} | rejected: {text[:600]}")
             if not rewrites:
                 outcome = "rejected"
@@ -170,18 +174,14 @@ async def run_agent(
     return None
 
 
-def _courses_spoken_of(box: Toolbox, answers: Sequence[str]) -> list[str]:
+def _courses_spoken_of(box: Toolbox, answers: Sequence[str], history: Sequence[str] = (), question: str = "") -> list[str]:
+    # "Both of them", after "which is harder, ECE 476 or ECE 464?": those two, not a prerequisite the answer added.
+    if answers and _TWO_OF_THEM.search(question):
+        for text in reversed(history[-3:]):
+            pair = [i for i in extract_course_ids(text) if box.catalog.get(i)]
+            if len(pair) == 2 and set(pair) <= set(extract_course_ids("\n".join(answers))):
+                return pair
     return next((found for text in reversed(answers) if (found := [i for i in extract_course_ids(text) if box.catalog.get(i)])), [])[:MAX_PREFETCH]
-
-
-def _strays(text: str, among: Sequence[str], box: Toolbox) -> list[str]:
-    """Courses an answer brings in although the student asked about ``among``. Their prerequisites are fine."""
-    courses = [box.catalog.get(i) for i in among]
-    # After an answer about one course, "both" and "the other one" mean something said earlier.
-    if len({min([c.course_id, *c.aliases]) for c in courses if c}) not in (2, 3):
-        return []
-    fine = box.catalog.expand([*among, *(i for c in courses if c for clause in c.clauses for i in clause.course_ids())]) | box.done_set
-    return [i for i in dict.fromkeys(extract_course_ids(text)) if i not in fine and box.catalog.get(i)]
 
 
 def _opening(
@@ -195,22 +195,35 @@ def _opening(
         messages.append({"role": "user", "content": item})
         if place >= first and answers[place - first]:
             messages.append({"role": "assistant", "content": answers[place - first]})
-    known = [f"Courses the student has completed: {', '.join(box.done) or 'none given'}."]
+    known = [calendar(box.today), f"Courses the student has completed: {', '.join(box.done) or 'none given'}."]
     # Look up what is being talked about before the first model call: it saves
     # a round, and a small model with facts in front of it invents fewer.
     # The latest answer that names a course: small talk in between changes nothing.
-    spoken = _courses_spoken_of(box, answers)
+    spoken = _courses_spoken_of(box, answers, history, question)
     # "Any of those?" is about that answer, whatever course the draft took it for.
     refers = None if extract_course_ids(question) else _REFERS_BACK.search(question)
     named = [*(spoken if refers else ()), *(i for text in (question, draft or "", *history[-1:]) for i in extract_course_ids(text))]
+    # "The data structures course": a small model searched for that and offered CS 482.
+    by_name = courses_by_name(question)
+    named = [*by_name.values(), *named]
     facts = [box.call("course_details", {"course_ids": [i]}) for i in dict.fromkeys(named) if box.catalog.get(i)][:MAX_PREFETCH]
     if assumed := sorted(box.catalog.implied(box.done)):
         known.append(f"Assumed completed, because those require them: {', '.join(assumed)}.")
+    if box.counted:
+        known.append(counted_note(box.counted))
     if re.search("[\u4e00-\u9fff]", question):
         known.append("The student writes Chinese: answer in Chinese (中文), with course titles in English.")
     if spoken:
         meant = f' "{refers[0].strip()}" in the question most likely refers to these, not to other courses.' if refers else ""
         known.append(f"Courses in your last answer, in order: {', '.join(f'{n}. {i}' for n, i in enumerate(spoken, 1))}.{meant}")
+    if before := adds_to(question, history):
+        known.append(f"This message adds to the student's previous question or corrects it. Answer that question again with the new facts: {before!r}")
+    if by_name:
+        known.append(f"Courses the question names by subject: {', '.join(f'{name} = {item}' for name, item in by_name.items())}.")
+    if policy := about_policy(question):
+        known.append(policy)
+    if target := gpa_target(box.said or question, question):
+        known.append(target)
     if draft:
         known.append(
             "A rules engine without language understanding produced this draft. Its facts are correct, but it may answer "
@@ -218,6 +231,8 @@ def _opening(
         )
     if facts:
         known.append("Catalog facts looked up for this question:\n" + "\n\n".join(facts))
+    if names := names_of("\n".join([question, *known])):
+        known.append(names)
     messages.append({"role": "user", "content": f"<notes>\n{chr(10).join(known)}\n</notes>\n\n{question}"})
     return messages
 
@@ -243,5 +258,7 @@ def _run(box: Toolbox, call: ToolCall, collector: ToolTraceCollector) -> str:
     name = call.name if call.name in TOOL_NAMES else "unknown_tool"
     with collector.time_tool(name, arguments) as span:
         result = box.call(call.name, arguments)[:MAX_TOOL_CHARS]
+        if names := names_of(result):
+            result += f"\n{names}"
         span.set_result_summary({"chars": len(result)})
     return result

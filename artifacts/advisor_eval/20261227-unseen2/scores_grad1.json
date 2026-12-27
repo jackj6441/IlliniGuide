@@ -1,0 +1,482 @@
+[
+ {
+  "id": "gb01",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb01",
+  "turn": 2,
+  "A": 2,
+  "B": 1,
+  "A_error": "Says CS 421 must be completed before CS 426; concurrent enrollment is allowed",
+  "B_error": "Says no course lists CS 426 as a prerequisite; CS 522, CS 526 and ECE 512 do"
+ },
+ {
+  "id": "gb01",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "Freshman plan (CS 124/128) for a CS PhD, two courses per term instead of one",
+  "B_error": "Freshman plan (CS 124/128) for a CS PhD, two courses per term instead of one"
+ },
+ {
+  "id": "gb02",
+  "turn": 1,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb02",
+  "turn": 2,
+  "A": 3,
+  "B": 4,
+  "A_error": "Lists Computer Vision as computer engineering/architecture; ECE 522 (3.76) is the real second",
+  "B_error": ""
+ },
+ {
+  "id": "gb02",
+  "turn": 3,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb03",
+  "turn": 1,
+  "A": 3,
+  "B": 4,
+  "A_error": "Says no overlapping prerequisites; ECE 313 serves both",
+  "B_error": ""
+ },
+ {
+  "id": "gb03",
+  "turn": 2,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb03",
+  "turn": 3,
+  "A": 1,
+  "B": 2,
+  "A_error": "Says postponing ECE 534 holds up little; it gates ECE 543, 555, 561, 563, 566, 567",
+  "B_error": "Says ECE 567 and ECE 555 require ECE 513; they require ECE 534"
+ },
+ {
+  "id": "gb04",
+  "turn": 1,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says ECE 544 has no strict prerequisites; a 500-level pre/corequisite is expected",
+  "B_error": ""
+ },
+ {
+  "id": "gb04",
+  "turn": 2,
+  "A": 3,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says ECE 544 is the only 400-500 level signal processing course open now; ECE 401 needs only MATH 220"
+ },
+ {
+  "id": "gb04",
+  "turn": 3,
+  "A": 1,
+  "B": 5,
+  "A_error": "Does not answer about ECE 401, repeats previous answer",
+  "B_error": ""
+ },
+ {
+  "id": "gb05",
+  "turn": 1,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb05",
+  "turn": 2,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Says CS 277 satisfies CS 410; CS 410 lists only CS 225"
+ },
+ {
+  "id": "gb05",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb06",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb06",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Says CS 539 still needs CS 473 or ECE 428; CS 425 is the same course as ECE 428",
+  "B_error": ""
+ },
+ {
+  "id": "gb06",
+  "turn": 3,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": "Range 50-77 is wrong; terms had 77, 38 and 50 students"
+ },
+ {
+  "id": "gb07",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb07",
+  "turn": 2,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says the student already completed ECE 530"
+ },
+ {
+  "id": "gb07",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "States ECE 530/576 usually run in fall; the data has no term record for either",
+  "B_error": "States ECE 576 usually runs in fall without any term record; leaves out ECE 530"
+ },
+ {
+  "id": "gb08",
+  "turn": 1,
+  "A": 2,
+  "B": 3,
+  "A_error": "Calls ECE 517 a 400-level course",
+  "B_error": ""
+ },
+ {
+  "id": "gb08",
+  "turn": 2,
+  "A": 2,
+  "B": 4,
+  "A_error": "Calls ECE 553 a 400-level course",
+  "B_error": ""
+ },
+ {
+  "id": "gb08",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb09",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb09",
+  "turn": 2,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb09",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Puts ECE 425 and ECE 479 in Fall 2027, both only taught in spring; one course in semester 1 instead of two",
+  "B_error": "Three courses in semester 1 against a limit of two; ECE 425 in a fall slot though only taught in spring"
+ },
+ {
+  "id": "gb10",
+  "turn": 1,
+  "A": 4,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb10",
+  "turn": 2,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb10",
+  "turn": 3,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb11",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb11",
+  "turn": 2,
+  "A": 2,
+  "B": 2,
+  "A_error": "Offers CS 450 as the way into ECE 540, which lists CS 357",
+  "B_error": "Says CS 558 has no prerequisites; they are specified per topic offering"
+ },
+ {
+  "id": "gb11",
+  "turn": 3,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb12",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb12",
+  "turn": 2,
+  "A": 2,
+  "B": 1,
+  "A_error": "Says CS 540 is less theoretical and safer; it is a rigorous math course with real analysis recommended",
+  "B_error": "Ignores the question; suggests ECE 471 and CS 584 as closest to real analysis"
+ },
+ {
+  "id": "gb12",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "Puts ECE 313 and its successor ECE 534 in the same semester; never places ECE 543",
+  "B_error": "Plans ECE 471 and CS 584 instead of CS 540 and ECE 543"
+ },
+ {
+  "id": "gb13",
+  "turn": 1,
+  "A": 1,
+  "B": 3,
+  "A_error": "Says CS 565 has the highest GPA (it is lowest: 3.75 vs 3.79, 3.93) and CS 568 requires CS 565 and 567 (only CS 465)",
+  "B_error": "Calls the HCI master's student an undergrad"
+ },
+ {
+  "id": "gb13",
+  "turn": 2,
+  "A": 1,
+  "B": 1,
+  "A_error": "Says CS 565 and CS 568 have no projects; 565 has a term project, 568 a multi-week team project",
+  "B_error": "Only offers CS 222, restricted to CS undergraduates and built on teamwork"
+ },
+ {
+  "id": "gb13",
+  "turn": 3,
+  "A": 1,
+  "B": 1,
+  "A_error": "Invents that CS 565/568 meet in person once a week; no such data",
+  "B_error": "Says the student mentioned CS 107/222/415; invents meeting format and absence of group work"
+ },
+ {
+  "id": "gb14",
+  "turn": 1,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb14",
+  "turn": 2,
+  "A": 4,
+  "B": 1,
+  "A_error": "",
+  "B_error": "Offers CS 124/CS 266 as Python-friendly options instead of answering about CS 510; CS 266 is not a programming course"
+ },
+ {
+  "id": "gb14",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb15",
+  "turn": 1,
+  "A": 4,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb15",
+  "turn": 2,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb15",
+  "turn": 3,
+  "A": 3,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says ECE 520 runs in spring; every recorded term is fall"
+ },
+ {
+  "id": "gb16",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb16",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "Says ECE 411 also satisfies CS 533; only CS 433 or CSE 422 do",
+  "B_error": ""
+ },
+ {
+  "id": "gb16",
+  "turn": 3,
+  "A": 3,
+  "B": 4,
+  "A_error": "",
+  "B_error": "Says ECE 411 is enough for CS 533/534; only CS 433 or CSE 422 are"
+ },
+ {
+  "id": "gb17",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb17",
+  "turn": 2,
+  "A": 2,
+  "B": 3,
+  "A_error": "Says 3 hours is recorded as undergraduate-level; CS 412 is 3 or 4 graduate hours",
+  "B_error": ""
+ },
+ {
+  "id": "gb17",
+  "turn": 3,
+  "A": 2,
+  "B": 2,
+  "A_error": "Recommends CS 468, which gives no graduate credit",
+  "B_error": ""
+ },
+ {
+  "id": "gb18",
+  "turn": 1,
+  "A": 4,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb18",
+  "turn": 2,
+  "A": 4,
+  "B": 2,
+  "A_error": "",
+  "B_error": "Says CS 124 or ECE 220 must be taken; the prerequisite accepts an equivalent"
+ },
+ {
+  "id": "gb18",
+  "turn": 3,
+  "A": 5,
+  "B": 5,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb19",
+  "turn": 1,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb19",
+  "turn": 2,
+  "A": 5,
+  "B": 4,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb19",
+  "turn": 3,
+  "A": 3,
+  "B": 3,
+  "A_error": "",
+  "B_error": ""
+ },
+ {
+  "id": "gb20",
+  "turn": 1,
+  "A": 1,
+  "B": 1,
+  "A_error": "Names CS 470 (social networks) as the best approximation/randomized algorithms course; the courses are CS 583 and CS 574",
+  "B_error": "Says students do best in complexity; CS 579 is lowest (3.72 vs CS 583 3.74, CS 574 3.75)"
+ },
+ {
+  "id": "gb20",
+  "turn": 2,
+  "A": 1,
+  "B": 1,
+  "A_error": "Again offers CS 470 and Computer Vision instead of CS 574/583",
+  "B_error": "Calls CS 469 (advertising) and CS 470 approximation algorithms courses"
+ },
+ {
+  "id": "gb20",
+  "turn": 3,
+  "A": 2,
+  "B": 1,
+  "A_error": "Plans CS 222/233/341/421, unrelated to the algorithms goal; CS 222 is for CS undergraduates",
+  "B_error": "Says CS 469 and CS 470 were already completed; gives no fall plan"
+ }
+]

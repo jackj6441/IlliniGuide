@@ -163,3 +163,18 @@ top-3 有用，因为第一个意图答不了时（例如没有可比较的课�
 - 题目和标签都由 LLM 写，没有人工复核。数据：`course_history_cases.v1.json`、`course_history_conversations.v1.json`；重现：`python -m scripts.course_history_eval`。
 
 > "Code finds the courses and the model only labels them. The JSON schema makes an invented course impossible, so the only error left is a wrong label, and that I can measure."
+
+### 在别的学校修过的课
+
+转学生和硕士新生会说 “I finished signals and probability back home”，一个 UIUC 课号都没有。以前系统当作什么都没修过，把硕士生推荐去 ECE 110。
+
+做法和上面一样，分两步（`services/agent/elsewhere.py`）：代码从 18 个科目里**提名**学生提到的（信号与系统 → ECE 210），模型判断学没学过。学过的当作先修已满足，回答里说明一次“学分由系里决定”。自学、MOOC、挂科的不算。
+
+| 60 条没人看过的消息，63 门修过、64 门没修过 | 整条全对 | 漏掉的 | 误当成修过 |
+|---|---:|---:|---:|
+| 第一次盲测 | 39 | 26 | 0 |
+| 补上缩写之后（已经看过这些题，不再是盲测） | 57 | 3 | 0 |
+
+漏掉的多数不是模型的错：有 20 条消息，代码没有提名学生说的科目，因为它不认识 “DSA”“OS”“prob”“comp arch”“自控”。代码只负责提名，而模型一次也没把没修过的当成修过，所以提名可以放宽，代价只是多问一次模型（约 1 秒）。普通物理的 “E&M” 故意不算，它不等于 ECE 329。
+
+数据：`studied_elsewhere_cases.v1.json`，由没看过代码的 LLM 出题。

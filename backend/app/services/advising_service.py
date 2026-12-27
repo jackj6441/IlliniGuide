@@ -28,6 +28,7 @@ from app.services.advisor.language import CHINESE_NOTE, Turn, understand
 from app.services.advisor.topics import find_topics
 from app.services.agent import is_chinese, run_agent, to_chinese, to_english
 from app.services.agent.course_history import courses_taken
+from app.services.agent.elsewhere import EQUIVALENT
 from app.services.agent.toolbox import Toolbox
 from app.services.answer_synthesis import MODE_EVIDENCE_ONLY, MODE_LLM, build_answer, stream_answer
 from app.services.citations import citations_from_results
@@ -106,7 +107,13 @@ async def _prepare_agent_chat(
     if is_chinese(request.message) and (english := await to_english(client, request.message, collector)):
         asked = request.model_copy(update={"message": english})
     taken = await _courses_taken(request, asked, db_session, client, collector)
+    counted = {EQUIVALENT[name]: name for name, done in (taken or {}).items() if done and name in EQUIVALENT}
+    if counted:
+        asked = asked.model_copy(update={"completed_courses": [*asked.completed_courses, *counted]})
+    if taken is not None:
+        taken = {item: done for item, done in taken.items() if item not in EQUIVALENT}
     (plan, results, reply), box = await run_in_threadpool(_draft, db_session, asked, collector, taken)
+    box.counted = counted
     # Blind tests: the LLM explains better, the engine computes better.
     if not _enabled("LLM_TOOLS_ALL", "false") and reply.kind not in _LANGUAGE_KINDS:
         text = reply.text

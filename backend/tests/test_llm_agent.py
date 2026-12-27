@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import date
 
 import httpx
 import pytest
@@ -334,6 +335,12 @@ def test_a_choice_stays_between_the_courses_compared(box):
     assert "chooses between CS 341 and ECE 391" in model.seen[1][0][-1]["content"]
 
 
+def test_a_question_about_another_course_is_no_choice(box):
+    model = ScriptedModel(ChatMessage("**CS 374** covers algorithms and models of computation."))
+    answer, _ = ask(model, box, "what about CS 374? is it meant for people like me", choices=["CS 341", "ECE 391"])
+    assert answer.text.startswith("**CS 374**")
+
+
 def test_a_model_that_keeps_lying_is_not_shown(box):
     model = ScriptedModel(ChatMessage("**ECE 391** averages 3.99."), ChatMessage("**ECE 391** averages 3.98."))
     answer, trace = ask(model, box, "is ECE 391 hard")
@@ -611,7 +618,7 @@ def follow_up(catalog, question, *replies):
 def test_either_of_them_gets_no_third_course(catalog):
     answer, model = follow_up(catalog, "can i take either of them right now?", "**CS 415** yes. **CS 416** is open too.", "**CS 415** yes, **CS 418** needs **MATH 257**.")
     assert answer.text.startswith("**CS 415** yes, **CS 418**")
-    assert "only about CS 415 and CS 418; leave out CS 416" in model.seen[-1][0][-1]["content"]
+    assert "only about CS 418 and CS 415; leave out CS 416" in model.seen[-1][0][-1]["content"]
 
 
 def test_a_true_answer_about_a_third_course_is_still_better_than_none(catalog):
@@ -679,7 +686,7 @@ def test_a_gpa_said_of_it_belongs_to_the_course_before(catalog):
     ("I can't help with registration, but the ECE advising office can.", ""),
 ])
 def test_answers_that_leave_the_student_with_nothing(catalog, text, problem):
-    box = Toolbox(catalog, [])
+    box = Toolbox(catalog, [], today=date(2026, 5, 1))
     found = "; ".join(problems_in(text, box, "CS 173 CS 225"))
     assert problem in found if problem else not found
 

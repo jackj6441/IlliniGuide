@@ -13,6 +13,7 @@ from app.services.advising_service import build_chat_response
 from app.services.advisor.catalog import load_catalog
 from app.services.advisor.context import ConversationContext
 from app.services.advisor.language import understand
+from app.services.agent.elsewhere import EQUIVALENT, subjects_named
 from app.services.agent.course_history import course_status, courses_taken, schema_for
 from app.services.llm.schemas import ChatMessage
 from app.services.llm.vllm_backend import VLLMRemoteClient
@@ -140,3 +141,67 @@ def test_the_verdict_of_the_service_uses_what_the_llm_read(catalog, tmp_path, mo
 
     assert "CS 225" in answer({"CS 225": "not_taken", "CS 411": "not_taken"}).split("CS 411", 1)[1]
     assert answer({"CS 225": "completed", "CS 411": "not_taken"}).startswith("Yes")
+
+
+@pytest.mark.parametrize(("said", "found"), [
+    ("In my home university I completed Signals and Systems, DSP, Probability Theory and lin alg", ["Signals and Systems", "Digital Signal Processing", "Probability"]),
+    ("我本科在国内学过算法设计与分析", ["Algorithms"]),
+    ("which machine learning courses are good?", []),  # nothing about having studied
+    ("I took CS 225", []),
+])
+def test_subjects_are_looked_for_only_next_to_words_about_having_studied(said, found):
+    assert [name for name in subjects_named(said) if name != "Linear Algebra"] == found
+
+
+@pytest.mark.parametrize("said, found", [
+    ("done w/ DSA at my old uni", {"Data Structures", "Algorithms"}),
+    ("comp arch was my fav class, os i failed", {"Computer Architecture", "Operating Systems"}),
+    ("did prob & lin alg as dual enrollment", {"Probability", "Linear Algebra"}),
+    ("I passed EM fields and feedback control", {"Electromagnetics", "Control Systems"}),
+    ("自控原理和电路都学过了", {"Control Systems", "Circuits"}),
+    ("I took both physics courses (mechanics and E&M)", set()),
+    ("I took deep neural networks", set()),
+    ("I will probably take it", set()),
+])
+def test_what_students_call_a_subject(said, found):
+    assert set(subjects_named(said)) == found
+
+
+def test_the_equivalents_exist_in_the_catalog(catalog):
+    assert all(catalog.get(item) for item in EQUIVALENT.values() if item.startswith(("ECE", "CS")))
+
+
+def test_a_subject_is_asked_about_with_the_courses(catalog):
+    messages = ["I finished DSP and probability at my old school, and CS 225 here. machine learning next?"]
+    turn = understand(messages[0], [], [], ConversationContext(), catalog)
+    model = Model('{"CS 225": "completed", "Digital Signal Processing": "completed", "Probability": "completed", "Machine Learning": "not_taken"}')
+    taken = asyncio.run(courses_taken(model, turn, messages, [], ToolTraceCollector()))
+    assert taken["Digital Signal Processing"] and not taken["Machine Learning"]
+    assert "Some entries are subjects" in model.sent[0][0][0]["content"]
+    # ECE 313 is in the student's list: the subject says nothing new.
+    model.reply = '{"CS 225": "completed", "Digital Signal Processing": "completed", "Machine Learning": "not_taken"}'
+    assert "Probability" not in asyncio.run(courses_taken(model, turn, messages, ["ECE 313"], ToolTraceCollector()))
+
+
+def test_a_subject_from_another_school_opens_courses_and_is_called_an_assumption(catalog, tmp_path, monkeypatch):
+    path = tmp_path / "corpus.sqlite"
+    build(path, MockEmbeddingClient())
+    monkeypatch.setenv("LLM_TOOLS", "true")
+    monkeypatch.setenv("LLM_TOOLS_ALL", "true")
+    seen = []
+
+    class Service(Model):
+        backend_name = "vllm_remote"
+
+        async def chat(self, messages, tools, **options):
+            if schema := options.get("json_schema"):
+                return ChatMessage(json.dumps({key: "completed" for key in schema["properties"] if key != "ECE 551"} | {"ECE 551": "not_taken"}))
+            seen.append(messages)
+            return ChatMessage("Yes. **ECE 551** is open to you, if the department accepts your earlier classes.")
+
+    with Session(create_db_engine(f"sqlite:///{path}")) as session:
+        request = ChatRequest(message="I completed digital signal processing and probability at my home university. Can I take ECE 551?")
+        reply = asyncio.run(build_chat_response(request, session, Service("")))
+    notes = seen[0][-1]["content"]
+    assert "Digital Signal Processing = ECE 310" in notes and "department decides" in notes and "you have the listed prerequisites" in notes
+    assert reply.answer.startswith("Yes") and request.completed_courses == []

@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from app.observability.request_log import log_failure
 from app.services.advisor.language import Turn
+from app.services.agent.elsewhere import EQUIVALENT, subjects_named
 from app.services.llm.schemas import ChatMessage
 from app.services.rag.normalize import extract_course_ids
 from app.services.tools.trace import ToolTraceCollector
@@ -28,6 +29,7 @@ _PROMPT = f"""A university student wrote to a course advisor. For each course th
 - "{TAKING}": the student is in it right now.
 - "{OTHER}": everything else. They ask about it, plan it, are registered for a later term, dropped it, failed it, withdrew from it, chose another course over it, or only someone else took it.
 Judge only by what the student wrote."""
+_SUBJECTS = "\nSome entries are subjects, not course numbers: \"{done}\" means the student completed a class on it at any school. An interest, a wish, self-study or a course they want to take is \"{other}\".".format(done=COMPLETED, other=OTHER)
 
 
 # One letter instead of ten tokens for each course.
@@ -67,7 +69,7 @@ async def course_status(
         asked = ", ".join(f"{n}. {item}" for n, item in enumerate(courses, 1)) + _SHORT
         form = {"regex": " ".join(f"{n}[{''.join(_LETTERS)}]" for n in range(1, len(courses) + 1))}
     messages = [
-        {"role": "system", "content": _PROMPT},
+        {"role": "system", "content": _PROMPT + (_SUBJECTS if any(item in EQUIVALENT for item in courses) else "")},
         {"role": "user", "content": f"<student>\n{said}\n</student>\n\nCourses: {asked}"},
     ]
     try:
@@ -94,9 +96,12 @@ async def courses_taken(
     """For ``understand(taken=...)``: whether each course in the student's messages is completed.
 
     The courses in ``entered`` were picked as completed in a list and need no reading.
+    Subjects completed under another name are keys too, see ``elsewhere``.
     """
     courses = [i for i in dict.fromkeys([*turn.mentioned, *extract_course_ids(turn.text)]) if i not in entered]
+    said = "\n".join(messages)
+    courses += [name for name in subjects_named(said) if EQUIVALENT[name] not in (*entered, *courses)]
     if not courses:
         return None
-    status = await course_status(client, "\n".join(messages), courses, collector, short=short)
+    status = await course_status(client, said, courses, collector, short=short)
     return None if status is None else {item: found in DONE for item, found in status.items()}

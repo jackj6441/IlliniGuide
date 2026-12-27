@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -181,6 +182,11 @@ class Toolbox:
     done: list[str]
     # What the student wrote in this conversation, in their own words.
     said: str | None = None
+    # UIUC courses that stand for a subject completed at another school.
+    counted: dict[str, str] = field(default_factory=dict)
+    today: date = field(default_factory=date.today)
+    # Topics the model filled in as "avoid" although the student never said so.
+    not_avoided: set[str] = field(default_factory=set)
     # Everything a tool showed. The answer may only use facts from here.
     shown: dict[str, CourseFacts] = field(default_factory=dict)
 
@@ -206,6 +212,7 @@ class Toolbox:
     def search_courses(self, args: SearchCourses) -> str:
         if args.avoid and self.said is not None and not asked_to_avoid(args.avoid, self.said):
             unclear = args.avoid
+            self.not_avoided.add(unclear)
             args = args.model_copy(update={"avoid": ""})
         else:
             unclear = ""
