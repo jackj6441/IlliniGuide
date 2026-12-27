@@ -14,7 +14,9 @@ from collections.abc import Sequence
 from typing import Any, Protocol
 
 from app.observability.request_log import log_failure
+from app.services.advisor.language import Turn
 from app.services.llm.schemas import ChatMessage
+from app.services.rag.normalize import extract_course_ids
 from app.services.tools.trace import ToolTraceCollector
 
 COMPLETED, TAKING, OTHER = "completed", "taking_now", "not_taken"
@@ -84,3 +86,17 @@ async def course_status(
         collector.add_note("the course history did not fit its schema and was not used")
         return None
     return found
+
+
+async def courses_taken(
+    client: JSONClient, turn: Turn, messages: Sequence[str], entered: Sequence[str], collector: ToolTraceCollector, *, short: bool = False
+) -> dict[str, bool] | None:
+    """For ``understand(taken=...)``: whether each course in the student's messages is completed.
+
+    The courses in ``entered`` were picked as completed in a list and need no reading.
+    """
+    courses = [i for i in dict.fromkeys([*turn.mentioned, *extract_course_ids(turn.text)]) if i not in entered]
+    if not courses:
+        return None
+    status = await course_status(client, "\n".join(messages), courses, collector, short=short)
+    return None if status is None else {item: found in DONE for item, found in status.items()}

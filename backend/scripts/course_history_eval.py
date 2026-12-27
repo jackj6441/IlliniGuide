@@ -21,9 +21,8 @@ from typing import Any
 from app.services.advisor.catalog import Catalog
 from app.services.advisor.context import ConversationContext
 from app.services.advisor.language import understand
-from app.services.agent.course_history import DONE, course_status
+from app.services.agent.course_history import courses_taken
 from app.services.llm.vllm_backend import VLLMRemoteClient
-from app.services.rag.normalize import extract_course_ids
 from app.services.tools.trace import ToolTraceCollector
 
 Case = dict[str, Any]
@@ -39,38 +38,45 @@ def score(cases: list[Case], found: list[set[str]]) -> dict[str, int]:
     }
 
 
-def read_by_rules(cases: list[Case], catalog: Catalog) -> list[Any]:
-    return [understand(case["text"], [], [], ConversationContext(), catalog) for case in cases]
+def messages_of(case: Case) -> list[str]:
+    return case.get("messages") or [case["text"]]
 
 
-async def ask(client: VLLMRemoteClient, turns: list[Any], parallel: int, short: bool) -> tuple[list[dict[str, str] | None], list[float]]:
+def read(case: Case, catalog: Catalog, taken: dict[str, bool] | None = None) -> Any:
+    *earlier, last = messages_of(case)
+    return understand(last, [], earlier, ConversationContext(), catalog, taken)
+
+
+async def ask(
+    client: VLLMRemoteClient, cases: list[Case], catalog: Catalog, parallel: int, short: bool
+) -> tuple[list[dict[str, bool] | None], list[float]]:
     limit = asyncio.Semaphore(parallel)
 
-    async def one(turn: Any) -> tuple[dict[str, str] | None, float]:
+    async def one(case: Case) -> tuple[dict[str, bool] | None, float]:
         async with limit:
             began = perf_counter()
-            status = await course_status(client, turn.raw, extract_course_ids(turn.text), ToolTraceCollector(), short=short)
-            return status, perf_counter() - began
+            taken = await courses_taken(client, read(case, catalog), messages_of(case), [], ToolTraceCollector(), short=short)
+            return taken, perf_counter() - began
 
-    rows = await asyncio.gather(*(one(turn) for turn in turns))
+    rows = await asyncio.gather(*(one(case) for case in cases))
     return [row[0] for row in rows], [row[1] for row in rows]
 
 
 async def run(args: argparse.Namespace, catalog: Catalog) -> None:
     client = VLLMRemoteClient(args.url, args.model, timeout_seconds=60)
     data, out = json.loads(args.cases.read_text()), {}
-    for split in ("dev", "heldout"):
+    for split in (name for name, cases in data.items() if isinstance(cases, list)):
         cases = data[split]
-        turns = read_by_rules(cases, catalog)
-        rules = [catalog.expand(turn.done) for turn in turns]
-        alone, seconds = await ask(client, turns, 1, args.short)
-        _, busy = await ask(client, turns, 8, args.short)
-        llm = [catalog.expand(i for i, s in (status or {}).items() if s in DONE) for status in alone]
+        rules = [catalog.expand(read(case, catalog).done) for case in cases]
+        alone, seconds = await ask(client, cases, catalog, 1, args.short)
+        _, busy = await ask(client, cases, catalog, 8, args.short)
+        # The whole path of the service: the rules again where the model gave nothing usable.
+        llm = [catalog.expand(read(case, catalog, taken).done) for case, taken in zip(cases, alone)]
         out[split] = {
-            "rules": score(cases, rules), "llm": score(cases, llm), "unusable": sum(status is None for status in alone),
+            "rules": score(cases, rules), "llm": score(cases, llm), "not_asked_or_unusable": sum(taken is None for taken in alone),
             "p50_ms": round(median(seconds) * 1000), "p95_ms": round(sorted(seconds)[int(0.95 * len(seconds))] * 1000),
             "p50_ms_8_parallel": round(median(busy) * 1000),
-            "answers": [{"text": case["text"], "llm": status} for case, status in zip(cases, alone)],
+            "answers": [{"messages": messages_of(case), "llm": taken} for case, taken in zip(cases, alone)],
         }
         print(split, json.dumps({k: v for k, v in out[split].items() if k != "answers"}))
     args.out.write_text(json.dumps(out, ensure_ascii=False, indent=1))

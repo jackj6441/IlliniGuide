@@ -5,12 +5,27 @@ import json
 
 import httpx
 import pytest
+from sqlalchemy.orm import Session
 
-from app.services.agent.course_history import course_status, schema_for
+from app.db.session import create_db_engine
+from app.services.advisor.catalog import load_catalog
+from app.services.advisor.context import ConversationContext
+from app.services.advisor.language import understand
+from app.services.agent.course_history import course_status, courses_taken, schema_for
 from app.services.llm.schemas import ChatMessage
 from app.services.llm.vllm_backend import VLLMRemoteClient
+from app.services.rag.embeddings import MockEmbeddingClient
 from app.services.tools.trace import ToolTraceCollector
+from scripts.build_serverless_db import build
 from scripts.course_history_eval import score
+
+
+@pytest.fixture(scope="module")
+def catalog(tmp_path_factory):
+    path = tmp_path_factory.mktemp("history") / "corpus.sqlite"
+    build(path, MockEmbeddingClient())
+    with Session(create_db_engine(f"sqlite:///{path}")) as session:
+        return load_catalog(session)
 
 
 class Model:
@@ -78,3 +93,25 @@ def test_the_short_form_names_courses_by_number():
     status = asyncio.run(course_status(model, "took 340 over 341", ["CS 340", "CS 341"], ToolTraceCollector(), short=True))
     assert status == {"CS 340": "completed", "CS 341": "not_taken"} and model.sent[0][1]["regex"] == "1[ctn] 2[ctn]"
     assert asyncio.run(course_status(Model("1c"), "x", ["CS 340", "CS 341"], ToolTraceCollector(), short=True)) is None
+
+
+def test_the_service_asks_only_about_courses_the_student_did_not_enter(catalog):
+    messages = ["i took 225 last sem", "is 374 hard"]
+    turn = understand(messages[1], ["CS 124"], messages[:1], ConversationContext(), catalog)
+    model = Model('{"CS 225": "completed", "CS 374": "not_taken"}')
+    taken = asyncio.run(courses_taken(model, turn, messages, ["CS 124"], ToolTraceCollector()))
+    assert taken == {"CS 225": True, "CS 374": False}
+    assert asyncio.run(courses_taken(model, turn, messages, ["CS 225", "CS 374"], ToolTraceCollector())) is None and len(model.sent) == 1
+
+
+def test_what_the_llm_read_replaces_the_rules_but_not_the_entered_list(catalog):
+    def read(message, taken, entered=()):
+        return understand(message, list(entered), [], ConversationContext(), catalog, taken)
+
+    # The rules take the first as completed, and miss the second.
+    assert read("i took CS 225, what about CS 374", {"CS 225": False, "CS 374": False}).done == []
+    turn = read("CS 225 is behind me, how about CS 374", {"CS 225": True, "CS 374": False})
+    assert turn.done == ["CS 225"] and turn.named == ["CS 374"]
+    # A question about a course that is being taken keeps its subject.
+    assert read("is CS 225 hard", {"CS 225": True}).named == ["CS 225"]
+    assert read("is CS 225 hard", {"CS 225": False}, ["CS 225"]).done == ["CS 225"]

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from app.services.advisor.catalog import Catalog
@@ -237,7 +237,11 @@ def understand(
     history: Sequence[str],
     context: ConversationContext,
     catalog: Catalog,
+    taken: Mapping[str, bool] | None = None,
 ) -> Turn:
+    """``taken`` is what an LLM read in all the messages: whether each course is
+    completed. It replaces the word rules for these courses, but not ``completed``,
+    which the student entered."""
     chinese = bool(_CJK.search(message))
     preferred = _preferred_subject(message, context, completed)
     earlier = [
@@ -263,7 +267,15 @@ def understand(
     # "Would my old class count as CS 225?" does not say that it is done.
     settled = [turn for turn, item in zip(earlier, history) if not _HOPES.search(item)]
     now_done = [] if _HOPES.search(message) else mentions.completed
-    record = [*completed, *(item for turn in settled for item in turn.completed), *now_done]
+    taken = taken or {}
+    said_done = [item for item, done in taken.items() if done]
+    by_rules = [*(item for turn in settled for item in turn.completed), *now_done]
+    record = [*completed, *(item for item in by_rules if item not in taken), *said_done]
+    not_taken = [item for item in not_taken if item not in said_done]
+    if rest := [item for item in mentions.asked if item not in said_done]:
+        # "took 225, is 374 hard" asks about 374; "taking 225, is it hard" still about 225.
+        moved = [item for item in mentions.asked if item in said_done]
+        mentions = replace(mentions, asked=rest, completed=[*mentions.completed, *moved])
     return Turn(
         text=text,
         catalog=catalog,

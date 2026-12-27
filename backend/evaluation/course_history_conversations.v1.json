@@ -1,0 +1,863 @@
+{
+ "about": "Conversations of 2 to 5 student messages. done: completed or being taken now, after the last message. not_done: everything else mentioned. Written and labelled by an LLM agent that had not seen the code, after the code and the prompt were final.",
+ "conversations": [
+  {
+   "messages": [
+    "hey i finished ece 110 and ece 120 last year, whats a good next step",
+    "is ECE 210 a lot of work?",
+    "ok and 220? do ppl usually take both in the same semester"
+   ],
+   "done": [
+    "ECE 110",
+    "ECE 120"
+   ],
+   "not_done": [
+    "ECE 210",
+    "ECE 220"
+   ]
+  },
+  {
+   "messages": [
+    "I've done CS 225 and CS 233, and I'm in CS 341 this semester.",
+    "Would CS 421 be reasonable for spring?",
+    "wait I actually dropped 341 two weeks ago, does that change anything"
+   ],
+   "done": [
+    "CS 225",
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 341",
+    "CS 421"
+   ]
+  },
+  {
+   "messages": [
+    "I took 225 and hated it, is CS 374 like it?",
+    "what if i just really dont like proofs"
+   ],
+   "done": [
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 374"
+   ]
+  },
+  {
+   "messages": [
+    "So far I have credit for CS 124, CS 128, CS 173 and MATH 221.",
+    "How heavy is the workload in CS 225?",
+    "Is CS 222 worth it alongside that?",
+    "Which professors are recommended?",
+    "And roughly how many hours a week for both together?"
+   ],
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "MATH 221"
+   ],
+   "not_done": [
+    "CS 225",
+    "CS 222"
+   ]
+  },
+  {
+   "messages": [
+    "how hard is CS 446",
+    "is CS 441 easier than that one?",
+    "oh btw i did end up passing 446 last spring, i was asking for a friend. for me its more about CS 444"
+   ],
+   "done": [
+    "CS 446"
+   ],
+   "not_done": [
+    "CS 444",
+    "CS 441"
+   ]
+  },
+  {
+   "messages": [
+    "ECE 385 or ECE 391 first?",
+    "I got through 220 with a B+ if that helps",
+    "and 210 with an A-",
+    "My roommate did 391 as a sophomore and said it was brutal"
+   ],
+   "done": [
+    "ECE 220",
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 391",
+    "ECE 385"
+   ]
+  },
+  {
+   "messages": [
+    "I'm a transfer student. Parkland gave me PHYS 211, PHYS 212 and MATH 231, and the credits have all posted.",
+    "I'm currently enrolled in ECE 110.",
+    "Should I take MATH 241 next semester, or get PHYS 213 and PHYS 214 out of the way first?"
+   ],
+   "done": [
+    "PHYS 211",
+    "PHYS 212",
+    "MATH 231",
+    "ECE 110"
+   ],
+   "not_done": [
+    "MATH 241",
+    "PHYS 213",
+    "PHYS 214"
+   ]
+  },
+  {
+   "messages": [
+    "i proficiencied out of cs 124",
+    "so can i go straight into CS 128 in the fall",
+    "and is it ok to put CS 173 in the same semester"
+   ],
+   "done": [
+    "CS 124"
+   ],
+   "not_done": [
+    "CS 128",
+    "CS 173"
+   ]
+  },
+  {
+   "messages": [
+    "上学期我修完了 CS 225 和 CS 361，想往机器学习方向走。",
+    "CS 440 和 CS 446 哪个更适合先上？",
+    "对了，MATH 257 我也已经修过了，拿了 A。"
+   ],
+   "done": [
+    "CS 225",
+    "CS 361",
+    "MATH 257"
+   ],
+   "not_done": [
+    "CS 440",
+    "CS 446"
+   ]
+  },
+  {
+   "messages": [
+    "我这学期正在上 ECE 313，感觉还行。",
+    "下学期想选 ECE 310，难不难？",
+    "ECE 365 呢？",
+    "有同学选了 STAT 400 而不是 313，我需要再上那门吗？"
+   ],
+   "done": [
+    "ECE 313"
+   ],
+   "not_done": [
+    "ECE 310",
+    "ECE 365",
+    "STAT 400"
+   ]
+  },
+  {
+   "messages": [
+    "I'm in mechanical engineering and I took CS 101 freshman year.",
+    "I want the CS minor. If I take CS 124 in the fall, could I be in CS 225 by spring?",
+    "Would that hurt my GPA?"
+   ],
+   "done": [
+    "CS 101"
+   ],
+   "not_done": [
+    "CS 124",
+    "CS 225"
+   ]
+  },
+  {
+   "messages": [
+    "done with: ECE 329, ECE 330, ECE 340, ECE 342",
+    "thinking abt ECE 350 or ECE 453",
+    "never took 343 tho, is the lab required for either"
+   ],
+   "done": [
+    "ECE 329",
+    "ECE 330",
+    "ECE 340",
+    "ECE 342"
+   ],
+   "not_done": [
+    "ECE 343",
+    "ECE 350",
+    "ECE 453"
+   ]
+  },
+  {
+   "messages": [
+    "Currently taking CS 341 and enjoying it a lot",
+    "what comes after if i like the systems stuff? ive heard of CS 423",
+    "or CS 425? my friend took it last fall and got a job at databricks lol"
+   ],
+   "done": [
+    "CS 341"
+   ],
+   "not_done": [
+    "CS 423",
+    "CS 425"
+   ]
+  },
+  {
+   "messages": [
+    "I've passed 225 and 341 in CS. I failed CS 374 last spring.",
+    "Should I retake it over the summer or wait for fall?",
+    "Could I do CS 421 before I've passed it?"
+   ],
+   "done": [
+    "CS 225",
+    "CS 341"
+   ],
+   "not_done": [
+    "CS 374",
+    "CS 421"
+   ]
+  },
+  {
+   "messages": [
+    "What's the difference between ECE 417 and ECE 418?",
+    "I took ECE 310 and ECE 311 together last fall and liked the lab more.",
+    "ECE 420 looks cool too, is it mostly coding on a board?"
+   ],
+   "done": [
+    "ECE 310",
+    "ECE 311"
+   ],
+   "not_done": [
+    "ECE 417",
+    "ECE 418",
+    "ECE 420"
+   ]
+  },
+  {
+   "messages": [
+    "tell me about CS 411",
+    "nvm im literally sitting in 411 rn this semester, i meant 412",
+    "and is CS 410 similar"
+   ],
+   "done": [
+    "CS 411"
+   ],
+   "not_done": [
+    "CS 412",
+    "CS 410"
+   ]
+  },
+  {
+   "messages": [
+    "Completed list: CS 124, CS 128, CS 173, MATH 221, MATH 231, MATH 241, PHYS 211, CS 225, CS 222, CS 233. Planned for spring: CS 357, CS 361.",
+    "Is that too light?",
+    "What if I added CS 374?"
+   ],
+   "done": [
+    "CS 124",
+    "CS 128",
+    "CS 173",
+    "MATH 221",
+    "MATH 231",
+    "MATH 241",
+    "PHYS 211",
+    "CS 225",
+    "CS 222",
+    "CS 233"
+   ],
+   "not_done": [
+    "CS 357",
+    "CS 361",
+    "CS 374"
+   ]
+  },
+  {
+   "messages": [
+    "i said earlier to my advisor id done ECE 310 but thats wrong, i was thinking of ECE 210",
+    "310 is what i want to take in the spring",
+    "is there a lot of matlab"
+   ],
+   "done": [
+    "ECE 210"
+   ],
+   "not_done": [
+    "ECE 310"
+   ]
+  },
+  {
+   "messages": [
+    "Junior in CompE here. ECE 385 went well, got an A.",
+    "I'm finishing up ECE 391 right now.",
+    "Between ECE 411 and ECE 425, which is better preparation for a chip design internship?"
+   ],
+   "done": [
+    "ECE 385",
+    "ECE 391"
+   ],
+   "not_done": [
+    "ECE 411",
+    "ECE 425"
+   ]
+  },
+  {
+   "messages": [
+    "I took CS 357 instead of MATH 415... no wait, those cover different things. Anyway I've only had 357, never 415.",
+    "is CS 450 doable for me?"
+   ],
+   "done": [
+    "CS 357"
+   ],
+   "not_done": [
+    "CS 450",
+    "MATH 415"
+   ]
+  },
+  {
+   "messages": [
+    "took cs128 in the spring, C+ :(",
+    "am i cooked for cs 225",
+    "people keep telling me abt CS 126 but thats gone right"
+   ],
+   "done": [
+    "CS 128"
+   ],
+   "not_done": [
+    "CS 225",
+    "CS 126"
+   ]
+  },
+  {
+   "messages": [
+    "Hello! I am a data science major. I have completed CS 107 and STAT 207.",
+    "May I ask how CS 307 is graded?",
+    "I am also considering STAT 410 next year."
+   ],
+   "done": [
+    "CS 107",
+    "STAT 207"
+   ],
+   "not_done": [
+    "CS 307",
+    "STAT 410"
+   ]
+  },
+  {
+   "messages": [
+    "For linear algebra I chose MATH 257 over MATH 416 and finished it last December.",
+    "Is that enough math for CS 446?"
+   ],
+   "done": [
+    "MATH 257"
+   ],
+   "not_done": [
+    "CS 446",
+    "MATH 416"
+   ]
+  },
+  {
+   "messages": [
+    "what robotics classes are there? i saw ECE 470",
+    "I already have ECE 486 done",
+    "so could I skip to ECE 489? or ECE 484",
+    "which one has a final project",
+    "do i need to know ROS beforehand"
+   ],
+   "done": [
+    "ECE 486"
+   ],
+   "not_done": [
+    "ECE 470",
+    "ECE 484",
+    "ECE 489"
+   ]
+  },
+  {
+   "messages": [
+    "I registered for CS 463 for next semester.",
+    "my only security class so far was CS 461, which I finished in December",
+    "Also, should I add CS 460? Seems like a lot of lab time"
+   ],
+   "done": [
+    "CS 461"
+   ],
+   "not_done": [
+    "CS 463",
+    "CS 460"
+   ]
+  },
+  {
+   "messages": [
+    "is ECE 476 hard",
+    "context: power person. passed ECE 464, in ECE 469 this term",
+    "ECE 431 vs 476 then? can only fit one"
+   ],
+   "done": [
+    "ECE 469",
+    "ECE 464"
+   ],
+   "not_done": [
+    "ECE 476",
+    "ECE 431"
+   ]
+  },
+  {
+   "messages": [
+    "My plan was CS 433 next fall.",
+    "I've finished CS 225 and I'm partway through CS 233 this semester, the MIPS stuff is fun",
+    "withdrew from CS 431 last year because of a surgery, so I'd like to try it again at some point too."
+   ],
+   "done": [
+    "CS 233",
+    "CS 225"
+   ],
+   "not_done": [
+    "CS 433",
+    "CS 431"
+   ]
+  },
+  {
+   "messages": [
+    "CS 443, CS 447, CS 442, which is the easiest A",
+    "ive taken 440 already and got an A without trying much",
+    "and which one has no exams"
+   ],
+   "done": [
+    "CS 440"
+   ],
+   "not_done": [
+    "CS 443",
+    "CS 447",
+    "CS 442"
+   ]
+  },
+  {
+   "messages": [
+    "got a 5 on the AP physics C mechanics exam so i have credit for PHYS 211",
+    "and MATH 221 from AP calc",
+    "should i do PHYS 212 and MATH 231 first semester or spread them"
+   ],
+   "done": [
+    "PHYS 211",
+    "MATH 221"
+   ],
+   "not_done": [
+    "PHYS 212",
+    "MATH 231"
+   ]
+  },
+  {
+   "messages": [
+    "So I'm deciding between ECE 492 and CS 484.",
+    "I liked CUDA a lot when I took ECE 408 last fall",
+    "Do either of them cover MPI?"
+   ],
+   "done": [
+    "ECE 408"
+   ],
+   "not_done": [
+    "ECE 492",
+    "CS 484"
+   ]
+  },
+  {
+   "messages": [
+    "Took CS 409 and CS 465 already, I'm going for frontend roles.",
+    "is CS 416 useful for that?",
+    "does CS 467 even get offered anymore"
+   ],
+   "done": [
+    "CS 409",
+    "CS 465"
+   ],
+   "not_done": [
+    "CS 416",
+    "CS 467"
+   ]
+  },
+  {
+   "messages": [
+    "I'm not a CS major but I took the real CS 225, not CS 277. Also have 128 and 173 done.",
+    "can non majors get into CS 374?",
+    "ok and when does registration open"
+   ],
+   "done": [
+    "CS 225",
+    "CS 128",
+    "CS 173"
+   ],
+   "not_done": [
+    "CS 277",
+    "CS 374"
+   ]
+  },
+  {
+   "messages": [
+    "hi, i just finished ece 220 last week!! (120 was the semester before)",
+    "ece 391 or cs 341, im allowed to choose either",
+    "which one is less time per week"
+   ],
+   "done": [
+    "ECE 220",
+    "ECE 120"
+   ],
+   "not_done": [
+    "ECE 391",
+    "CS 341"
+   ]
+  },
+  {
+   "messages": [
+    "I'm interested in compilers. How is CS 426?",
+    "I should mention I have already completed CS 421.",
+    "Would CS 422 or CS 476 complement it?"
+   ],
+   "done": [
+    "CS 421"
+   ],
+   "not_done": [
+    "CS 426",
+    "CS 422",
+    "CS 476"
+   ]
+  },
+  {
+   "messages": [
+    "我在考虑 ECE 364 和 ECE 449。",
+    "概率课我上的是 ECE 313，去年已经过了，没有上 CS 361。",
+    "那 449 的数学要求高吗？"
+   ],
+   "done": [
+    "ECE 313"
+   ],
+   "not_done": [
+    "ECE 364",
+    "ECE 449",
+    "CS 361"
+   ]
+  },
+  {
+   "messages": [
+    "Im signed up for ECE 461 in the spring",
+    "do i need ECE 463 with it",
+    "sorry forgot to say, ive taken 459 already",
+    "still thinking about whether comms is worth it"
+   ],
+   "done": [
+    "ECE 459"
+   ],
+   "not_done": [
+    "ECE 461",
+    "ECE 463"
+   ]
+  },
+  {
+   "messages": [
+    "Senior graduating next year. CS 210, CS 225, CS 341 and CS 374 are all done.",
+    "I need one more team project class. CS 427?",
+    "or CS 497 / CS 492"
+   ],
+   "done": [
+    "CS 210",
+    "CS 225",
+    "CS 341",
+    "CS 374"
+   ],
+   "not_done": [
+    "CS 497",
+    "CS 492",
+    "CS 427"
+   ]
+  },
+  {
+   "messages": [
+    "anything fun in RF? saw ECE 447 and ECE 451",
+    "i'm taking ECE 454 now",
+    "dropped ECE 457 in week 3 so dont suggest that",
+    "which has better labs"
+   ],
+   "done": [
+    "ECE 454"
+   ],
+   "not_done": [
+    "ECE 451",
+    "ECE 447",
+    "ECE 457"
+   ]
+  },
+  {
+   "messages": [
+    "I haven't taken any networking yet. Is CS 438 a good start?",
+    "Correction, I looked at my transcript and CS 438 is on there from my study abroad, credit and all. Forgot it transferred.",
+    "So is CS 436 or CS 439 the better follow-up?"
+   ],
+   "done": [
+    "CS 438"
+   ],
+   "not_done": [
+    "CS 436",
+    "CS 439"
+   ]
+  },
+  {
+   "messages": [
+    "I took STAT 400 and CS 412 last year.",
+    "My sister did CS 466 and loved it. Does it need biology?",
+    "How about CS 470?",
+    "Do either have a group project?",
+    "ok. which one fills up faster"
+   ],
+   "done": [
+    "CS 412",
+    "STAT 400"
+   ],
+   "not_done": [
+    "CS 470",
+    "CS 466"
+   ]
+  },
+  {
+   "messages": [
+    "incoming freshman here, whats the difference between CS 124 and CS 101",
+    "does it matter which one if i might switch majors"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 124",
+    "CS 101"
+   ]
+  },
+  {
+   "messages": [
+    "how many hours a week is cs 225",
+    "do they curve",
+    "is it better in fall or spring",
+    "can i use my own laptop for the exams",
+    "ok thx"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 225"
+   ]
+  },
+  {
+   "messages": [
+    "Could you tell me what ECE 305 covers?",
+    "And how does it differ from ECE 304?",
+    "Thank you, that is helpful. Are both offered every year?"
+   ],
+   "done": [],
+   "not_done": [
+    "ECE 304",
+    "ECE 305"
+   ]
+  },
+  {
+   "messages": [
+    "best ml class for someone who wants a job",
+    "CS 441 vs CS 446?",
+    "is 444 all computer vision"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 441",
+    "CS 446",
+    "CS 444"
+   ]
+  },
+  {
+   "messages": [
+    "If I take ECE 110 in the fall, can I take ECE 120 at the same time?",
+    "I haven't started college yet btw",
+    "which one is harder"
+   ],
+   "done": [],
+   "not_done": [
+    "ECE 110",
+    "ECE 120"
+   ]
+  },
+  {
+   "messages": [
+    "My friend took CS 425 and said the MPs are insane.",
+    "He also took CS 423 before it. Is that normal?",
+    "I'm just trying to figure out if systems is for me"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 425",
+    "CS 423"
+   ]
+  },
+  {
+   "messages": [
+    "is CS 374 the same class as ECE 374",
+    "so doesnt matter which section i sign up for?"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 374",
+    "ECE 374"
+   ]
+  },
+  {
+   "messages": [
+    "我对游戏开发感兴趣，CS 415 怎么样？",
+    "CS 418 会讲 OpenGL 吗？",
+    "那 CS 419 是不是更难？"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 418",
+    "CS 415",
+    "CS 419"
+   ]
+  },
+  {
+   "messages": [
+    "I am registered for MATH 241 next semester.",
+    "Would adding MATH 257 be too much math at once?"
+   ],
+   "done": [],
+   "not_done": [
+    "MATH 241",
+    "MATH 257"
+   ]
+  },
+  {
+   "messages": [
+    "does ece 395 count as a tech elective",
+    "how do teams get picked in ece 445",
+    "ok cool. how much does the project usually cost"
+   ],
+   "done": [],
+   "not_done": [
+    "ECE 395",
+    "ECE 445"
+   ]
+  },
+  {
+   "messages": [
+    "I signed up for CS 341 but dropped it after the first week.",
+    "Is it any easier in the summer?",
+    "What languages does it use?"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 341"
+   ]
+  },
+  {
+   "messages": [
+    "is there a crypto class",
+    "CS 407 looks right, is ECE 407 the same thing",
+    "or should i be looking at CS 461 instead"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 407",
+    "ECE 407",
+    "CS 461"
+   ]
+  },
+  {
+   "messages": [
+    "thinking of taking CS 173 and CS 128 together next fall",
+    "what if i only do 173",
+    "hmm ok. whats the average gpa in it"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 173",
+    "CS 128"
+   ]
+  },
+  {
+   "messages": [
+    "I'm a civil engineering student and need a circuits class. ECE 205 or ECE 206?",
+    "Is there a lab in 206?",
+    "What textbook do they use for 205?"
+   ],
+   "done": [],
+   "not_done": [
+    "ECE 206",
+    "ECE 205"
+   ]
+  },
+  {
+   "messages": [
+    "so I failed PHYS 212 last semester...",
+    "what are my options, can i retake it",
+    "will the F stay on my transcript"
+   ],
+   "done": [],
+   "not_done": [
+    "PHYS 212"
+   ]
+  },
+  {
+   "messages": [
+    "Which courses involve the cleanroom?",
+    "I've heard about ECE 444 from an upperclassman who took it.",
+    "How do ECE 481 and ECE 485 compare with it?"
+   ],
+   "done": [],
+   "not_done": [
+    "ECE 481",
+    "ECE 485",
+    "ECE 444"
+   ]
+  },
+  {
+   "messages": [
+    "I planned on CS 427 this fall but it was full, so I never got in.",
+    "Will it have more seats in spring?",
+    "can i do CS 428 without it"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 427",
+    "CS 428"
+   ]
+  },
+  {
+   "messages": [
+    "whats a chill elective",
+    "CS 468? CS 469?",
+    "which one has less writing",
+    "is attendance graded",
+    "ok gonna register for 468 for spring then"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 468",
+    "CS 469"
+   ]
+  },
+  {
+   "messages": [
+    "Hello, I will start at Illinois in August and I have a question about CS 124.",
+    "I learned some Java in high school but have no college credit. Can I go directly to CS 225?",
+    "When do I meet with an advisor?"
+   ],
+   "done": [],
+   "not_done": [
+    "CS 225",
+    "CS 124"
+   ]
+  },
+  {
+   "messages": [
+    "Suppose I took ECE 490 next spring. What would it prepare me for?",
+    "Is ECE 486 more practical?",
+    "And ECE 493, is that pure math?",
+    "I have not taken any of these, just exploring."
+   ],
+   "done": [],
+   "not_done": [
+    "ECE 490",
+    "ECE 486",
+    "ECE 493"
+   ]
+  }
+ ]
+}
